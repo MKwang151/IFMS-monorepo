@@ -1,0 +1,42 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: ifms-mock-bank
+  datasource:
+    url: jdbc:h2:mem:mockbankdb;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+      settings:
+        web-allow-others: true
+
+mockbank:
+  api-key: mock-bank-secret-key-2026
+
+  # Corporate account seed
+  corporate-account-number: "9704366000000001"
+  corporate-account-name: "CONG TY TNHH IFMS"
+  corporate-initial-balance: 50000000000   # 50 tỷ VND
+
+  # === TRANSFER SIMULATION ===
+  # SUCCESS  → luôn thành công (default)
+  # FAILED   → luôn thất bại (test lỗi)
+  # RANDOM   → ngẫu nhiên 80% success / 20% fail (test retry)
+  transfer-result: ${MOCKBANK_TRANSFER_RESULT:SUCCESS}
+
+  # Khi FAILED, response code trả về
+  # 51 = Insufficient funds | 96 = System error | 14 = Invalid account
+  failure-code: ${MOCKBANK_FAILURE_CODE:96}
