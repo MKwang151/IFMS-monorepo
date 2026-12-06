@@ -1,4 +1,4 @@
-> Lượt engine thật tại cf4e133 (sau refactor seed): quota hết — 83 lần 429 trên cả 3 model, vẫn 429 sau 3 phút chờ → đã DỪNG gọi theo chỉ dẫn. Chế độ dự phòng trả lời 25/26 (17 RULE); câu ngoài phạm vi nhận 'Trợ lý đang bận' thay vì 'không biết'. Mã chatbot/đọc chứng từ không đổi từ e2b629b, nơi engine thật đạt 26/26 (chatbot-qa-gemini.md).
+> Lượt engine thật tại cf4e133 (sau refactor seed): quota hết — 83 lần 429 trên cả 3 model, vẫn 429 sau 3 phút chờ → đã DỪNG gọi theo chỉ dẫn. Chế độ dự phòng trả lời 25/26 (17 RULE); câu ngoài phạm vi nhận 'Trợ lý đang bận' thay vì 'không biết'. Thử lại sau 5 phút (câu thăm dò trả AI) với QA_DELAY=15: quota lại cạn giữa chừng (4 AI / 16 RULE, cùng 25/26) → dừng hẳn. Mã chatbot/đọc chứng từ không đổi từ e2b629b, nơi engine thật đạt 26/26 (chatbot-qa-gemini.md).
 
 # Bảng hỏi–đáp Trợ lý IFMS theo vai trò
 
