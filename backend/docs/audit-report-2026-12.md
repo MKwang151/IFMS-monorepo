@@ -160,7 +160,7 @@ Sửa thêm trong đợt này:
 | Tham số SystemConfig không có tác dụng | `MAX_ATTACHMENT_SIZE_MB`/`MAX_ATTACHMENT_COUNT` áp khi tạo/sửa request; `JWT_REFRESH_EXPIRY_DAYS` quyết định hạn refresh token; `NOTIFICATION_RETAIN_DAYS` cho job dọn thông báo đã đọc; `PAYROLL_ADVANCE_NETTING=false` tắt cấn trừ (`nettingEnabled`); `DEFAULT_CURRENCY` chỉ đọc (VND). Upsert cũng validate. | 871fa60 |
 | Mẫu nhập Excel chứa dòng `TỔNG` | Dòng tổng chỉ có trong file xuất; trước đó mẫu có cột tiền + dòng minh họa bị báo lỗi ở dòng `TỔNG`. `FinancialWorkflowIntegrationTest` cập nhật (tiêu đề xuất là nhãn, key trong comment; commit lô lỗi → 400; fixture dự án có ví) → 20/20. | f24d111 |
 | Harness | Thêm kiểm tra cho O-2..O-11 và các tham số SystemConfig. | 930fb11 |
-| Ghi chú §8 | Mặc định `PIN_LOCK_MINUTES` trong yml = 30 (khớp seed); `financial-architecture.md` sửa Flow 2/3 chi ngay khi duyệt; độ dài mật khẩu thống nhất 8 (O-3). | (commit tài liệu cuối) |
+| Ghi chú §8 | Mặc định `PIN_LOCK_MINUTES` trong yml = 30 (khớp seed); `financial-architecture.md` sửa Flow 2/3 chi ngay khi duyệt; độ dài mật khẩu thống nhất 8 (O-3). | 3ccd4fc |
 
 Còn lại (không phải bug chức năng, ghi nhận): `WalletMapper`/`WithdrawMapper` và `UserServiceImpl` còn inject repository của domain khác (đổi sẽ tạo vòng phụ thuộc bean); `NotificationDto` vẫn tên `*Dto`; FE chưa kiểm giới hạn đính kèm trước khi upload Cloudinary (backend đã chặn 400); mặc định `BANK_API_KEY` là khoá mock của MockBank.
 
