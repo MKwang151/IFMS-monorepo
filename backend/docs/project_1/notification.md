@@ -10,7 +10,7 @@ Module notification chay theo mo hinh async qua RabbitMQ:
 2. `NotificationServiceImpl` publish `NotificationEvent` vao RabbitMQ qua `NotificationPublisher`.
 3. `NotificationConsumer` nhan event tu queue.
 4. Consumer persist vao bang `notifications`.
-5. Consumer push realtime qua SSE stream `/notifications/stream` (best-effort).
+5. Consumer push realtime qua SSE stream chung cua user `GET /users/stream` (best-effort).
 
 Nguyen tac quan trong:
 
@@ -95,19 +95,22 @@ Luu y: field `type` trong `NotificationEvent` phai khop chinh xac `NotificationT
 
 Controller: `NotificationController` (`/notifications`)
 
-- `GET /notifications?isRead={true|false}&type={NOTIFICATION_TYPE}&page=1&limit=20`
-  - tra `ApiResponse<NotificationListResponse>`
-  - `isRead`, `type` la optional
-  - `page` bat dau tu `1`
+- `GET /notifications?isRead={true|false}&type={NOTIFICATION_TYPE}&page=1&size=20`
+  - tra `ApiResponse<PageResponse<NotificationDto>>` (quy uoc chung `common.dto.PageResponse`):
+    `items`, `total`, `page` (bat dau tu `1`), `size`, `totalPages`
+  - `isRead`, `type` la optional (loc bang `NotificationSpecification`)
+  - `limit` la ten cu cua `size`, van duoc nhan de tuong thich nguoc (neu co ca hai thi `size` thang)
+  - **Khong con** truong `unreadCount` / `limit` trong response — so chua doc lay qua endpoint rieng ben duoi
 - `GET /notifications/unread-count`
-  - tra `ApiResponse<Long>`
-- `GET /notifications/stream`
-  - mo kenh SSE (`text/event-stream`) cho user hien tai
-  - event realtime: `notification` (data la `NotificationDto`)
+  - tra `ApiResponse<Long>` (badge, the "Chua doc")
 - `PATCH /notifications/{id}/read`
-  - danh dau da doc 1 thong bao
+  - danh dau da doc 1 thong bao (403 neu khong phai chu so huu)
 - `PATCH /notifications/read-all`
   - danh dau da doc tat ca
+
+SSE khong nam trong `NotificationController`: client mo **mot** ket noi chung `GET /users/stream`
+(`UserController`, `text/event-stream`) va nhan event `notification` (data la `NotificationDto`) cung voi
+`wallet.updated`, `transaction.created`. Khong co endpoint `/notifications/stream`.
 
 Quyen:
 
@@ -117,7 +120,7 @@ Quyen:
 
 Thong so lien quan:
 
-- SSE endpoint: `/notifications/stream`
+- SSE endpoint: `GET /users/stream` (ket noi chung cho moi event realtime cua user)
 - Content-Type: `text/event-stream`
 - Event name: `notification`
 
@@ -132,7 +135,7 @@ Luu y:
 
 Frontend thuong subscribe:
 
-- `GET /notifications/stream` (EventSource)
+- `GET /users/stream` (EventSource, token qua query param hoac header — xem `lib/hooks/use-user-stream.ts`)
 
 ## 6) Cach domain khac publish notification
 
@@ -175,7 +178,7 @@ Khi can them loai thong bao moi, lam theo thu tu:
 4. Neu frontend can icon/mau rieng theo type, update map UI theo enum moi.
 5. Test ca 2 kenh:
    - API pull (`GET /notifications`)
-   - SSE push (`GET /notifications/stream`)
+   - SSE push (`GET /users/stream`, event `notification`)
 
 Thong thuong KHONG can sua `NotificationRabbitMQConfig` khi chi them type moi, vi notification module dang dung 1 queue chung cho tat ca type.
 

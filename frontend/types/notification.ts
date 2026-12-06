@@ -60,15 +60,14 @@ export interface NotificationResponse {
 }
 
 /**
- * GET /notifications — response wrapper
- * khớp với notification.dto.response.NotificationListResponse
+ * GET /notifications — response wrapper = PageResponse chung của backend
+ * (items, total, page, size, totalPages). Số chưa đọc lấy qua GET /notifications/unread-count.
  */
-export interface NotificationListResponse {
+export interface NotificationPageResponse {
   items: NotificationResponse[];
-  unreadCount: number;
   total: number;
   page: number;       // 1-indexed
-  limit: number;
+  size: number;
   totalPages: number;
 }
 
@@ -88,13 +87,13 @@ export type MarkAllReadResponse = void;
 
 /**
  * GET /notifications — query params
- * Backend: ?isRead=false&type=TYPE&page=1&limit=20 (1-indexed)
+ * Backend: ?isRead=false&type=TYPE&page=1&size=20 (1-indexed)
  */
 export interface NotificationFilterParams {
   isRead?: boolean;
   type?: string;
   page?: number;       // 1-indexed
-  limit?: number;      // default: 20
+  size?: number;       // default: 20
 }
 
 // --- SSE Event Payloads ---

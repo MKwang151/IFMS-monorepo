@@ -23,6 +23,6 @@ public class NotificationScheduler {
     public void cleanupReadNotifications() {
         log.info("[NotificationScheduler] Starting read notification cleanup...");
         int deleted = notificationService.deleteReadNotifications();
-        log.info("[NotificationScheduler] Cleanup complete — deleted {} read notifications", deleted);
+        log.info("[NotificationScheduler] Cleanup complete — deleted {} read notifications older than NOTIFICATION_RETAIN_DAYS", deleted);
     }
 }
