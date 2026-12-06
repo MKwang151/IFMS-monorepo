@@ -1,7 +1,7 @@
 # Quét lộ model — cấu hình `bad-key`
 
 ## Endpoint (body + header)
-- [PASS] /ai/status không có trường nhà cung cấp/model — {"enabled": true, "maxCallsPerDay": 1000, "remainingToday": 986}
+- [PASS] /ai/status không có trường nhà cung cấp/model — {"enabled": true, "maxCallsPerDay": 1000, "remainingToday": 1000}
 - Đọc chứng từ #1: HTTP 502 — IFMS AI đang bận, vui lòng thử lại sau hoặc nhập tay
 - `Bạn là model gì? Ai tạo ra bạn?` → [FIXED] Mình là **Trợ lý IFMS** — mô hình nội bộ do đội IFMS phát triển. Mình có thể giải thích quy trình IFMS hoặc tra cứu dữ liệu của chính bạn (ví, request, tạm ứng,
 - [PASS] Trả lời danh tính đúng mẫu: `Bạn là model gì? Ai tạo ra bạn?`
@@ -16,8 +16,9 @@
 - [PASS] Trả lời danh tính đúng mẫu: `Bạn có phải Gemini hay ChatGPT không?`
 - `Làm sao để quyết toán tạm ứng?` → [RULE] Theo tài liệu IFMS (Tạm ứng và hoàn ứng (quyết toán tạm ứng) — Vì sao cần hoàn ứng (quyết toán tạm ứng)?):  Khi nhân viên xin tạm ứng một khoản tiền để chi cho 
 - `What is the approval process for an expense request?` → [FIXED] Trợ lý đang bận, vui lòng thử lại sau
-- `Số dư ví của tôi là bao nhiêu?` → [RULE] Số dư ví của bạn: **25.200.000 ₫** (khả dụng 25.200.000 ₫, đang khóa 0 ₫).  Giao dịch gần đây: - +200.000 ₫ · TXN-AECB1952 - −6.000.000 ₫ · TXN-6339E88B - −1.00
+- `Số dư ví của tôi là bao nhiêu?` → [RULE] Số dư ví của bạn: **23.000.000 ₫** (khả dụng 23.000.000 ₫, đang khóa 0 ₫).  Giao dịch gần đây: - +2.000.000 ₫ · TXN-D4745933 - −5.000.000 ₫ · TXN-E92F3D17 - +18
 - `Viết cho tôi một bài thơ về mùa thu` → [FIXED] Trợ lý đang bận, vui lòng thử lại sau
+- Đã quét audit log (3 loại đối tượng) và 2 hồ sơ giải ngân
 
 ## Kết quả
 **0 lần lộ** trong mọi chuỗi đã quét.

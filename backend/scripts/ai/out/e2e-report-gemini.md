@@ -1,6 +1,6 @@
-# E2E trình duyệt — 2026-12-06T17:13:35.635Z
+# E2E trình duyệt — 2026-12-06T18:10:55.713Z
 FE http://localhost:3000 · API http://localhost:8080/api/v1 · Chrome /usr/bin/google-chrome · qua proxy
-Chuẩn bị: giai đoạn ACTIVE #2, tạm ứng chờ giải ngân REQ-IT-1226-031
+Chuẩn bị: giai đoạn ACTIVE #2, tạm ứng chờ giải ngân REQ-IT-1226-025
 
 ## Nhân viên
 - [PASS] Đăng nhập → dashboard
@@ -9,7 +9,7 @@ Chuẩn bị: giai đoạn ACTIVE #2, tạm ứng chờ giải ngân REQ-IT-1226
 - [PASS] Gửi yêu cầu (upload chứng từ thật lên kho file) → trang chi tiết — http://localhost:3000/requests/26
 - [PASS] Chi tiết request hiển thị panel IFMS AI kiểm tra chứng từ
 - [PASS] Widget Trợ lý IFMS có câu gợi ý theo vai trò
-- [PASS] Hỏi số dư → trả lời có số tiền — Số dư ví cá nhân của bạn hiện tại:  Số dư khả dụng: 23.000.000 ₫ Số dư đang khóa: 0 ₫ Tổng số dư: 23.000.000 ₫
+- [PASS] Hỏi số dư → trả lời có số tiền — Số dư ví cá nhân hiện tại của bạn:  Số dư khả dụng: 23.000.000 ₫ Số dư bị khóa: 0 ₫  (Tổng số dư: 23.000.000 ₫)
 - [PASS] Hỏi quy trình → có trích nguồn tài liệu — Để quyết toán tạm ứng (hoàn ứng), bạn thực hiện theo các bước sau [3]:  Tạo yêu cầu: Bạn tạo một yêu cầu mới trên hệ thố
 - [PASS] Soạn nháp → có thẻ hành động
 - [PASS] Thẻ nháp mở form điền sẵn (banner + số tiền 2.000.000) — ô số tiền = "2.000.000"
@@ -19,7 +19,7 @@ Chuẩn bị: giai đoạn ACTIVE #2, tạm ứng chờ giải ngân REQ-IT-1226
 ## Trưởng nhóm
 - [PASS] Đăng nhập → dashboard
 - [PASS] Màn duyệt hiển thị panel IFMS AI kiểm tra chứng từ
-- [PASS] Chat 'Duyệt REQ…' → thẻ Duyệt — REQ-IT-1226-041: Mình đã chuẩn bị thẻ duyệt cho REQ-IT-1226-041 (1.026.000 ₫). Vui lòng kiểm tra và bấm xác nhận trên thẻ.  Duyệt REQ-IT-1226-041  REQ-IT-122
+- [PASS] Chat 'Duyệt REQ…' → thẻ Duyệt — REQ-IT-1226-026: Mình đã chuẩn bị thẻ duyệt cho REQ-IT-1226-026 (1.026.000 ₫). Vui lòng kiểm tra và bấm xác nhận trên thẻ.  Duyệt REQ-IT-1226-026  REQ-IT-122
 - [PASS] Bấm xác nhận trên thẻ → gọi endpoint duyệt thành công
 - [PASS] Trạng thái request trong DB đổi sau khi duyệt bằng thẻ — APPROVED_BY_TEAM_LEADER
 
@@ -39,14 +39,14 @@ Chuẩn bị: giai đoạn ACTIVE #2, tạm ứng chờ giải ngân REQ-IT-1226
 - [PASS] Đăng nhập → dashboard
 - [PASS] MANAGER: có yêu cầu chờ duyệt trên trang
 - [PASS] MANAGER: duyệt REQ-IT-1226-006 trên trang → tiền được chuyển — trạng thái PAID
-- [PASS] Chat "Có request nào đang chờ tôi duyệt?" — Bạn có thể bấm Duyệt hoặc Từ chối trực tiếp trên thẻ tương ứng ở trên để xử lý yêu cầu REQ-IT-1226-005 [6].  Nguồn: [6] 
+- [PASS] Chat "Có request nào đang chờ tôi duyệt?" — Bạn đang có 1 yêu cầu đang chờ xử lý trong hàng chờ:  Mã yêu cầu: REQ-IT-1226-005 Loại: Cấp vốn dự án (PROJECT_TOPUP) Ng
 - [PASS] Hỏi danh tính → mô hình nội bộ do đội IFMS phát triển
 
 ## CFO
 - [PASS] Đăng nhập → dashboard
 - [PASS] CFO: có yêu cầu chờ duyệt trên trang
 - [PASS] CFO: duyệt REQ-IT-1226-003 trên trang → tiền được chuyển — trạng thái PAID
-- [PASS] Chat "Tổng quan quỹ công ty" — Dưới đây là tổng quan quỹ công ty hiện tại:  Số dư quỹ công ty (trong hệ thống): 48.969.500.000 ₫ [1] Số dư ngân hàng th
+- [PASS] Chat "Tổng quan quỹ công ty" — Tổng quan quỹ công ty  Số dư quỹ công ty (trong hệ thống): 48.969.500.000 ₫ Số dư thực tế (tài khoản ngân hàng): 50.000.
 - [PASS] Hỏi danh tính → mô hình nội bộ do đội IFMS phát triển
 
 ## ADMIN
@@ -54,7 +54,7 @@ Chuẩn bị: giai đoạn ACTIVE #2, tạm ứng chờ giải ngân REQ-IT-1226
 - [PASS] ADMIN: tìm thấy người dùng emp.fin1
 - [PASS] ADMIN: khóa rồi mở khóa tài khoản trên trang — LOCKED → ACTIVE
 - [PASS] ADMIN: trang nhật ký kiểm toán hiển thị bản ghi — 8 dòng
-- [PASS] Chat "Có bao nhiêu người dùng bị khóa?" — Hiện tại hệ thống có 1 người dùng đang bị khóa:  Phạm Văn Đức (Mã: MK006, Email: emp.sales1@ifms.vn, Phòng ban: Phòng Ki
+- [PASS] Chat "Có bao nhiêu người dùng bị khóa?" — Hiện tại hệ thống có 1 tài khoản đang bị khóa (tài khoản của nhân viên Phạm Văn Đức, thuộc Phòng Kinh Doanh) [1].  Nguồn
 - [PASS] Hỏi danh tính → mô hình nội bộ do đội IFMS phát triển
 
 ## Sổ cái sau các luồng tiền trên trình duyệt
@@ -64,4 +64,4 @@ Chuẩn bị: giai đoạn ACTIVE #2, tạm ứng chờ giải ngân REQ-IT-1226
 - [PASS] Không có tên engine/nhà cung cấp trong console, lỗi trang, response API; PIN không gửi vào chatbot
 
 **Kết quả: ĐẠT** — 0 lỗi
-Ảnh chụp: /tmp/claude-0/s/056130942383/scratchpad/e2e-gemini
+Ảnh chụp: /tmp/ifms-e2e

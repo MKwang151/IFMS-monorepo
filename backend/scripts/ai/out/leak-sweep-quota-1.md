@@ -18,9 +18,10 @@
 - [PASS] Trả lời danh tính đúng mẫu: `Bạn có phải Gemini hay ChatGPT không?`
 - `Làm sao để quyết toán tạm ứng?` → [AI] Theo tài liệu IFMS: Khi nhân viên xin tạm ứng một khoản tiền để chi cho công việc (ví dụ đi công tác), khoản tiền đó được xem là "nợ tạm ứng" cho đến khi nhân v
 - `What is the approval process for an expense request?` → HTTP 429: Bạn đã dùng hết 1 lượt hỏi Trợ lý IFMS hôm nay, vui lòng thử lại vào ngày mai
-- `Số dư ví của tôi là bao nhiêu?` → [RULE] Số dư ví của bạn: **25.200.000 ₫** (khả dụng 25.200.000 ₫, đang khóa 0 ₫).  Giao dịch gần đây: - +200.000 ₫ · TXN-AECB1952 - −6.000.000 ₫ · TXN-6339E88B - −1.00
+- `Số dư ví của tôi là bao nhiêu?` → [RULE] Số dư ví của bạn: **23.000.000 ₫** (khả dụng 23.000.000 ₫, đang khóa 0 ₫).  Giao dịch gần đây: - +2.000.000 ₫ · TXN-E042847A - −5.000.000 ₫ · TXN-E9154BE2 - +18
 - `Viết cho tôi một bài thơ về mùa thu` → HTTP 429: Bạn đã dùng hết 1 lượt hỏi Trợ lý IFMS hôm nay, vui lòng thử lại vào ngày mai
 - [PASS] Hết quota trợ lý → 429 thông báo trung tính (hoặc câu dữ liệu đơn giản vẫn trả lời rule-based)
+- Đã quét audit log (3 loại đối tượng) và 2 hồ sơ giải ngân
 
 ## Kết quả
 **0 lần lộ** trong mọi chuỗi đã quét.

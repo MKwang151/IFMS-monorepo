@@ -86,3 +86,4 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 - Q/A engine thật tại HEAD: 98 lỗi 429 + 2 lỗi 503 → đã dừng gọi theo chỉ dẫn; chế độ dự phòng trả đúng 25/26 (`chatbot-qa-gemini-head-429.md`). Bản đo trọn với engine thật vẫn là 26/26 (`chatbot-qa-gemini.md`).
 - `backend/.claude/CLAUDE.md` (2 dòng `/notifications/stream`): commit file trong `.claude/` bị chặn theo quy tắc đặc tả → để chủ repo sửa thành `/users/stream`.
 - Khi quota hồi (giới hạn theo phút), chạy lại tại HEAD với engine thật, giãn nhịp `QA_DELAY=10`: **Q/A 26/26** (21 AI / 5 FIXED, 429 được model dự phòng đỡ), **thẻ 5/5**, **quét lộ 0** (`chatbot-qa-gemini.md`, `chatbot-cards-gemini.md`, `leak-sweep-gemini.md`).
+- Engine thật tại HEAD: E2E trình duyệt **43/43** (`e2e-report-gemini.md`); quét lộ khoá sai + quota=1 chạy lại có bước audit log → 0.
