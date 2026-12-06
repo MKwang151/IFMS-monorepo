@@ -154,7 +154,9 @@ let createdRequestId = null, createdCode = null;
     createdRequestId = Number(page.url().split("/").pop());
     const panel = await page.locator('[data-testid="receipt-checks"]').waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
     check("Chi tiết request hiển thị panel IFMS AI kiểm tra chứng từ", panel);
-    createdCode = (await api("GET", `/requests/${createdRequestId}`, tEmp)).json?.data?.requestCode;
+    // dùng chính token của phiên trình duyệt (đăng nhập 1 phiên: token API cũ đã bị thu hồi khi đăng nhập UI)
+    const uiToken = await page.evaluate(() => localStorage.getItem("access_token") ?? localStorage.getItem("accessToken"));
+    createdCode = (await api("GET", `/requests/${createdRequestId}`, uiToken)).json?.data?.requestCode;
     await page.screenshot({ path: path.join(SHOTS, "employee-request-detail.png"), fullPage: true });
   }
 
@@ -162,7 +164,6 @@ let createdRequestId = null, createdCode = null;
   await page.click('[data-testid="chat-toggle"]');
   check("Widget Trợ lý IFMS có câu gợi ý theo vai trò", await page.locator('[data-testid="chat-suggestions"] button').first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false));
   let reply = await ask(page, "Số dư ví của tôi là bao nhiêu?");
-  const wallet = (await api("GET", "/wallets/me", tEmp)).json?.data;
   const txt = await reply.innerText();
   check("Hỏi số dư → trả lời có số tiền", /₫/.test(txt), txt.slice(0, 120).replace(/\n/g, " "));
   reply = await ask(page, "Làm sao để quyết toán tạm ứng?");
@@ -204,11 +205,12 @@ let createdRequestId = null, createdCode = null;
     await page.goto(`${FE}/dashboard`);
     const reply = await ask(page, `Duyệt ${createdCode}`);
     const approve = reply.locator('[data-testid="chat-action"]').filter({ hasText: "Duyệt" }).first();
-    if (check("Chat 'Duyệt REQ…' → thẻ Duyệt", await approve.count() > 0)) {
+    if (check("Chat 'Duyệt REQ…' → thẻ Duyệt", await approve.count() > 0, `${createdCode}: ${(await reply.innerText()).slice(0, 140).replace(/\n/g, " ")}`)) {
       await approve.getByRole("button", { name: /Duyệt…/ }).click();
       await approve.getByRole("button", { name: "Xác nhận" }).click();
       check("Bấm xác nhận trên thẻ → gọi endpoint duyệt thành công", await approve.getByText("Đã thực hiện thành công").waitFor({ timeout: 20000 }).then(() => true).catch(() => false));
-      const st = (await api("GET", `/requests/${createdRequestId}`, tEmp)).json?.data?.status;
+      const tlToken = await page.evaluate(() => localStorage.getItem("access_token") ?? localStorage.getItem("accessToken"));
+      const st = (await api("GET", `/team-leader/approvals/${createdRequestId}`, tlToken)).json?.data?.status;
       check("Trạng thái request trong DB đổi sau khi duyệt bằng thẻ", st === "APPROVED_BY_TEAM_LEADER", st);
     }
   }
