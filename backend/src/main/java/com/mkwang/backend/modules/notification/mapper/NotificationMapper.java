@@ -1,6 +1,6 @@
 package com.mkwang.backend.modules.notification.mapper;
 
-import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
+import com.mkwang.backend.modules.notification.dto.response.NotificationResponse;
 import com.mkwang.backend.modules.notification.entity.Notification;
 import com.mkwang.backend.modules.notification.entity.NotificationType;
 import org.springframework.stereotype.Component;
@@ -8,10 +8,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class NotificationMapper {
 
-    public NotificationDto toDto(Notification notification) {
+    public NotificationResponse toDto(Notification notification) {
         boolean demoDataNotice = notification.getType() == NotificationType.SYSTEM
                 && "DEMO_DATASET".equals(notification.getRefType());
-        return NotificationDto.builder()
+        return NotificationResponse.builder()
                 .id(notification.getId())
                 .type(notification.getType().name())
                 .title(demoDataNotice ? "Cập nhật hệ thống" : notification.getTitle())

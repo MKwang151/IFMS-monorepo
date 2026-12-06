@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.organization.service;
 
+import com.mkwang.backend.modules.organization.entity.Department;
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.modules.organization.dto.request.CreateDepartmentRequest;
 import com.mkwang.backend.modules.organization.dto.request.UpdateDepartmentRequest;
@@ -31,4 +32,7 @@ public interface DepartmentService {
 
     /** Budget of every department — company-wide finance roles only (CFO, accountant, admin). */
     java.util.List<com.mkwang.backend.modules.organization.dto.response.DepartmentBudgetResponse> getDepartmentBudgetOverview();
+
+    /** Entity phòng ban cho domain khác (404 nếu không có). */
+    Department getDepartmentEntityById(Long id);
 }

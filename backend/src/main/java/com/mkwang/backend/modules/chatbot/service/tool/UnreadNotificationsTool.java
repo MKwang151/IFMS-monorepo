@@ -1,6 +1,6 @@
 package com.mkwang.backend.modules.chatbot.service.tool;
 
-import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
+import com.mkwang.backend.modules.notification.dto.response.NotificationResponse;
 import com.mkwang.backend.modules.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -23,7 +23,7 @@ public class UnreadNotificationsTool implements ChatTool {
     public ToolResult execute(Map<String, Object> args, ToolContext ctx) {
         long unread = notificationService.getUnreadCount(ctx.userId());
         List<Map<String, Object>> items = new ArrayList<>();
-        for (NotificationDto n : notificationService.getNotifications(ctx.userId(), false, null, 1, 5).getItems()) {
+        for (NotificationResponse n : notificationService.getNotifications(ctx.userId(), false, null, 1, 5).getItems()) {
             items.add(new LinkedHashMap<>(Map.of("title", ToolFormat.str(n.getTitle()), "message", ToolFormat.str(n.getMessage()),
                     "createdAt", String.valueOf(n.getCreatedAt()))));
         }

@@ -1,5 +1,7 @@
 package com.mkwang.backend.modules.user.service;
 
+import com.mkwang.backend.modules.organization.service.DepartmentService;
+import org.springframework.beans.factory.ObjectProvider;
 import com.mkwang.backend.common.exception.ForbiddenException;
 import com.mkwang.backend.common.sse.SseService;
 import com.mkwang.backend.modules.project.service.ProjectQueryService;
@@ -14,9 +16,7 @@ import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeType;
 import com.mkwang.backend.modules.mail.publisher.MailPublisher;
 import com.mkwang.backend.modules.mail.publisher.MailType;
 import com.mkwang.backend.modules.organization.entity.Department;
-import com.mkwang.backend.modules.organization.repository.DepartmentRepository;
 import com.mkwang.backend.modules.profile.entity.UserSecuritySettings;
-import com.mkwang.backend.modules.profile.repository.UserSecuritySettingsRepository;
 import com.mkwang.backend.modules.profile.service.ProfileService;
 import com.mkwang.backend.modules.user.dto.request.AdminCreateUserRequest;
 import com.mkwang.backend.modules.user.dto.request.AdminUpdateUserRequest;
@@ -33,7 +33,6 @@ import com.mkwang.backend.modules.user.repository.UserRepository;
 import com.mkwang.backend.modules.user.repository.UserSpecification;
 import com.mkwang.backend.modules.wallet.entity.Wallet;
 import com.mkwang.backend.modules.wallet.entity.WalletOwnerType;
-import com.mkwang.backend.modules.wallet.repository.WalletRepository;
 import com.mkwang.backend.modules.wallet.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -84,11 +83,10 @@ public class UserServiceImpl implements UserService {
 
     private final UserRepository                 userRepository;
     private final RoleRepository                 roleRepository;
-    private final DepartmentRepository           departmentRepository;
+    /** Lazy: DepartmentServiceImpl cũng phụ thuộc UserService. */
+    private final ObjectProvider<DepartmentService> departmentServiceProvider;
     private final ProfileService                 profileService;
     private final WalletService                  walletService;
-    private final WalletRepository               walletRepository;
-    private final UserSecuritySettingsRepository securitySettingsRepository;
     private final PasswordEncoder                passwordEncoder;
     private final BusinessCodeGenerator          codeGenerator;
     private final SpringTemplateEngine           templateEngine;
@@ -111,8 +109,7 @@ public class UserServiceImpl implements UserService {
         Role role = roleRepository.findByName(request.getRoleName())
                 .orElseThrow(() -> new ResourceNotFoundException("Role not found: " + request.getRoleName()));
 
-        Department department = departmentRepository.findById(request.getDepartmentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Department not found: " + request.getDepartmentId()));
+        Department department = departmentServiceProvider.getObject().getDepartmentEntityById(request.getDepartmentId());
 
         String employeeCode = codeGenerator.generate(BusinessCodeType.EMPLOYEE);
         String tempPassword = generateTemporaryPassword();
@@ -223,9 +220,9 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByIdWithProfile(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", id));
 
-        Wallet wallet = walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.USER, id)
+        Wallet wallet = walletService.findWalletEntity(WalletOwnerType.USER, id)
                 .orElse(null);
-        UserSecuritySettings security = securitySettingsRepository.findById(id).orElse(null);
+        UserSecuritySettings security = profileService.findSecuritySettings(id).orElse(null);
 
         return userMapper.toAdminDetail(user, wallet, security);
     }
@@ -245,8 +242,7 @@ public class UserServiceImpl implements UserService {
 
         Department department = null;
         if (request.getDepartmentId() != null) {
-            department = departmentRepository.findById(request.getDepartmentId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
+            department = departmentServiceProvider.getObject().getDepartmentEntityById(request.getDepartmentId());
         }
 
         if (java.util.Set.of("EMPLOYEE","TEAM_LEADER").contains(role.getName()) && department == null)
@@ -308,15 +304,14 @@ public class UserServiceImpl implements UserService {
         }
 
         if (request.getDepartmentId() != null) {
-            Department department = departmentRepository.findById(request.getDepartmentId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
+            Department department = departmentServiceProvider.getObject().getDepartmentEntityById(request.getDepartmentId());
             user.setDepartment(department);
         }
 
         userRepository.save(user);
 
-        Wallet wallet = walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.USER, id).orElse(null);
-        UserSecuritySettings security = securitySettingsRepository.findById(id).orElse(null);
+        Wallet wallet = walletService.findWalletEntity(WalletOwnerType.USER, id).orElse(null);
+        UserSecuritySettings security = profileService.findSecuritySettings(id).orElse(null);
 
         return userMapper.toAdminDetail(user, wallet, security);
     }

@@ -62,7 +62,7 @@ Payload event duoc truyen qua RabbitMQ:
 
 - DTO command cho luong SSE noi bo:
   - `event`: ten SSE event (vi du: `notification`)
-  - `data`: payload gui cho client (vi du: `NotificationDto`)
+  - `data`: payload gui cho client (vi du: `NotificationResponse`)
 
 ### `service/NotificationService` + `NotificationServiceImpl`
 
@@ -96,7 +96,7 @@ Luu y: field `type` trong `NotificationEvent` phai khop chinh xac `NotificationT
 Controller: `NotificationController` (`/notifications`)
 
 - `GET /notifications?isRead={true|false}&type={NOTIFICATION_TYPE}&page=1&size=20`
-  - tra `ApiResponse<PageResponse<NotificationDto>>` (quy uoc chung `common.dto.PageResponse`):
+  - tra `ApiResponse<PageResponse<NotificationResponse>>` (quy uoc chung `common.dto.PageResponse`):
     `items`, `total`, `page` (bat dau tu `1`), `size`, `totalPages`
   - `isRead`, `type` la optional (loc bang `NotificationSpecification`)
   - `limit` la ten cu cua `size`, van duoc nhan de tuong thich nguoc (neu co ca hai thi `size` thang)
@@ -109,7 +109,7 @@ Controller: `NotificationController` (`/notifications`)
   - danh dau da doc tat ca
 
 SSE khong nam trong `NotificationController`: client mo **mot** ket noi chung `GET /users/stream`
-(`UserController`, `text/event-stream`) va nhan event `notification` (data la `NotificationDto`) cung voi
+(`UserController`, `text/event-stream`) va nhan event `notification` (data la `NotificationResponse`) cung voi
 `wallet.updated`, `transaction.created`. Khong co endpoint `/notifications/stream`.
 
 Quyen:
@@ -126,12 +126,12 @@ Thong so lien quan:
 
 Consumer push:
 
-- `sseService.sendToUser(event.userId(), SseEvent.builder().event("notification").data(NotificationDto).build())`
+- `sseService.sendToUser(event.userId(), SseEvent.builder().event("notification").data(NotificationResponse).build())`
 
 Luu y:
 
 - `SseEvent` la DTO noi bo de quy dinh event name + payload cho `SseService`.
-- Frontend van nhan SSE event name `notification` voi data la `NotificationDto` (khong doi contract client).
+- Frontend van nhan SSE event name `notification` voi data la `NotificationResponse` (khong doi contract client).
 
 Frontend thuong subscribe:
 

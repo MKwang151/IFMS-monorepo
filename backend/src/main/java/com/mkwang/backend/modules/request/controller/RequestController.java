@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.request.controller;
 
+import com.mkwang.backend.modules.request.dto.response.AttachmentLimitsResponse;
 import com.mkwang.backend.common.dto.ApiResponse;
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.modules.auth.security.UserDetailsAdapter;
@@ -58,6 +59,13 @@ public class RequestController {
         return ResponseEntity.ok(ApiResponse.success(
                 requestService.getMyRequests(principal.getUser().getId(), type, status, search, page, limit)
         ));
+    }
+
+    @GetMapping("/attachment-limits")
+    @Operation(summary = "Get attachment limits",
+            description = "Số file và dung lượng tối đa mỗi file (MB) đang có hiệu lực cho đính kèm yêu cầu.")
+    public ResponseEntity<ApiResponse<AttachmentLimitsResponse>> getAttachmentLimits() {
+        return ResponseEntity.ok(ApiResponse.success(requestService.getAttachmentLimits()));
     }
 
     @GetMapping("/summary")

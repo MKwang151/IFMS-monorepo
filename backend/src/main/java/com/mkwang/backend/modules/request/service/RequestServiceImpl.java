@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.request.service;
 
+import com.mkwang.backend.modules.request.dto.response.AttachmentLimitsResponse;
 import com.mkwang.backend.common.exception.InvalidPinException;
 
 import com.mkwang.backend.common.dto.PageResponse;
@@ -165,6 +166,14 @@ public class RequestServiceImpl implements RequestService {
                 .size(safeLimit)
                 .totalPages(result.getTotalPages())
                 .build();
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority('REQUEST_CREATE')")
+    public AttachmentLimitsResponse getAttachmentLimits() {
+        return new AttachmentLimitsResponse(
+                systemConfigService.getAsInt("MAX_ATTACHMENT_COUNT", defaultMaxAttachmentCount),
+                systemConfigService.getAsInt("MAX_ATTACHMENT_SIZE_MB", defaultMaxAttachmentSizeMb));
     }
 
     @Override

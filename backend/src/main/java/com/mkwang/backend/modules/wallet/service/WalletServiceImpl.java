@@ -1,5 +1,7 @@
 package com.mkwang.backend.modules.wallet.service;
 
+import java.util.Optional;
+import com.mkwang.backend.modules.wallet.entity.Wallet;
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.common.dto.SseEvent;
 import com.mkwang.backend.common.exception.BadRequestException;
@@ -617,5 +619,11 @@ public class WalletServiceImpl implements WalletService {
             floatMain.debit(amount);
         }
         walletRepository.save(floatMain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Wallet> findWalletEntity(WalletOwnerType ownerType, Long ownerId) {
+        return walletRepository.findByOwnerTypeAndOwnerId(ownerType, ownerId);
     }
 }

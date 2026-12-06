@@ -4,7 +4,7 @@ import com.mkwang.backend.common.exception.ForbiddenException;
 
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
-import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
+import com.mkwang.backend.modules.notification.dto.response.NotificationResponse;
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.modules.config.service.SystemConfigService;
 import com.mkwang.backend.modules.notification.repository.NotificationSpecification;
@@ -58,15 +58,15 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('NOTIFICATION_VIEW')")
-    public PageResponse<NotificationDto> getNotifications(Long userId, Boolean isRead, String type, int page, int size) {
+    public PageResponse<NotificationResponse> getNotifications(Long userId, Boolean isRead, String type, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), maxPageSize);
         Pageable pageable = PageRequest.of(safePage - 1, safeSize, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
 
         Specification<Notification> spec = NotificationSpecification.filter(userId, isRead, parseType(type));
-        Page<NotificationDto> result = notificationRepository.findAll(spec, pageable).map(notificationMapper::toDto);
+        Page<NotificationResponse> result = notificationRepository.findAll(spec, pageable).map(notificationMapper::toDto);
 
-        return PageResponse.<NotificationDto>builder()
+        return PageResponse.<NotificationResponse>builder()
                 .items(result.getContent())
                 .total(result.getTotalElements())
                 .page(safePage)
@@ -96,7 +96,7 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional
     @PreAuthorize("hasAuthority('NOTIFICATION_VIEW')")
-    public NotificationDto markAsRead(Long notificationId, Long userId) {
+    public NotificationResponse markAsRead(Long notificationId, Long userId) {
         Notification notification = notificationRepository.findById(notificationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Notification", "id", notificationId));
 

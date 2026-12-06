@@ -21,6 +21,7 @@ import com.mkwang.backend.modules.request.dto.response.ManagerApprovalSummaryRes
 import com.mkwang.backend.modules.request.dto.response.ManagerApproveResponse;
 import com.mkwang.backend.modules.request.dto.response.ManagerRejectResponse;
 import com.mkwang.backend.modules.request.dto.response.RequestSummaryResponse;
+import com.mkwang.backend.modules.request.dto.response.AttachmentLimitsResponse;
 import com.mkwang.backend.modules.request.dto.response.TlApprovalDetailResponse;
 import com.mkwang.backend.modules.request.dto.response.TlApprovalSummaryResponse;
 import com.mkwang.backend.modules.request.dto.response.TlApproveResponse;
@@ -45,6 +46,9 @@ public interface RequestService {
             Long userId, RequestType type, RequestStatus status, String search, int page, int limit);
 
     Object getMyRequestSummary(Long userId, String roleName);
+
+    /** Giới hạn số file / dung lượng đính kèm đang có hiệu lực. */
+    AttachmentLimitsResponse getAttachmentLimits();
 
     RequestDetailResponse getRequestDetail(Long id, Long userId);
 

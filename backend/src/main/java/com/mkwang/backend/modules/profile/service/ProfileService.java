@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.profile.service;
 
+import java.util.Optional;
 import com.mkwang.backend.modules.profile.dto.request.UpdateMyProfileRequest;
 import com.mkwang.backend.modules.profile.dto.request.UpdateMyAvatarRequest;
 import com.mkwang.backend.modules.profile.dto.request.UpdateMyBankInfoRequest;
@@ -64,4 +65,7 @@ public interface ProfileService {
     PinVerifyResponse verifyMyPin(Long userId, VerifyMyPinRequest request);
 
     List<BankOptionResponse> getSupportedBanks();
+
+    /** Cài đặt bảo mật của user (nếu đã thiết lập), cho domain khác dựng response. */
+    Optional<UserSecuritySettings> findSecuritySettings(Long userId);
 }

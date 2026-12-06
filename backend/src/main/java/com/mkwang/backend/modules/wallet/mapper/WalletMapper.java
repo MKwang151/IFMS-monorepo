@@ -9,9 +9,12 @@ import com.mkwang.backend.modules.wallet.entity.LedgerEntry;
 import com.mkwang.backend.modules.wallet.entity.Transaction;
 import com.mkwang.backend.modules.wallet.entity.Wallet;
 import com.mkwang.backend.modules.wallet.entity.WalletOwnerType;
-import com.mkwang.backend.modules.user.repository.UserRepository;
-import com.mkwang.backend.modules.organization.repository.DepartmentRepository;
-import com.mkwang.backend.modules.project.repository.ProjectRepository;
+import com.mkwang.backend.common.exception.ResourceNotFoundException;
+import com.mkwang.backend.modules.organization.service.DepartmentService;
+import com.mkwang.backend.modules.project.service.ProjectQueryService;
+import com.mkwang.backend.modules.user.service.UserService;
+import org.springframework.beans.factory.ObjectProvider;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -19,9 +22,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WalletMapper {
 
-    private final UserRepository userRepository;
-    private final DepartmentRepository departmentRepository;
-    private final ProjectRepository projectRepository;
+    // Lazy: các service này (trực tiếp hoặc gián tiếp) phụ thuộc WalletService → WalletMapper
+    private final ObjectProvider<UserService> userService;
+    private final ObjectProvider<DepartmentService> departmentService;
+    private final ObjectProvider<ProjectQueryService> projectQueryService;
 
     public WalletResponse toWalletResponse(Wallet wallet) {
         return WalletResponse.builder()
@@ -98,15 +102,23 @@ public class WalletMapper {
         return switch (ownerType) {
             case USER -> ownerId == null
                     ? null
-                    : userRepository.findById(ownerId).map(user -> user.getFullName()).orElse(null);
+                    : nameOrNull(() -> userService.getObject().getUserById(ownerId).getFullName());
             case DEPARTMENT -> ownerId == null
                     ? null
-                    : departmentRepository.findById(ownerId).map(department -> department.getName()).orElse(null);
+                    : nameOrNull(() -> departmentService.getObject().getDepartmentEntityById(ownerId).getName());
             case PROJECT -> ownerId == null
                     ? null
-                    : projectRepository.findById(ownerId).map(project -> project.getName()).orElse(null);
+                    : nameOrNull(() -> projectQueryService.getObject().getProjectEntityById(ownerId).getName());
             case COMPANY_FUND -> "Quỹ hệ thống";
             case FLOAT_MAIN -> "Ví kiểm soát hệ thống";
         };
+    }
+
+    private static String nameOrNull(Supplier<String> lookup) {
+        try {
+            return lookup.get();
+        } catch (ResourceNotFoundException e) {
+            return null;
+        }
     }
 }

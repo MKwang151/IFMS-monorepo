@@ -1,6 +1,6 @@
 package com.mkwang.backend.modules.notification.service;
 
-import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
+import com.mkwang.backend.modules.notification.dto.response.NotificationResponse;
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.modules.notification.entity.NotificationType;
 
@@ -22,13 +22,13 @@ public interface NotificationService {
                 String title, String message, Long refId, String refType);
 
     /** Danh sách thông báo của user, mới nhất trước. {@code page} bắt đầu từ 1. Số chưa đọc: {@link #getUnreadCount}. */
-    PageResponse<NotificationDto> getNotifications(Long userId, Boolean isRead, String type, int page, int size);
+    PageResponse<NotificationResponse> getNotifications(Long userId, Boolean isRead, String type, int page, int size);
 
     /** Số lượng notification chưa đọc — dùng cho badge trên UI. */
     long getUnreadCount(Long userId);
 
     /** Đánh dấu 1 notification đã đọc. Kiểm tra ownership trước khi update. */
-    NotificationDto markAsRead(Long notificationId, Long userId);
+    NotificationResponse markAsRead(Long notificationId, Long userId);
 
     /** Đánh dấu toàn bộ notifications của user là đã đọc. */
     void markAllAsRead(Long userId);

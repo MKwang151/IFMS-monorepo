@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 
 @Getter
 @Builder
-public class NotificationDto {
+public class NotificationResponse {
 
     private Long id;
     private String type;

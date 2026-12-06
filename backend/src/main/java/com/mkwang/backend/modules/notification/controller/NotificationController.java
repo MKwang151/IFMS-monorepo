@@ -3,7 +3,7 @@ package com.mkwang.backend.modules.notification.controller;
 import com.mkwang.backend.common.dto.ApiResponse;
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.modules.auth.security.UserDetailsAdapter;
-import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
+import com.mkwang.backend.modules.notification.dto.response.NotificationResponse;
 import com.mkwang.backend.modules.notification.service.NotificationService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,7 @@ public class NotificationController {
      * Số chưa đọc lấy qua GET /notifications/unread-count.
      */
     @GetMapping
-    public ResponseEntity<ApiResponse<PageResponse<NotificationDto>>> getNotifications(
+    public ResponseEntity<ApiResponse<PageResponse<NotificationResponse>>> getNotifications(
             @AuthenticationPrincipal UserDetailsAdapter principal,
             @RequestParam(required = false) Boolean isRead,
             @RequestParam(required = false) String type,
@@ -53,11 +53,11 @@ public class NotificationController {
      * Đánh dấu 1 notification đã đọc. Chỉ owner mới được phép.
      */
     @PatchMapping("/{id}/read")
-    public ResponseEntity<ApiResponse<NotificationDto>> markAsRead(
+    public ResponseEntity<ApiResponse<NotificationResponse>> markAsRead(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetailsAdapter principal) {
 
-        NotificationDto dto = notificationService.markAsRead(id, principal.getUser().getId());
+        NotificationResponse dto = notificationService.markAsRead(id, principal.getUser().getId());
         return ResponseEntity.ok(ApiResponse.success(dto));
     }
 

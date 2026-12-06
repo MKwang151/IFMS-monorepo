@@ -232,4 +232,11 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
         return base;
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Department getDepartmentEntityById(Long id) {
+        return departmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
+    }
 }

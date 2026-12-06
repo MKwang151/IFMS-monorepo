@@ -1,5 +1,7 @@
 package com.mkwang.backend.modules.wallet.service;
 
+import java.util.Optional;
+import com.mkwang.backend.modules.wallet.entity.Wallet;
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.modules.wallet.dto.response.LedgerEntryResponse;
 import com.mkwang.backend.modules.wallet.dto.response.TransactionResponse;
@@ -176,4 +178,7 @@ public interface WalletService {
      * Used by Accountant dashboard.
      */
     BigDecimal getCompanyFundMonthlyOutflow(int year, int month);
+
+    /** Entity ví theo chủ sở hữu, cho domain khác cần dựng response (không khoá dòng). */
+    Optional<Wallet> findWalletEntity(WalletOwnerType ownerType, Long ownerId);
 }

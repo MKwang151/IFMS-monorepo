@@ -226,6 +226,23 @@ export default function NewRequestPage() {
   const [loadingCategories, setLoadingCategories] = useState(false);
 
   const [files, setFiles] = useState<UploadFileItem[]>([]);
+  // Giới hạn đính kèm đang có hiệu lực (Admin cấu hình); backend vẫn kiểm tra lại khi gửi
+  const [attachmentLimits, setAttachmentLimits] = useState<{ maxCount: number; maxSizeMb: number }>({
+    maxCount: 5,
+    maxSizeMb: 10,
+  });
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<{ maxCount: number; maxSizeMb: number }>("/api/v1/requests/attachment-limits")
+      .then((res) => {
+        if (!cancelled && res.data) setAttachmentLimits(res.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -779,9 +796,26 @@ export default function NewRequestPage() {
     const selected = Array.from(event.target.files ?? []);
     if (selected.length === 0) return;
 
-    const accepted = selected.filter(
+    const typed = selected.filter(
       (file) => file.type === "application/pdf" || file.type.startsWith("image/")
     );
+    const maxBytes = attachmentLimits.maxSizeMb * 1024 * 1024;
+    const tooLarge = typed.filter((file) => file.size > maxBytes);
+    const sized = typed.filter((file) => file.size <= maxBytes);
+    const room = Math.max(0, attachmentLimits.maxCount - files.length);
+    const accepted = sized.slice(0, room);
+    if (tooLarge.length > 0) {
+      toast.error(
+        `${tooLarge.map((f) => f.name).join(", ")} vượt quá ${attachmentLimits.maxSizeMb} MB nên không được thêm.`
+      );
+    }
+    if (sized.length > room) {
+      toast.error(`Mỗi yêu cầu đính kèm tối đa ${attachmentLimits.maxCount} tệp.`);
+    }
+    if (accepted.length === 0) {
+      event.target.value = "";
+      return;
+    }
 
     const mapped = accepted.map((file) => ({
       id: `${file.name}-${file.lastModified}-${Math.random().toString(16).slice(2)}`,

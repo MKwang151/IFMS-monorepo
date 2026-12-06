@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.profile.service;
 
+import java.util.Optional;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.LockedException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
@@ -275,5 +276,11 @@ public class ProfileServiceImpl implements ProfileService {
             throw new BadRequestException("Transaction PIN has not been set up yet");
         }
         return settings;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UserSecuritySettings> findSecuritySettings(Long userId) {
+        return userSecuritySettingsRepository.findById(userId);
     }
 }
