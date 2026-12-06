@@ -4008,6 +4008,10 @@ Request: `{ "conversationId": null, "message": "Có request nào đang chờ tô
 
 Chi tiết lỗi gốc ở `backend/docs/audit-report-2026-12.md`.
 
+> Mã lỗi viết dạng `CODE` (ví dụ `INVALID_PIN`, `FORBIDDEN`, `AI_UNAVAILABLE`, `AI_QUOTA_EXCEEDED`) là mã nội bộ gắn trong
+> `BaseException` (`errorCode`), không xuất hiện trong response. Body lỗi trả cho client chỉ gồm `{success:false, message, data:null, timestamp}`;
+> client phân biệt lỗi bằng **HTTP status** và hiển thị `message`.
+
 | Khu vực | Trước | Sau |
 |---|---|---|
 | Sai PIN giao dịch (mọi endpoint cần PIN) | 401 (FE tưởng hết phiên → refresh rồi gửi lại) | **400** `INVALID_PIN` |

@@ -59,6 +59,12 @@ mọi người dùng khác bị chặn thao tác và thấy thông báo "Hệ th
 trị viên vẫn đăng nhập và thao tác được (để tắt chế độ bảo trì), và cổng thanh toán vẫn gửi được kết quả
 nạp tiền về hệ thống.
 
+Các tham số sau cũng có hiệu lực thật: dung lượng và số tệp đính kèm tối đa được kiểm tra khi tạo hoặc
+sửa yêu cầu chi tiêu; thời hạn phiên đăng nhập (số ngày của refresh token) quyết định sau bao lâu người dùng
+phải đăng nhập lại; thời gian lưu thông báo quyết định sau bao nhiêu ngày thông báo đã đọc được dọn đi; tham
+số cấn trừ tạm ứng vào lương, nếu tắt, thì kỳ lương không tự trừ khoản tạm ứng chưa hoàn. Đơn vị tiền tệ mặc
+định là VND và chỉ để xem, không sửa được.
+
 ## Nhật ký kiểm toán (audit log)
 
 Trang "Nhật ký kiểm toán" ghi lại các thay đổi dữ liệu quan trọng trong hệ thống để phục vụ kiểm

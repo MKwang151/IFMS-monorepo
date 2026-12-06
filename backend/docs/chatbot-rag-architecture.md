@@ -27,6 +27,9 @@ POST /chatbot/messages {conversationId?, message}
  │     ý định dữ liệu mà vai trò không có quyền tool tương ứng → "vai trò của bạn không có quyền xem …"
  ├─ 2. Quota/ngày (Redis `chatbot:quota:{userId}:{yyyyMMdd}`); hết quota: câu dữ liệu đơn giản vẫn trả lời
  │     rule-based, còn lại 429 AI_QUOTA_EXCEEDED (thông báo trung tính)
+ ├─ 2b. Thao tác duyệt/từ chối có mã yêu cầu ("Duyệt REQ-…", "Từ chối REQ-…"): IntentRouter gọi thẳng
+ │     prepare_approval_action TRƯỚC engine (tất định) → thẻ APPROVE/REJECT/DISBURSE luôn xuất hiện,
+ │     không phụ thuộc engine có chịu gọi tool hay không; yêu cầu do chính người hỏi tạo bị loại khỏi hàng chờ (SoD)
  ├─ 3. retrieve(question) → tối đa top-k chunk (hybrid cosine + từ khóa, ngưỡng tối thiểu)
  ├─ 4. Vòng lặp engine có giới hạn (app.chatbot.max-tool-steps, mặc định 4):
  │     ChatProvider.generate(systemPrompt, history + câu hỏi, tools được phép, documents)
@@ -109,6 +112,11 @@ FE kiểm tra endpoint bằng whitelist regex trước khi gọi. Endpoint vẫn
   dùng khi cosine ≥ `min-similarity` hoặc khớp từ khóa ≥ `min-keyword-overlap`; không có chunk nào →
   engine được dặn trả lời "không biết". Với mock embedding chỉ xếp hạng theo từ khóa.
 - Trích dẫn: engine đặt `[n]` (hoặc gộp `[1, 2]`); backend chỉ trả `sources` cho số thật sự được trích.
+  Backend **không** tự gắn `[1]` khi engine không trích (câu ngoài phạm vi / tài liệu không có → `sources=[]`).
+  Chế độ RULE (engine lỗi) trả đoạn tài liệu khớp nhất kèm `[1]` vì nội dung lấy nguyên văn từ chunk đó.
+- Dự phòng chỉ mục: khi tạo embedding thất bại (429/timeout/key sai) lúc reindex, `ChatbotIngestServiceImpl`
+  vẫn lưu chunk với embedding offline (mock) → truy hồi theo từ khóa vẫn chạy, log WARN; lần khởi động sau
+  `isUpToDate()` thấy provider lệch sẽ reindex lại bằng engine thật.
 
 ## 7. Hội thoại (V41)
 
@@ -126,6 +134,9 @@ tin gần nhất (chỉ text). API: §9.
 | timeout-ms | CHATBOT_TIMEOUT_MS | 30000 |
 | top-k, min-similarity, min-keyword-overlap | CHATBOT_TOP_K, CHATBOT_MIN_SIMILARITY, CHATBOT_MIN_KEYWORD_OVERLAP | 8, 0.55, 0.34 |
 | max-tool-steps, history-messages | CHATBOT_MAX_TOOL_STEPS, CHATBOT_HISTORY_MESSAGES | 4, 10 |
+
+Proxy FE: Next.js rewrite `/api/*` → backend với `experimental.proxyTimeout = 120000` ms (`frontend/next.config.ts`),
+vì một lượt có thể gồm nhiều bước tool + model dự phòng; mặc định 30 s của Next làm rớt câu trả lời dài.
 
 ## 9. API
 
@@ -152,5 +163,7 @@ tin gần nhất (chỉ text). API: §9.
 - `backend/scripts/ai/receipt_acceptance.py` — đọc chứng từ (ảnh, PDF nhiều trang, mọi loại cảnh báo, quyết toán, kế toán).
   Ảnh mẫu cảnh báo (`make_warning_samples.py` → `samples/`): hoá đơn rõ nét ngày 2023, ảnh mờ, ảnh mờ + tối,
   tranh phong cảnh — engine thật đọc nội dung, mock nhận diện theo tên file.
+- `backend/scripts/ai/chatbot_card_checks.py` — thẻ REJECT thực thi thật (DB → REJECTED), thẻ APPROVE bị vai trò khác
+  gọi lại (403, DB giữ PENDING), người tạo tự duyệt (không thẻ + 403), số liệu đơn giản khi engine lỗi (`--label bad-key`).
 - `frontend/e2e/ifms-e2e.mjs` — Playwright 6 vai trò (upload hoá đơn, thẻ duyệt/giải ngân có PIN, lịch sử, quét console).
 - Kết quả: `backend/scripts/ai/out/*-mock.md` (phát triển) và `*-gemini.md` (nghiệm thu với engine thật).

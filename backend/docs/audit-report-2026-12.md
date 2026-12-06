@@ -240,6 +240,8 @@ ba55388 fix(deposit): reject VNPay IPN with a mismatched amount (RspCode 04) and
 | BUG-13 | Thẻ duyệt/giải ngân chỉ có khi engine chọn gọi tool | Đã sửa (lệnh có mã REQ tạo thẻ tất định) |
 | BUG-14 | Proxy `/api` của Next.js ngắt sau 30s, ngắn hơn thời gian đọc chứng từ khi phải đổi model | Đã sửa (`proxyTimeout` 120s) |
 | BUG-15 | Prompt đọc chứng từ: ảnh tài liệu mờ bị coi là "không phải hoá đơn"; engine tự cộng các dòng thành tổng | Đã sửa (làm rõ prompt) |
+| BUG-16 | Backend tự gắn `[1]` + nguồn cho mọi câu engine trả lời mà không trích → câu ngoài phạm vi / tài liệu không có vẫn hiện "nguồn" sai | Đã sửa (bỏ cơ chế tự gắn; engine thật: 2 câu phủ định → `sources=[]`, `scripts/ai/out/gemini-final-probes.md`) |
+| BUG-17 | Test tích hợp đảo bút toán dùng `LocalDate.now()` theo giờ máy (UTC) trong khi sổ ghi theo giờ VN → FAIL từ 17:00 UTC | Đã sửa test (nghiệp vụ đúng) |
 | Test | 4 test tích hợp Excel FAIL sẵn trên main (dòng "TỔNG" trong mẫu nhập bị đọc lại thành dòng lỗi + test lỗi thời) | Đã sửa — `mvn test` 32/32 |
 
 - Ghi nhận thêm (*đã sửa ở đợt 2026-12-06, xem §4*), từ rà soát tài liệu tri thức: thời gian khoá PIN mặc định lệch giữa `application.yml` (5 phút)
@@ -249,3 +251,10 @@ ba55388 fix(deposit): reject VNPay IPN with a mismatched amount (RspCode 04) and
 
 - Lần chạy cuối trên nhánh đã gộp đủ (DB mới): harness **388 PASS / 0 FAIL** (`out/api_audit_final_5_full_merge.txt`),
   `TONG_VI_PHAM=0`. Các mục O-1..O-11 ở §4 đã đóng (xem §4); còn lại chỉ là lệch quy ước nhỏ ghi ở §4.
+
+- Kiểm lại tại HEAD cuối (sau BUG-16/17), DB mới, engine mock: `mvn test` **32/32** (`scripts/audit/out/mvn_test_head.md`);
+  FE `npm run lint`/`npm run build` exit 0; E2E trình duyệt **43/43** kèm `TONG_VI_PHAM=0`; đọc chứng từ **ĐẠT**; Q/A **26/26**;
+  thẻ hành động **4/4** ở cả mock và key sai (`chatbot-cards-{mock,bad-key}.md`); quét lộ **0**. Harness API giữ kết quả 388/0
+  ở commit 0b1a824 — các commit sau không chạm luồng Phần 1 (chỉ chatbot, test, tài liệu).
+- Hai quan sát về ngân sách dự án (cột ngân sách không giảm khi giải ngân tạm ứng; ví dự án ≠ ngân sách đã cấp sau khi trừ
+  tạm ứng qua lương) là **theo thiết kế**, xem §5 mục 3–4; harness kiểm bằng công thức tương ứng thay vì so bằng nhau.

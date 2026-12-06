@@ -72,3 +72,11 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 - Engine thật trên DB mới: E2E trình duyệt ĐẠT (`out/e2e-report-gemini.md`); đọc chứng từ 30/31, 1 ảnh trả "đang bận"
   do mọi model 429 (47 lần 429 trong lượt) — ảnh này đạt ở các lượt trước; 4 ảnh vừa sửa prompt đạt khi thử lẻ.
   Dừng gọi thêm theo chỉ dẫn.
+
+### 2026-12-06 (tiếp 5) — rà soát cuối theo advisor
+- BUG-16: bỏ cơ chế tự gắn `[1]` khi engine không trích nguồn (00f72ad). Engine thật: 2 câu phủ định → `sources=[]`; mẫu hoá đơn 2023 → `INVOICE_DATE_TOO_OLD` (`scripts/ai/out/gemini-final-probes.md`).
+- BUG-17: test tích hợp đảo bút toán dùng ngày theo UTC → sửa theo giờ VN; `mvn test` 32/32 tại HEAD (f0fe26e).
+- Thêm `backend/.env.example` (JWT_SECRET_KEY bắt buộc). docker-compose chỉ dựng hạ tầng (Postgres/Redis/RabbitMQ), app đọc env từ `.env`.
+- Thêm `chatbot_card_checks.py`: thẻ REJECT thực thi, thẻ APPROVE bị vai trò khác gọi → 403, người tạo tự duyệt → không thẻ + 403, số liệu đơn giản khi engine lỗi — 4/4 ở mock và key sai.
+- Lượt mock sạch tại HEAD: lint/build exit 0, E2E 43/43 + TONG_VI_PHAM=0, hoá đơn ĐẠT, Q/A 26/26, quét lộ 0.
+- Tài liệu: chatbot-rag-architecture (thẻ tất định, dự phòng chỉ mục, quy tắc trích dẫn, proxyTimeout), API_Spec §10 (mã lỗi không nằm trong body), quan-tri-he-thong (tham số có hiệu lực, tiền tệ chỉ đọc), audit report §8.
