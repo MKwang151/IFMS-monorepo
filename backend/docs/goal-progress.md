@@ -90,3 +90,4 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 - O-7 đóng hẳn: người dùng cho phép sửa `backend/.claude/CLAUDE.md` → 2 dòng SSE đổi thành `/users/stream` (a768bce).
 - Engine thật tại HEAD 010c2d8: thẻ hành động **5/5** (`chatbot-cards-gemini.md`).
 - Người dùng chốt: nợ quy ước có sẵn trên main để nguyên, ghi nhận; tự đổi secret ở môi trường triển khai.
+- Chạy lại Q/A engine thật tại HEAD aa47d65 (sau mọi thay đổi code; DB mới, `QA_DELAY=10`): **26/26** (21 AI / 5 FIXED) → `out/chatbot-qa-gemini.md`.
