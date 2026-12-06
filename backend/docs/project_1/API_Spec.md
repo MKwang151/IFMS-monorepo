@@ -4058,3 +4058,81 @@ payslips.forEach(payslip -> {
 **Authentication:** Intercept STOMP `CONNECT` frame → extract JWT from header → validate → set `Principal.name = userId`. Reject nếu token invalid/expired.
 
 **Reconnection:** FE xử lý auto-reconnect (exponential backoff: 1s → 2s → 4s → 8s → max 30s). Khi reconnect thành công → gọi `GET /wallet` + `GET /notifications` để sync lại state (tránh miss message khi offline).
+
+---
+
+## 9. IFMS AI — Đọc chứng từ & Trợ lý IFMS
+
+> Trên mọi response, lỗi, header: chỉ dùng tên "IFMS AI" / "Trợ lý IFMS". Không có trường nào về nhà cung cấp/model.
+> Lỗi engine → `502 AI_UNAVAILABLE`; hết lượt/ngày → `429 AI_QUOTA_EXCEEDED`. Lỗi AI không bao giờ chặn nhập tay.
+
+### GET `/ai/status`
+```json
+{ "success": true, "data": { "enabled": true, "maxCallsPerDay": 30, "remainingToday": 28 } }
+```
+
+### POST `/ai/receipts/extract` (multipart `file`, query `phaseId?`) — quyền `REQUEST_CREATE`
+- Nhận JPG/PNG/WEBP và PDF (nhiều trang). Cùng file (SHA-256) của cùng user → trả bản đã đọc (`cached=true`, không tốn lượt).
+- `phaseId` (tuỳ chọn): gợi ý hạng mục trong danh sách hạng mục của giai đoạn.
+```json
+{ "success": true, "data": {
+  "extractionId": 12, "cached": false, "fileName": "hoa-don.pdf",
+  "fields": { "totalAmount": 4400000, "invoiceDate": "2026-12-02", "vendorName": "Công ty CP Phần mềm Sao Mai",
+              "vendorTaxCode": "0108123456", "invoiceNumber": "C26TSM-00001234", "vatAmount": 400000, "currency": "VND",
+              "expenseSummary": "mua bản quyền phần mềm",
+              "lineItems": [ { "description": "Bản quyền phần mềm (12 tháng)", "quantity": 2, "amount": 3000000 } ] },
+  "suggestion": { "title": "Mua bản quyền phần mềm – Sao Mai", "descriptionDraft": "…", "category": { "id": 2, "name": "Equipment & Software" } },
+  "warnings": [] } }
+```
+Mã cảnh báo (`warnings`):
+
+| Mã | Ý nghĩa | Lúc phát hiện |
+|---|---|---|
+| `NOT_A_RECEIPT` | file không phải hoá đơn/chứng từ | khi đọc |
+| `IMAGE_BLURRY` / `IMAGE_UNREADABLE` | ảnh mờ / không đọc được | khi đọc |
+| `AMOUNT_UNREADABLE` | không đọc được tổng tiền | khi đọc |
+| `INVOICE_DATE_TOO_OLD` | hoá đơn cũ hơn `app.ai.max-invoice-age-days` | khi đọc |
+| `INVOICE_DATE_IN_FUTURE`, `CURRENCY_NOT_VND`, `LINE_ITEMS_MISMATCH` | kiểm tra hợp lệ | khi đọc |
+| `RECEIPT_REUSED` | cùng MST + số hoá đơn, hoặc cùng file, đã gắn request khác | khi đọc và khi tạo request |
+| `RECEIPT_AMOUNT_MISMATCH` | số tiền đề nghị lệch tổng chứng từ > `app.ai.amount-mismatch-percent` % | khi tạo request |
+
+Gắn bản đọc vào request: thêm `extractionId` vào từng phần tử `attachments` của `POST /requests`
+(áp dụng cả `EXPENSE` và `REIMBURSE` — quyết toán tạm ứng). Cảnh báo được lưu và trả trong trường
+`receiptChecks` của: `GET /requests/{id}`, `GET /team-leader/approvals/{id}`, `GET /accountant/disbursements/{id}`:
+```json
+"receiptChecks": [ { "extractionId": 12, "fileId": 30, "fileName": "hoa-don.pdf", "totalAmount": 4400000, "vatAmount": 400000,
+                     "invoiceDate": "2026-12-02", "vendorName": "…", "vendorTaxCode": "0108123456", "invoiceNumber": "C26TSM-00001234",
+                     "warnings": ["RECEIPT_AMOUNT_MISMATCH"] } ]
+```
+
+### POST `/ai/receipts/{extractionId}/category-suggestion?phaseId=` — gợi ý hạng mục khi chọn giai đoạn sau khi đã đọc
+```json
+{ "success": true, "data": { "category": { "id": 3, "name": "Meals & Entertainment" } } }
+```
+
+### POST `/chatbot/messages` — quyền `CHATBOT_USE`
+Request: `{ "conversationId": null, "message": "Có request nào đang chờ tôi duyệt?" }` (≤ 2000 ký tự)
+```json
+{ "success": true, "data": { "conversationId": 7, "conversationTitle": "Có request nào đang chờ tôi duyệt?",
+  "reply": { "id": 15, "role": "ASSISTANT", "answerMode": "AI",
+    "content": "Có **2** yêu cầu đang chờ bạn duyệt: …",
+    "sources": [ { "index": 1, "document": "Các quy trình duyệt chi (Flow 1, 2, 3)", "heading": "Flow 1 — Chi tiêu cá nhân" } ],
+    "actions": [ { "type": "APPROVE", "label": "Duyệt REQ-IT-1226-024", "requestId": 24, "requestCode": "REQ-IT-1226-024",
+                   "amount": 3000000, "endpoint": "/api/v1/team-leader/approvals/24/approve", "requiresPin": false, "requiresReason": false } ],
+    "createdAt": "2026-12-06T15:20:00" } } }
+```
+- `answerMode`: `AI` (trợ lý), `RULE` (trợ lý bận/hết lượt — câu dữ liệu đơn giản trả lời bằng nhận diện ý định), `FIXED` (trả lời cố định: danh tính, từ chối).
+- `actions[].type`: `DRAFT_REQUEST` (route `/requests/new?source=assistant&…`), `APPROVE`, `REJECT` (`requiresReason`), `DISBURSE` (`requiresPin`), `NAVIGATE` (route).
+  Trợ lý không thực thi: FE gọi `endpoint` nghiệp vụ khi người dùng xác nhận; PIN chỉ nhập trong thẻ.
+
+### GET `/chatbot/conversations?page=1&size=20`
+`PageResponse<{ id, title, createdAt, updatedAt }>` — chỉ hội thoại của người gọi, mới nhất trước.
+
+### GET `/chatbot/conversations/{id}` → `{ id, title, messages: [ChatMessage…] }` · DELETE `/chatbot/conversations/{id}` → `data: null`
+
+### GET `/chatbot/suggestions`
+```json
+{ "success": true, "data": { "suggestions": ["Số dư ví của tôi là bao nhiêu?", "…"], "maxCallsPerDay": 50, "remainingToday": 47 } }
+```
+
+### POST `/admin/chatbot/reindex` (ADMIN) → `{ "chunksIndexed": 120 }`

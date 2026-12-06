@@ -32,7 +32,7 @@ public class ChatbotQueryServiceImpl implements ChatbotQueryService {
             "a", "an", "is", "are", "how", "what", "do", "i", "to", "of", "in", "my", "can", "for", "and", "it");
 
     private record CachedChunk(String sourceDoc, String heading, String content, float[] embedding,
-                               String embeddingProvider, Set<String> words) {
+                               String embeddingProvider, Set<String> words, Set<String> headWords) {
     }
 
     private final KnowledgeChunkRepository knowledgeChunkRepository;
@@ -77,8 +77,12 @@ public class ChatbotQueryServiceImpl implements ChatbotQueryService {
         for (CachedChunk c : chunks) {
             double cosine = queryEmbedding == null ? -1 : cosineSimilarity(queryEmbedding, c.embedding());
             double overlap = overlap(queryWords, c.words());
+            // Terms found in the section heading / document title break ties between sections that all
+            // mention the same words ("tạm ứng" appears in many documents).
+            double headBonus = 0.3 * overlap(queryWords, c.headWords());
             // Bag-of-words mock vectors are not semantic: rank on keyword overlap there
-            double rank = (queryEmbedding == null || mockEmbedding) ? overlap : Math.max(cosine, overlap * 0.8);
+            double rank = (queryEmbedding == null || mockEmbedding) ? overlap + headBonus
+                    : Math.max(cosine, overlap * 0.8) + headBonus * 0.5;
             scored.add(new Scored(c, cosine, overlap, rank));
         }
         scored.sort(Comparator.comparingDouble(Scored::rank).reversed());
@@ -149,8 +153,9 @@ public class ChatbotQueryServiceImpl implements ChatbotQueryService {
         }
         String text = (chunk.getHeading() == null ? "" : chunk.getHeading() + " ") + chunk.getContent()
                 + " " + documentTitle(chunk.getSourceDoc());
+        String head = (chunk.getHeading() == null ? "" : chunk.getHeading()) + " " + documentTitle(chunk.getSourceDoc());
         return new CachedChunk(chunk.getSourceDoc(), chunk.getHeading(), chunk.getContent(), embedding,
-                chunk.getEmbeddingProvider() == null ? "mock" : chunk.getEmbeddingProvider(), words(text));
+                chunk.getEmbeddingProvider() == null ? "mock" : chunk.getEmbeddingProvider(), words(text), words(head));
     }
 
     /** Title = first "# " heading of the document, falling back to the file name. */
@@ -170,25 +175,35 @@ public class ChatbotQueryServiceImpl implements ChatbotQueryService {
         });
     }
 
+    /** Content words plus bigrams of adjacent content words ("tạm ứng" → "tạm", "ứng", "tạm_ứng"). */
     static Set<String> words(String text) {
         String normalized = Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFC)
                 .replaceAll("[^\\p{L}\\p{N}\\s]", " ");
         Set<String> out = new HashSet<>();
+        String prev = null;
         for (String w : normalized.split("\\s+")) {
-            if (w.length() >= 2 && !STOPWORDS.contains(w)) {
+            boolean content = w.length() >= 2 && !STOPWORDS.contains(w);
+            if (content) {
                 out.add(w);
+                if (prev != null) out.add(prev + "_" + w);
             }
+            prev = content ? w : null;
         }
         return out;
     }
 
-    /** Share of the question's content words found in the chunk; bigrams make phrase matches count more. */
+    /** Weighted share of the question's terms found in the chunk; a matching bigram (phrase) counts double. */
     private static double overlap(Set<String> query, Set<String> chunk) {
         if (query.isEmpty()) {
             return 0;
         }
-        long hits = query.stream().filter(chunk::contains).count();
-        return (double) hits / query.size();
+        double total = 0, hits = 0;
+        for (String t : query) {
+            double w = t.indexOf('_') >= 0 ? 2 : 1;
+            total += w;
+            if (chunk.contains(t)) hits += w;
+        }
+        return hits / total;
     }
 
     private static double cosineSimilarity(float[] a, float[] b) {
