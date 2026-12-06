@@ -200,6 +200,7 @@ app:
   otp:
     ttl: ${OTP_TTL_MS:300000} # 5 phút (ms)
     length: ${OTP_LENGTH:6}
+    max-attempts: ${OTP_MAX_ATTEMPTS:5} # Số lần nhập sai OTP quên mật khẩu trước khi OTP bị hủy
   auth:
     setup-token-ttl-minutes: ${SETUP_TOKEN_TTL_MINUTES:15} # First-login setup token TTL (phút)
   demo:

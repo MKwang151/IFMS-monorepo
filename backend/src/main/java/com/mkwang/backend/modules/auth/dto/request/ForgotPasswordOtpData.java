@@ -14,7 +14,10 @@ public class ForgotPasswordOtpData {
 
     private String email;
 
-    private String newPassword;
+    /** BCrypt hash of the requested new password — never the plaintext. */
+    private String newPasswordHash;
+    /** Wrong OTP guesses so far; the entry is discarded once app.otp.max-attempts is reached. */
+    private int failedAttempts;
 
     private String otp;
 }
