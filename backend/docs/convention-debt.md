@@ -19,15 +19,16 @@ Cách sửa (đúng mục "Cross-Domain Service Dependencies" của `backend/.cl
 
 Mỗi service mới chỉ phụ thuộc repository của chính domain, nên không tạo vòng phụ thuộc bean.
 
+Seed khởi tạo `config/DataInitializer`, `config/DataSeeder` (feacc3d): gọi qua `XxxSeedService` của từng domain (accounting, audit, config, notification, organization, profile, project, request, user, wallet) — không còn inject repository.
+
 Ngoài phạm vi quy tắc (giữ nguyên, có lý do):
 - `spreadsheet.repository.ExcelExportSpecification` / `ScopedLookupSpecification`: interface hợp đồng dùng chung (builder Specification), không phải repository.
-- `config/DataSeeder`, `config/DataInitializer`: seed khởi tạo dữ liệu, không thuộc domain nào và không phải service.
 
 Kiểm tra lại:
 ```bash
 cd backend/src/main/java/com/mkwang/backend && grep -rn "com\.mkwang\.backend\.modules\.[a-z]*\.repository\.[A-Z][A-Za-z]*Repository" --include=*.java modules
 ```
-(mọi dòng phải cùng domain với file chứa nó)
+(mọi dòng phải cùng domain với file chứa nó; ngoài `modules/` không còn dòng nào: `grep -rn "modules\.[a-z]*\.repository\." --include=*.java . | grep -v "^./modules/"` rỗng)
 
 ## 2. Phân trang đếm từ 0 (8 endpoint, O-6d) — không vi phạm quy tắc bắt buộc
 
