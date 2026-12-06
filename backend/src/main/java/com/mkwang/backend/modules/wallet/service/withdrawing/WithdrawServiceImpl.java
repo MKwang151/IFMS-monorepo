@@ -2,6 +2,7 @@ package com.mkwang.backend.modules.wallet.service.withdrawing;
 
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.common.exception.BadRequestException;
+import com.mkwang.backend.common.exception.InternalSystemException;
 import com.mkwang.backend.common.exception.LockedException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
 import com.mkwang.backend.common.exception.UnauthorizedException;
@@ -118,7 +119,7 @@ public class WithdrawServiceImpl implements WithdrawService {
     @Transactional
     @PreAuthorize("hasAuthority('WALLET_WITHDRAW')")
     public WithdrawRequestResponse cancelRequest(Long userId, Long requestId) {
-        WithdrawRequest req = findById(requestId);
+        WithdrawRequest req = findByIdForUpdate(requestId);
 
         if (!req.getUserId().equals(userId)) {
             throw new UnauthorizedException("Bạn không có quyền hủy yêu cầu này");
@@ -159,7 +160,7 @@ public class WithdrawServiceImpl implements WithdrawService {
     @Transactional
     @PreAuthorize("hasAuthority('TRANSACTION_APPROVE_WITHDRAW')")
     public WithdrawRequestResponse executeWithdraw(Long accountantId, Long requestId, String note) {
-        WithdrawRequest req = findById(requestId);
+        WithdrawRequest req = findByIdForUpdate(requestId);
 
         if (req.getStatus() != WithdrawStatus.PENDING) {
             throw new BadRequestException("Chỉ có thể execute yêu cầu ở trạng thái PENDING");
@@ -177,7 +178,7 @@ public class WithdrawServiceImpl implements WithdrawService {
         if (reason == null || reason.isBlank()) {
             throw new BadRequestException("Lý do từ chối không được để trống");
         }
-        WithdrawRequest req = findById(requestId);
+        WithdrawRequest req = findByIdForUpdate(requestId);
 
         if (req.getStatus() != WithdrawStatus.PENDING) {
             throw new BadRequestException("Chỉ có thể từ chối yêu cầu ở trạng thái PENDING");
@@ -238,7 +239,12 @@ public class WithdrawServiceImpl implements WithdrawService {
                 "Chuyen khoan thu nhap - " + req.getWithdrawCode()
         );
 
-        if (result.isSuccess() || result.isDuplicate()) {
+        if (result.isDuplicate() && !result.isDuplicateOfSuccess() && !result.isDuplicateOfFailure()) {
+            // Bank says "already processed" but we cannot tell the outcome → never guess; keep PENDING (rollback)
+            throw new InternalSystemException("MockBank báo trùng mã " + req.getWithdrawCode()
+                    + " nhưng không rõ kết quả giao dịch gốc — cần đối soát thủ công");
+        }
+        if (result.isSuccess() || result.isDuplicateOfSuccess()) {
             Transaction txn = walletService.withdraw(
                     req.getUserId(), req.getAmount(),
                     result.transactionId(), req.getId()
@@ -288,8 +294,9 @@ public class WithdrawServiceImpl implements WithdrawService {
         return systemConfigService.getAsBigDecimal(configKey, BigDecimal.ZERO);
     }
 
-    private WithdrawRequest findById(Long requestId) {
-        return withdrawRequestRepository.findById(requestId)
+    /** Loads the request with a row lock so concurrent execute/cancel/reject cannot both pass the PENDING check. */
+    private WithdrawRequest findByIdForUpdate(Long requestId) {
+        return withdrawRequestRepository.findByIdForUpdate(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("WithdrawRequest", "id", requestId));
     }
 
