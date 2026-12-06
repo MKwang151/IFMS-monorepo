@@ -1,9 +1,9 @@
-# Nghiệm thu IFMS AI đọc chứng từ — 2026-12-06 15:17
+# Nghiệm thu IFMS AI đọc chứng từ — 2026-12-06 15:42
 
 ## 0. Trạng thái và chuẩn bị
 - [PASS] GET /ai/status bật, không có trường nhà cung cấp — {"enabled": true, "maxCallsPerDay": 1000, "remainingToday": 1000}
 - [PASS] TL tạo giai đoạn ACTIVE cho dự án PRJ-ERP-2026 — HTTP 201 status=ACTIVE
-- Giai đoạn #3, hạng mục: {'Equipment & Software': 2, 'Meals & Entertainment': 3, 'Office Supplies': 5, 'Outsourcing & Services': 4, 'Travel & Accommodation': 1}
+- Giai đoạn #4, hạng mục: {'Equipment & Software': 2, 'Meals & Entertainment': 3, 'Office Supplies': 5, 'Outsourcing & Services': 4, 'Travel & Accommodation': 1}
 
 ## 1. Đọc ảnh và PDF nhiều trang
 - [PASS] Ảnh PNG: đọc được tổng tiền, ngày, người bán, MST, số HĐ — HTTP 200; tổng=356000 VAT=32364 ngày=2026-12-04 bán=Văn phòng phẩm Hồng Hà MST=0100100417 số=0012876 dòng=2
@@ -19,7 +19,7 @@
 - [PASS] File không hỗ trợ (.txt) → 4xx, thông báo trung tính — HTTP 400: Chỉ hỗ trợ ảnh JPG, PNG, WEBP hoặc file PDF
 
 ## 3. Cảnh báo lưu theo request
-- [PASS] Tạo EXPENSE 5.000.000 kèm PDF 4.400.000 — HTTP 201 REQ-IT-1226-025
+- [PASS] Tạo EXPENSE 5.000.000 kèm PDF 4.400.000 — HTTP 201 REQ-IT-1226-049
 - [PASS] RECEIPT_AMOUNT_MISMATCH lưu vào request (người tạo thấy) — receiptChecks warnings=['RECEIPT_AMOUNT_MISMATCH']
 - [PASS] Đọc lại cùng PDF → cache + RECEIPT_REUSED ngay khi đọc — cached=True warnings=['RECEIPT_REUSED']
 - [PASS] RECEIPT_REUSED lưu vào request thứ 2 (trùng MST + số HĐ / cùng file) — HTTP 201; warnings=['RECEIPT_REUSED']
@@ -30,10 +30,10 @@
 ## 4. Quyết toán tạm ứng
 - [PASS] Tạo ADVANCE 2.000.000 — HTTP 201 
 - [PASS] Kế toán giải ngân tạm ứng (PIN) — HTTP 200 Success
-- [PASS] Khoản tạm ứng xuất hiện trong danh sách chưa hoàn ứng — {"id": 4, "requestCode": "REQ-IT-1226-027", "projectName": "Hệ Thống ERP Nội Bộ", "disbursedDate": "2026-12-06", "originalAmount": 2000000.0, "remainingAmount": 2000000.0, "status": "OUTSTANDING", "pr
+- [PASS] Khoản tạm ứng xuất hiện trong danh sách chưa hoàn ứng — {"id": 6, "requestCode": "REQ-IT-1226-050", "projectName": "Hệ Thống ERP Nội Bộ", "disbursedDate": "2026-12-06", "originalAmount": 2000000.0, "remainingAmount": 2000000.0, "status": "OUTSTANDING", "pr
 - [PASS] Đọc hoá đơn nhà hàng cho quyết toán — tổng=1250000 warnings=[]
 - [PASS] Tạo REIMBURSE (quyết toán) liên kết bản đọc — HTTP 201 
-- [PASS] Chi tiết quyết toán có kết quả đọc chứng từ, không lệch số tiền — receiptChecks=[{"extractionId": 8, "fileId": 3, "fileName": "hoa-don-nha-hang-151741.png", "totalAmount": 1250000.0, "vatAmount": 92593.0, "invoiceDate": "2026-12-04", "vendorName": "Nhà hàng Hương Việt", "vendorTaxCode": "0109876543", "invoiceNumber": "0004412", "warnings": []}]
+- [PASS] Chi tiết quyết toán có kết quả đọc chứng từ, không lệch số tiền — receiptChecks=[{"extractionId": 8, "fileId": 7, "fileName": "hoa-don-nha-hang-154234.png", "totalAmount": 1250000.0, "vatAmount": 92593.0, "invoiceDate": "2026-12-04", "vendorName": "Nhà hàng Hương Việt", "vendorTaxCode": "0109876543", "invoiceNumber": "0004412", "warnings": []}]
 - [PASS] Kế toán mở hồ sơ quyết toán thấy kết quả đọc — status=APPROVED_BY_TEAM_LEADER checks=1
 
 **Kết quả: ĐẠT** — 0 lỗi
