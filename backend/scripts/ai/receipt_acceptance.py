@@ -109,7 +109,9 @@ check("PDF 2 trang: tổng 4.400.000, VAT 400.000, MST + số HĐ, ≥2 dòng h�
 log("\n## 2. Cảnh báo chất lượng / thời hạn")
 # ảnh mẫu có nội dung đúng kịch bản (make_warning_samples.py) — engine thật đọc nội dung, mock đọc tên file
 for fname, code in (("hoa-don-old", "INVOICE_DATE_TOO_OLD"), ("anh-blur", "IMAGE_BLURRY"),
-                    ("anh-unreadable", "IMAGE_UNREADABLE"), ("selfie-not-invoice", "NOT_A_RECEIPT")):
+                    ("anh-unreadable", "IMAGE_UNREADABLE"), ("selfie-not-invoice", "NOT_A_RECEIPT"),
+                    ("hoa-don-future", "INVOICE_DATE_IN_FUTURE"), ("hoa-don-usd", "CURRENCY_NOT_VND"),
+                    ("hoa-don-no-amount", "AMOUNT_UNREADABLE"), ("hoa-don-items-mismatch", "LINE_ITEMS_MISMATCH")):
     s, res = scan(emp, os.path.join(HERE, "samples", f"{fname}.png"), f"{fname}-{RUN}.png", phase_id, salt=fname + RUN)
     w = ((res or {}).get("data") or {}).get("warnings") or []
     check(f"{code} khi đọc '{fname}'", s == 200 and code in w, f"HTTP {s}; warnings={w}")

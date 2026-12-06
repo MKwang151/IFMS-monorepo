@@ -65,6 +65,7 @@ public class MockReceiptExtractor implements ReceiptExtractor {
         }
         String readability = containsAny(name, "blur", "mo-", "-mo.") ? ExtractedReceipt.BLURRY : ExtractedReceipt.CLEAR;
         String date = (containsAny(name, "old", "cu-", "-cu.") ? LocalDate.now().minusDays(400)
+                : containsAny(name, "future", "tuong-lai") ? LocalDate.now().plusDays(45)
                 : LocalDate.now().minusDays(2)).toString();
 
         ExtractedReceipt sample;
@@ -91,10 +92,16 @@ public class MockReceiptExtractor implements ReceiptExtractor {
                     List.of(item("Giấy A4 Double A", "2", "150000"), item("Bút bi Thiên Long", "20", "173636")));
         }
 
+        // more test hooks: total missing, foreign currency, line items that do not add up to the total
+        BigDecimal total = containsAny(name, "no-amount", "mat-tong") ? null : sample.totalAmount();
+        String currency = containsAny(name, "usd", "ngoai-te") ? "USD" : sample.currency();
+        List<ExtractedReceipt.LineItem> items = containsAny(name, "items-mismatch", "lech-dong")
+                ? List.of(item("Hàng hoá theo hoá đơn", "1", "100000")) : sample.lineItems();
+
         Long categoryId = suggestCategory(sample.expenseSummary(), sample.vendorName(), categories);
-        return new ExtractedReceipt(sample.totalAmount(), sample.invoiceDate(), sample.vendorName(),
-                sample.vendorTaxCode(), sample.invoiceNumber(), sample.vatAmount(), sample.currency(),
-                sample.expenseSummary(), sample.lineItems(), categoryId, "{\"mock\":true}", model(), true, readability);
+        return new ExtractedReceipt(total, sample.invoiceDate(), sample.vendorName(),
+                sample.vendorTaxCode(), sample.invoiceNumber(), sample.vatAmount(), currency,
+                sample.expenseSummary(), items, categoryId, "{\"mock\":true}", model(), true, readability);
     }
 
     @Override

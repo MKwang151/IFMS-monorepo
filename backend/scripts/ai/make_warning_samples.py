@@ -3,6 +3,8 @@
   anh-blur.png           — hoá đơn thật bị làm mờ vừa phải                     → IMAGE_BLURRY
   anh-unreadable.png     — hoá đơn bị mờ + tối gần như hoàn toàn                → IMAGE_UNREADABLE
   selfie-not-invoice.png — tranh phong cảnh vẽ tay, không phải chứng từ        → NOT_A_RECEIPT
+  hoa-don-future.png / hoa-don-usd.png / hoa-don-no-amount.png / hoa-don-items-mismatch.png
+                         — INVOICE_DATE_IN_FUTURE / CURRENCY_NOT_VND / AMOUNT_UNREADABLE / LINE_ITEMS_MISMATCH
 Engine offline (mock) nhận diện theo tên file, nên cùng tên file dùng được cho cả hai chế độ."""
 import os
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance, ImageFont
@@ -18,32 +20,49 @@ def font(size):
     return ImageFont.truetype(FONT, size)
 
 
+def invoice(path, date_line, items, subtotal, vat, total_line, number="0000789", extra=None):
+    img = Image.new("RGB", (900, 1100), "white")
+    d = ImageDraw.Draw(img)
+    rows = [(font(30), "HÓA ĐƠN GIÁ TRỊ GIA TĂNG"), (font(20), "(Bản mẫu kiểm thử — dữ liệu giả lập)"),
+            (font(22), f"Ký hiệu: 1C23TBM     Số: {number}"), (font(22), date_line), (font(22), ""),
+            (font(22), "Đơn vị bán: CỬA HÀNG VĂN PHÒNG PHẨM BÌNH MINH"), (font(22), "Mã số thuế: 0101234567"),
+            (font(22), "Địa chỉ: 12 Phố Mẫu, Hà Nội"), (font(22), ""),
+            (font(22), "STT  Tên hàng                 SL    Thành tiền")]
+    rows += [(font(22), r) for r in items]
+    rows += [(font(22), "")]
+    if subtotal:
+        rows.append((font(22), f"Cộng tiền hàng:                     {subtotal}"))
+    if vat:
+        rows.append((font(22), f"Thuế GTGT 10%:                        {vat}"))
+    if total_line:
+        rows.append((font(26), total_line))
+    rows += [(font(22), e) for e in (extra or [])]
+    y = 50
+    for f, t in rows:
+        d.text((50, y), t, fill="black", font=f)
+        y += 50
+    img.save(os.path.join(OUT, path))
+
+
+ITEMS = ["1    Giấy in A4 (ram)          10       700.000", "2    Bút bi (hộp)               5       300.000"]
 # 1. Hoá đơn cũ — rõ nét, ngày 2023
-img = Image.new("RGB", (900, 1100), "white")
-d = ImageDraw.Draw(img)
-rows = [
-    (font(30), "HÓA ĐƠN GIÁ TRỊ GIA TĂNG"),
-    (font(20), "(Bản mẫu kiểm thử — dữ liệu giả lập)"),
-    (font(22), "Ký hiệu: 1C23TBM     Số: 0000789"),
-    (font(22), "Ngày 15 tháng 03 năm 2023"),
-    (font(22), ""),
-    (font(22), "Đơn vị bán: CỬA HÀNG VĂN PHÒNG PHẨM BÌNH MINH"),
-    (font(22), "Mã số thuế: 0101234567"),
-    (font(22), "Địa chỉ: 12 Phố Mẫu, Hà Nội"),
-    (font(22), ""),
-    (font(22), "STT  Tên hàng                 SL    Thành tiền"),
-    (font(22), "1    Giấy in A4 (ram)          10       700.000"),
-    (font(22), "2    Bút bi (hộp)               5       300.000"),
-    (font(22), ""),
-    (font(22), "Cộng tiền hàng:                     1.000.000"),
-    (font(22), "Thuế GTGT 10%:                        100.000"),
-    (font(26), "TỔNG CỘNG THANH TOÁN:          1.100.000 đ"),
-]
-y = 50
-for f, t in rows:
-    d.text((50, y), t, fill="black", font=f)
-    y += 50
-img.save(os.path.join(OUT, "hoa-don-old.png"))
+invoice("hoa-don-old.png", "Ngày 15 tháng 03 năm 2023", ITEMS, "1.000.000", "100.000",
+        "TỔNG CỘNG THANH TOÁN:          1.100.000 đ")
+# 5. Ngày lập trong tương lai (sau ngày kiểm thử 06/12/2026)
+invoice("hoa-don-future.png", "Ngày 20 tháng 03 năm 2027", ITEMS, "1.000.000", "100.000",
+        "TỔNG CỘNG THANH TOÁN:          1.100.000 đ", number="0000790")
+# 6. Ngoại tệ — hoá đơn thanh toán bằng USD
+invoice("hoa-don-usd.png", "Ngày 01 tháng 12 năm 2026",
+        ["1    Software license (1 year)   1      USD 120.00", "2    Support plan                1       USD 30.00"],
+        "USD 150.00", None, "TOTAL / TỔNG CỘNG:            USD 150.00", number="0000791",
+        extra=["Currency / Loại tiền: USD (đô la Mỹ)"])
+# 7. Không có dòng tổng tiền (phần tổng bị cắt mất)
+invoice("hoa-don-no-amount.png", "Ngày 01 tháng 12 năm 2026", ITEMS, None, None, None, number="0000792",
+        extra=["(phần cuối hoá đơn bị cắt — không có dòng tổng cộng)"])
+# 8. Dòng hàng không khớp tổng (hàng 300.000 nhưng tổng ghi 5.500.000)
+invoice("hoa-don-items-mismatch.png", "Ngày 01 tháng 12 năm 2026",
+        ["1    Bút bi (hộp)               5       300.000"], None, None,
+        "TỔNG CỘNG THANH TOÁN:          5.500.000 đ", number="0000793")
 
 # 2. Ảnh mờ vừa — còn nhận ra bố cục, chữ khó đọc
 real = Image.open(REAL).convert("RGB")
@@ -64,4 +83,4 @@ for x in (120, 380, 700):
     d.rectangle((x, 400, x + 18, 470), fill=(110, 70, 40))
     d.ellipse((x - 35, 330, x + 53, 420), fill=(40, 130, 50))
 land.save(os.path.join(OUT, "selfie-not-invoice.png"))
-print("đã tạo 4 ảnh trong", OUT)
+print("đã tạo 8 ảnh trong", OUT)
