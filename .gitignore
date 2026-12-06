@@ -7,3 +7,7 @@ node_modules/
 target/
 .idea/
 .archify/
+
+# máy cục bộ / agent — không commit
+.claude/
+dump.rdb
