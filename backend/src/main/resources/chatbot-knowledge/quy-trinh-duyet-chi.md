@@ -2,21 +2,22 @@
 
 Hệ thống có 3 luồng duyệt chính, khác nhau ở loại tiền và người duyệt.
 
-## Flow 1 — Chi tiêu cá nhân (ADVANCE / EXPENSE / REIMBURSE)
+## Flow 1 — Chi tiêu cá nhân (tạm ứng / hoàn chi / hoàn ứng)
 
 Áp dụng khi một nhân viên cần tạm ứng tiền trước khi chi, hoặc đã chi và cần hoàn lại, hoặc xin
 duyệt một khoản chi phí đã phát sinh.
 
-- **ADVANCE (tạm ứng)**: xin ứng trước một khoản tiền để chi cho công việc, sẽ phải hoàn ứng sau.
-- **EXPENSE (chi phí)**: xin duyệt một khoản đã chi, có chứng từ kèm theo.
-- **REIMBURSE (hoàn ứng)**: hoàn lại một phần hoặc toàn bộ khoản đã tạm ứng trước đó, kèm chứng từ
-  chứng minh đã chi đúng mục đích.
+- **Tạm ứng**: xin ứng trước một khoản tiền để chi cho công việc, sẽ phải hoàn ứng sau.
+- **Hoàn chi nhân viên (chi phí)**: xin duyệt một khoản đã chi, có chứng từ kèm theo.
+- **Hoàn ứng (quyết toán tạm ứng)**: nộp chứng từ chứng minh đã chi đúng mục đích để tất toán một
+  phần hoặc toàn bộ khoản đã tạm ứng trước đó.
 
-Quy trình: **Nhân viên tạo yêu cầu → Trưởng nhóm của dự án duyệt → Kế toán giải ngân (chuyển tiền
-vào ví nhân viên)**. Trưởng nhóm không được duyệt yêu cầu do chính mình gửi — nếu Trưởng nhóm cũng
+Quy trình: **Nhân viên tạo yêu cầu → Trưởng nhóm của dự án duyệt → Kế toán xử lý**. Với tạm ứng, Kế
+toán chuyển tiền vào ví nhân viên; với hoàn chi, Kế toán xác nhận chứng từ rồi thanh toán vào ví; với
+hoàn ứng, Kế toán chỉ ghi nhận chứng từ quyết toán, không chuyển thêm tiền. Trưởng nhóm không được duyệt yêu cầu do chính mình gửi — nếu Trưởng nhóm cũng
 cần tạm ứng/chi phí, yêu cầu đó phải chờ một Trưởng nhóm khác hoặc Quản lý xử lý.
 
-## Flow 2 — Cấp vốn dự án (PROJECT_TOPUP)
+## Flow 2 — Cấp vốn dự án
 
 Khi ngân sách khả dụng của một dự án sắp hết, Trưởng nhóm dự án đó gửi yêu cầu xin cấp thêm vốn.
 
@@ -29,7 +30,7 @@ hoạch thì hệ thống sẽ từ chối, kể cả khi Quản lý bấm duy�
 Yêu cầu cấp vốn cũng sẽ bị từ chối nếu dự án đó đang ở trạng thái tạm dừng hoặc đã đóng — chỉ dự
 án đang hoạt động mới được cấp thêm vốn.
 
-## Flow 3 — Cấp quota phòng ban (DEPARTMENT_TOPUP)
+## Flow 3 — Cấp quota phòng ban
 
 Khi ví của một phòng ban sắp cạn, Quản lý phòng ban đó gửi yêu cầu xin cấp thêm quota từ quỹ công
 ty.

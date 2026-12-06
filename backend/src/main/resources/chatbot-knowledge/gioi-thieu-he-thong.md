@@ -15,7 +15,7 @@ Tiền trong công ty được tổ chức theo 4 cấp ví, từ trên xuống 
 1. **Quỹ công ty (Company Fund)** — nơi giữ tiền thật của công ty, do Kế toán/CFO quản lý.
 2. **Ví phòng ban (Department)** — mỗi phòng ban có một ví riêng, nhận quota từ quỹ công ty.
 3. **Ví dự án (Project)** — mỗi dự án có ví riêng, nhận vốn từ ví phòng ban chủ quản.
-4. **Ví cá nhân (User)** — mỗi nhân viên có ví riêng, nhận tiền tạm ứng/hoàn ứng/lương.
+4. **Ví cá nhân (User)** — mỗi nhân viên có ví riêng, nhận tiền tạm ứng, tiền hoàn chi và lương.
 
 Tiền chảy từ trên xuống dưới theo đúng thứ tự này: quỹ công ty cấp cho phòng ban, phòng ban cấp
 cho dự án, dự án (qua quy trình duyệt chi) trả vào ví nhân viên. Mỗi lần chuyển tiền đều được ghi

@@ -11,13 +11,15 @@ Mỗi dự án đang hoạt động được chia thành các giai đoạn (phas
 riêng theo từng danh mục chi tiêu. Yêu cầu chi phí chỉ được tạo trong phạm vi ngân sách còn lại
 của danh mục đó ở giai đoạn hiện tại.
 
-## Quét hóa đơn tự động
+## Quét hóa đơn tự động bằng IFMS AI
 
-Khi đính kèm ảnh hoặc file hóa đơn, hệ thống có thể tự động đọc và điền sẵn một số thông tin như
-số tiền, ngày hóa đơn, tên người bán, và gợi ý danh mục chi tiêu phù hợp, giúp nhân viên không
-phải tự gõ lại toàn bộ thông tin. Nhân viên vẫn nên kiểm tra lại các trường được điền tự động
-trước khi gửi yêu cầu, vì đôi khi hóa đơn mờ hoặc khó đọc có thể khiến thông tin tự động chưa
-chính xác.
+Khi tạo yêu cầu **hoàn chi nhân viên** (chi phí đã tự chi) hoặc **quyết toán tạm ứng** (hoàn ứng),
+bạn có thể đính kèm ảnh hoặc file hóa đơn để IFMS AI tự đọc (quét hóa đơn, scan hóa đơn). Hỗ trợ ảnh
+JPG, PNG, WEBP và file PDF, kể cả hóa đơn điện tử PDF nhiều trang. IFMS AI tự điền sẵn số tiền, ngày
+chi tiêu, tiêu đề, mô tả và với hoàn chi còn gợi ý hạng mục chi phí phù hợp của giai đoạn đang chọn.
+Các trường do máy điền được gắn nhãn **"✨ IFMS AI"** để bạn biết và sửa lại nếu cần; hãy luôn kiểm
+tra trước khi gửi và tự bổ sung mục đích chi. Nếu IFMS AI đang tắt, hết lượt đọc trong ngày hoặc
+không đọc được chứng từ, bạn vẫn luôn có thể nhập tay toàn bộ thông tin như bình thường.
 
 ## Trạng thái của một yêu cầu
 
@@ -27,10 +29,17 @@ chối** và không thể sửa lại — nhân viên cần tạo yêu cầu m�
 
 ## Hủy yêu cầu
 
-Nhân viên có thể hủy yêu cầu của chính mình nếu yêu cầu đó chưa được duyệt. Sau khi đã được Trưởng
-nhóm duyệt thì không thể tự hủy nữa.
+Nhân viên có thể tự hủy yêu cầu chi tiêu (tạm ứng, hoàn chi, quyết toán tạm ứng) của chính mình khi
+yêu cầu còn ở trạng thái **Chờ duyệt**, tức là Trưởng nhóm chưa xử lý. Yêu cầu đã hủy chuyển sang
+trạng thái **Đã hủy** và không thể khôi phục; nếu vẫn cần khoản chi đó, bạn tạo yêu cầu mới. Sau khi
+Trưởng nhóm đã duyệt, bạn không thể tự hủy yêu cầu nữa — yêu cầu tiếp tục sang bước Kế toán xử lý. Bạn
+cũng không hủy được yêu cầu của người khác.
 
 ## Theo dõi yêu cầu
 
 Trong mục "Yêu cầu của tôi", nhân viên có thể xem toàn bộ lịch sử yêu cầu đã gửi, lọc theo trạng
-thái hoặc loại yêu cầu, và xem chi tiết từng bước xử lý kèm thời gian và người xử lý.
+thái hoặc loại yêu cầu, và xem chi tiết từng bước xử lý kèm thời gian và người xử lý. Mỗi yêu cầu có
+mã riêng (ví dụ REQ-IT-0926-001) để tra cứu nhanh. Trang chi tiết yêu cầu còn hiển thị lý do nếu bị
+từ chối, chứng từ đã đính kèm và khung "IFMS AI kiểm tra chứng từ" nếu có hóa đơn được đọc tự động.
+Khi trạng thái thay đổi, bạn nhận thông báo trong mục "Thông báo"; bạn cũng có thể hỏi Trợ lý IFMS
+"Tôi có request nào đang chờ duyệt?".

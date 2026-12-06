@@ -36,6 +36,8 @@ nhân viên.
 
 ## Quản trị viên (Admin)
 
-Phụ trách phần vận hành hệ thống chứ không tham gia duyệt chi: tạo/khóa tài khoản người dùng, phân
-quyền vai trò, quản lý danh sách phòng ban, cấu hình tham số hệ thống (hạn mức rút tiền, chế độ
-bảo trì...), xem nhật ký hệ thống (audit log).
+Phụ trách phần vận hành hệ thống chứ không tham gia duyệt chi: tạo/khóa/mở khóa tài khoản người
+dùng, đặt lại mật khẩu tạm, phân quyền vai trò, quản lý danh sách phòng ban và trưởng phòng, cấu hình
+tham số hệ thống (hạn mức rút tiền, số lần nhập sai PIN, chế độ bảo trì...), xem nhật ký hệ thống
+(audit log). Quản trị viên không xem được quỹ công ty, không duyệt hay giải ngân yêu cầu, và hạn mức
+rút tiền tự động mặc định bằng 0 nên mọi lệnh rút tiền của Quản trị viên đều chờ Kế toán xử lý.

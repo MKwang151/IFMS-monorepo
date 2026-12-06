@@ -9,10 +9,10 @@ mục chi tiêu (ví dụ: đi lại, thiết bị, dịch vụ thuê ngoài...)
 
 ## Ba con số ngân sách quan trọng
 
-- **Ngân sách kế hoạch (totalBudget)**: tổng mức trần được duyệt cho dự án, ít khi thay đổi.
-- **Ngân sách khả dụng (availableBudget)**: số tiền dự án hiện đang có thể dùng để chi, tăng lên
+- **Ngân sách kế hoạch**: tổng mức trần được duyệt cho dự án, ít khi thay đổi.
+- **Ngân sách khả dụng**: số tiền dự án hiện đang có thể dùng để chi, tăng lên
   mỗi khi được cấp thêm vốn (Flow 2), giảm xuống mỗi khi có chi phí được duyệt chi.
-- **Đã chi (totalSpent)**: tổng số tiền đã thực sự chi ra từ dự án.
+- **Đã chi**: tổng số tiền đã thực sự chi ra từ dự án.
 
 Ngân sách khả dụng cộng với đã chi luôn phản ánh tổng số tiền đã từng được rót vào dự án tính đến
 thời điểm hiện tại — con số này không được vượt quá ngân sách kế hoạch. Đây cũng là lý do một yêu

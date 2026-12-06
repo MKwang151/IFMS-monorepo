@@ -192,7 +192,7 @@ export function ChatWidget() {
                 </div>
               )}
               {messages.map((m) => (
-                <div key={m.id} className="space-y-2">
+                <div key={m.id} className="space-y-2" data-testid="chat-message" data-role={m.role}>
                   <Bubble role={m.role}>
                     {m.role === "USER" ? m.content : <ChatMarkdown text={m.content} />}
                     {m.sources.length > 0 && (

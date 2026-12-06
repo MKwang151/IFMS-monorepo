@@ -17,7 +17,9 @@ giảm dần qua các kỳ lương.
 ## Xem phiếu lương
 
 Nhân viên vào mục "Bảng lương" để xem danh sách các kỳ lương đã nhận và tải phiếu lương chi tiết
-của từng kỳ (dạng PDF) để lưu trữ hoặc đối chiếu.
+của từng kỳ (dạng PDF) để lưu trữ hoặc đối chiếu. Khi lương được chi, tiền lương được chuyển vào ví
+cá nhân và bạn nhận thông báo lương đã được chi. Mỗi người chỉ xem được phiếu lương của chính mình.
+Bạn cũng có thể hỏi Trợ lý IFMS "Phiếu lương của tôi" để xem nhanh các phiếu lương gần đây.
 
 ## Nhập khẩu dữ liệu lương bằng Excel
 
