@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.organization.service;
 
+import java.util.Optional;
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ConflictException;
@@ -238,5 +239,10 @@ public class DepartmentServiceImpl implements DepartmentService {
     public Department getDepartmentEntityById(Long id) {
         return departmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
+    }
+
+    @Override
+    public Optional<Department> findDepartmentEntity(Long id) {
+        return departmentRepository.findById(id);
     }
 }

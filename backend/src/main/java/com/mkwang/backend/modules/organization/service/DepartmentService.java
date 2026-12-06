@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.organization.service;
 
+import java.util.Optional;
 import com.mkwang.backend.modules.organization.entity.Department;
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.modules.organization.dto.request.CreateDepartmentRequest;
@@ -35,4 +36,7 @@ public interface DepartmentService {
 
     /** Entity phòng ban cho domain khác (404 nếu không có). */
     Department getDepartmentEntityById(Long id);
+
+    /** Tìm phòng ban theo id, không ném lỗi (dùng để hiển thị tên). */
+    Optional<Department> findDepartmentEntity(Long id);
 }

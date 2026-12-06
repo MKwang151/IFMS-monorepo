@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.project.service;
 
+import java.util.Optional;
 import com.mkwang.backend.common.exception.ForbiddenException;
 
 import com.mkwang.backend.common.exception.BadRequestException;
@@ -292,8 +293,9 @@ public class ProjectQueryServiceImpl implements ProjectQueryService {
         }
         return currentUser.getDepartment().getId();
     }
+
+    @Override
+    public Optional<Project> findProjectEntity(Long projectId) {
+        return projectRepository.findById(projectId);
+    }
 }
-
-
-
-

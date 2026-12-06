@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.project.service;
 
+import java.util.Optional;
 import com.mkwang.backend.modules.project.dto.response.ExpenseCategoryCandidateResponse;
 import com.mkwang.backend.modules.project.dto.response.ExpenseCategoryListResponse;
 import com.mkwang.backend.modules.project.dto.response.ExpenseCategoryResponse;
@@ -39,6 +40,7 @@ public interface ProjectQueryService {
     Project lockFinancialProject(Long projectId);
 
     void validateFinancialScope(Long projectId, Long phaseId, Long categoryId, Long employeeId, boolean requireActive);
+
+    /** Tìm dự án theo id, không ném lỗi (dùng để hiển thị tên). */
+    Optional<Project> findProjectEntity(Long projectId);
 }
-
-

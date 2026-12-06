@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.user.service;
 
+import java.util.Optional;
 import com.mkwang.backend.modules.organization.service.DepartmentService;
 import org.springframework.beans.factory.ObjectProvider;
 import com.mkwang.backend.common.exception.ForbiddenException;
@@ -468,5 +469,10 @@ public class UserServiceImpl implements UserService {
     @PreAuthorize("hasAuthority('WALLET_VIEW_ALL')")
     public SseEmitter openCompanyFundStream(Long userId) {
         return sseService.connectToWallet(userId, "COMPANY_FUND:1");
+    }
+
+    @Override
+    public Optional<User> findUserById(Long userId) {
+        return userRepository.findById(userId);
     }
 }

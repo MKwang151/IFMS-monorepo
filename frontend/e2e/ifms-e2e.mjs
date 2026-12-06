@@ -163,6 +163,17 @@ let createdRequestId = null, createdCode = null;
     await page.screenshot({ path: path.join(SHOTS, "employee-request-detail.png"), fullPage: true });
   }
 
+  // Giới hạn đính kèm được kiểm tra ngay trên trình duyệt (GET /requests/attachment-limits: 5 tệp, 10 MB)
+  await page.goto(`${FE}/requests/new`);
+  await page.getByRole("button", { name: /Hoàn chi nhân viên/ }).click();
+  const tiny = fs.readFileSync(RECEIPT);
+  await page.setInputFiles('input[type="file"]',
+    Array.from({ length: 6 }, (_, i) => ({ name: `gioi-han-${i + 1}.png`, mimeType: "image/png", buffer: Buffer.concat([tiny, Buffer.from(`#${i}`)]) })));
+  check("Chọn 6 tệp → chặn trước, báo tối đa 5 tệp", await page.getByText(/tối đa 5 tệp/).first().waitFor({ timeout: 10000 }).then(() => true).catch(() => false));
+  await page.goto(`${FE}/requests/new`);
+  await page.getByRole("button", { name: /Hoàn chi nhân viên/ }).click();
+  await page.setInputFiles('input[type="file"]', { name: "qua-lon.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(11 * 1024 * 1024, 1) });
+  check("Tệp 11 MB → chặn trước, báo vượt quá 10 MB", await page.getByText(/vượt quá 10 MB/).first().waitFor({ timeout: 10000 }).then(() => true).catch(() => false));
   await page.goto(`${FE}/dashboard`);
   await page.click('[data-testid="chat-toggle"]');
   check("Widget Trợ lý IFMS có câu gợi ý theo vai trò", await page.locator('[data-testid="chat-suggestions"] button').first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false));

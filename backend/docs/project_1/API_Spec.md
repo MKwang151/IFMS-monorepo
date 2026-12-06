@@ -4036,6 +4036,7 @@ Chi tiết lỗi gốc ở `backend/docs/audit-report-2026-12.md`.
 | `GET /system-configs/{key}` | key không tồn tại → 200 `success=false` | **404** |
 | `PUT`/`POST /system-configs/{key}` | POST không kiểm tra | cả hai kiểm tra miền giá trị: `MAX_ATTACHMENT_SIZE_MB` 1..100, `MAX_ATTACHMENT_COUNT` 1..20, `JWT_REFRESH_EXPIRY_DAYS` 1..365, `NOTIFICATION_RETAIN_DAYS` 1..365; `DEFAULT_CURRENCY` chỉ nhận `VND`; quyền `SYSTEM_CONFIG_MANAGE` kiểm ở service (403) |
 | `POST /requests`, `PUT /requests/{id}` | không giới hạn đính kèm | vượt `MAX_ATTACHMENT_COUNT` / `MAX_ATTACHMENT_SIZE_MB` → **400** |
+| `GET /requests/attachment-limits` (mới, quyền `REQUEST_CREATE`) | FE không biết giới hạn, chỉ thấy lỗi sau khi gửi | trả `{maxCount, maxSizeMb}` đang hiệu lực; trang tạo yêu cầu chặn trước file thừa / file quá dung lượng |
 | `POST /accountant/payroll/{periodId}/auto-netting` | luôn cấn trừ | response thêm `nettingEnabled`; `PAYROLL_ADVANCE_NETTING=false` → không cấn trừ |
 | Hạn refresh token | cố định trong `application.yml` | theo SystemConfig `JWT_REFRESH_EXPIRY_DAYS` |
 | Thông báo đã đọc | giữ mãi | job định kỳ xoá thông báo đã đọc cũ hơn `NOTIFICATION_RETAIN_DAYS` |

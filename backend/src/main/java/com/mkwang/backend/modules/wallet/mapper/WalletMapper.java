@@ -9,12 +9,10 @@ import com.mkwang.backend.modules.wallet.entity.LedgerEntry;
 import com.mkwang.backend.modules.wallet.entity.Transaction;
 import com.mkwang.backend.modules.wallet.entity.Wallet;
 import com.mkwang.backend.modules.wallet.entity.WalletOwnerType;
-import com.mkwang.backend.common.exception.ResourceNotFoundException;
 import com.mkwang.backend.modules.organization.service.DepartmentService;
 import com.mkwang.backend.modules.project.service.ProjectQueryService;
 import com.mkwang.backend.modules.user.service.UserService;
 import org.springframework.beans.factory.ObjectProvider;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -102,23 +100,15 @@ public class WalletMapper {
         return switch (ownerType) {
             case USER -> ownerId == null
                     ? null
-                    : nameOrNull(() -> userService.getObject().getUserById(ownerId).getFullName());
+                    : userService.getObject().findUserById(ownerId).map(user -> user.getFullName()).orElse(null);
             case DEPARTMENT -> ownerId == null
                     ? null
-                    : nameOrNull(() -> departmentService.getObject().getDepartmentEntityById(ownerId).getName());
+                    : departmentService.getObject().findDepartmentEntity(ownerId).map(department -> department.getName()).orElse(null);
             case PROJECT -> ownerId == null
                     ? null
-                    : nameOrNull(() -> projectQueryService.getObject().getProjectEntityById(ownerId).getName());
+                    : projectQueryService.getObject().findProjectEntity(ownerId).map(project -> project.getName()).orElse(null);
             case COMPANY_FUND -> "Quỹ hệ thống";
             case FLOAT_MAIN -> "Ví kiểm soát hệ thống";
         };
-    }
-
-    private static String nameOrNull(Supplier<String> lookup) {
-        try {
-            return lookup.get();
-        } catch (ResourceNotFoundException e) {
-            return null;
-        }
     }
 }

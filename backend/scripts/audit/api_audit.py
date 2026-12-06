@@ -1524,6 +1524,11 @@ def s_system_config_effective():
     # MAX_ATTACHMENT_COUNT / MAX_ATTACHMENT_SIZE_MB áp dụng khi tạo request
     if C.ids.get("project") and C.ids.get("phase"):
         prev_cnt = set_config("MAX_ATTACHMENT_COUNT", "1")[0]
+        lim = call("GET", "/requests/attachment-limits", token=T("EMPLOYEE"))
+        R.check("GET /requests/attachment-limits trả giới hạn đang hiệu lực (maxCount=1 sau khi Admin đổi)",
+                lim.status == 200 and lim.data.get("maxCount") == 1 and lim.data.get("maxSizeMb", 0) >= 1, lim.short(100))
+        lim = call("GET", "/requests/attachment-limits")
+        R.check("attachment-limits khi chưa đăng nhập → 401", lim.status == 401, lim.short(80))
         r = create_request("EMPLOYEE", flow1_body("EXPENSE", 100_000, "catMeals", desc=f"Audit {C.run} 2 tệp",
                                                   attachments=[fake_attachment("cnt-a"), fake_attachment("cnt-b")]))
         R.check("MAX_ATTACHMENT_COUNT=1: request kèm 2 tệp → 400", r.status == 400 and std_error(r), r.short(120))

@@ -2,7 +2,6 @@ package com.mkwang.backend.modules.wallet.mapper;
 
 import com.mkwang.backend.modules.wallet.dto.response.WithdrawRequestResponse;
 import com.mkwang.backend.modules.wallet.entity.WithdrawRequest;
-import com.mkwang.backend.common.exception.ResourceNotFoundException;
 import com.mkwang.backend.modules.user.service.UserService;
 import org.springframework.beans.factory.ObjectProvider;
 import lombok.RequiredArgsConstructor;
@@ -46,10 +45,6 @@ public class WithdrawMapper {
         if (userId == null) {
             return null;
         }
-        try {
-            return userService.getObject().getUserById(userId).getFullName();
-        } catch (ResourceNotFoundException e) {
-            return null;
-        }
+        return userService.getObject().findUserById(userId).map(user -> user.getFullName()).orElse(null);
     }
 }

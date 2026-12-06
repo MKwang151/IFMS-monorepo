@@ -76,4 +76,7 @@ public interface UserService {
 
     /** SSE stream of the company fund wallet — CFO / Accountant. */
     org.springframework.web.servlet.mvc.method.annotation.SseEmitter openCompanyFundStream(Long userId);
+
+    /** Tìm user theo id, không ném lỗi (dùng để hiển thị tên). */
+    Optional<User> findUserById(Long userId);
 }
