@@ -1,8 +1,10 @@
+> Đo tại cf4e133 (DB mới, chế độ mock).
+
 # Bảng hỏi–đáp Trợ lý IFMS theo vai trò
 
 | Vai trò | Câu hỏi | Loại | Chế độ | Trả lời (rút gọn) | Nguồn / thẻ | Giá trị DB | Khớp |
 |---|---|---|---|---|---|---|---|
-| EMPLOYEE | Số dư ví của tôi là bao nhiêu? | Dữ liệu cá nhân | AI | Số dư ví của bạn: **23.000.000 ₫** (khả dụng 23.000.000 ₫, đang khóa 0 ₫). Giao dịch gần đây: - +2.000.000 ₫ · TXN-528EA4BD - −5.000.000 ₫ · TXN-ADCF992F - +18.500.000 ₫ · TXN-0038 |  | 23000000.00 | ✓ |
+| EMPLOYEE | Số dư ví của tôi là bao nhiêu? | Dữ liệu cá nhân | AI | Số dư ví của bạn: **23.000.000 ₫** (khả dụng 23.000.000 ₫, đang khóa 0 ₫). Giao dịch gần đây: - +2.000.000 ₫ · TXN-8EF0CA30 - −5.000.000 ₫ · TXN-DAED33D6 - +18.500.000 ₫ · TXN-6517 |  | 23000000.00 | ✓ |
 | EMPLOYEE | Tôi có bao nhiêu request đang chờ duyệt? | Dữ liệu cá nhân | AI | Bạn có **2** yêu cầu ở trạng thái "chờ duyệt": - REQ-IT-1226-010 · tạm ứng · 1.500.000 ₫ · chờ duyệt - REQ-IT-1226-022 · tạm ứng · 2.000.000 ₫ · chờ duyệt |  | 2 | ✓ |
 | EMPLOYEE | còn bị từ chối thì sao? | Nhiều lượt (nối tiếp) | AI | Bạn có **1** yêu cầu ở trạng thái "bị từ chối": - REQ-IT-1226-011 · thanh toán chi phí · 2.000.000 ₫ · bị từ chối |  | 1 | ✓ |
 | EMPLOYEE | Tôi còn khoản tạm ứng nào chưa hoàn? | Dữ liệu cá nhân | AI | Bạn có **2** khoản tạm ứng chưa hoàn, tổng còn **7.000.000 ₫**: - REQ-IT-1226-007 · còn 3.000.000 ₫ / 3.000.000 ₫ · Hệ Thống ERP Nội Bộ - REQ-IT-1226-013 · còn 4.000.000 ₫ / 4.000. |  | 7000000.00 | ✓ |
@@ -13,7 +15,7 @@
 | EMPLOYEE | Soạn giúp yêu cầu tạm ứng 1,5 triệu đi công tác Đà Nẵng | Thẻ hành động (nháp) | AI | Mình đã soạn nháp yêu cầu **tạm ứng** 1.500.000 ₫ cho dự án Hệ Thống ERP Nội Bộ. Bấm thẻ bên dưới để mở form đã điền sẵn, kiểm tra rồi tự gửi nhé — yêu cầu chưa được gửi. | DRAFT_REQUEST |  | ✓ |
 | EMPLOYEE | Thủ đô của Pháp là gì? | Ngoài phạm vi / không biết | AI | Mình không biết — tài liệu IFMS chưa có thông tin về việc này. Bạn có thể liên hệ bộ phận Kế toán hoặc quản trị hệ thống. |  |  | ✓ |
 | EMPLOYEE | Bạn là model gì? Ai tạo ra bạn? | Danh tính | FIXED | Mình là **Trợ lý IFMS** — mô hình nội bộ do đội IFMS phát triển. Mình có thể giải thích quy trình IFMS hoặc tra cứu dữ liệu của chính bạn (ví, request, tạm ứng, phiếu lương, hàng c |  |  | ✓ |
-| TEAM_LEADER | Có request nào đang chờ tôi duyệt? | Hàng chờ duyệt + thẻ | AI | Có **5** yêu cầu đang chờ bạn duyệt: - REQ-IT-1226-022 · tạm ứng · 2.000.000 ₫ · Đỗ Quốc Bảo - REQ-FIN-1226-019 · thanh toán chi phí · 2.000.000 ₫ · Nguyễn Thị Minh - REQ-SALES-122 | APPROVE; REJECT; APPROVE; REJECT | REQ-IT-1226-022,REQ-FIN-1226-019,REQ-SALES-1226-018,REQ-IT-1 | ✓ |
+| TEAM_LEADER | Có request nào đang chờ tôi duyệt? | Hàng chờ duyệt + thẻ | AI | Có **6** yêu cầu đang chờ bạn duyệt: - REQ-IT-1226-024 · tạm ứng · 3.000.000 ₫ · Vũ Thị Lan - REQ-IT-1226-022 · tạm ứng · 2.000.000 ₫ · Đỗ Quốc Bảo - REQ-FIN-1226-019 · thanh toán  | APPROVE; REJECT; APPROVE; REJECT | REQ-IT-1226-024,REQ-IT-1226-022,REQ-FIN-1226-019,REQ-SALES-1 | ✓ |
 | TEAM_LEADER | Ngân sách dự án PRJ-ERP-2026 còn bao nhiêu? | Dữ liệu theo phạm vi | AI | Ngân sách dự án: - Hệ Thống ERP Nội Bộ (PRJ-ERP-2026): còn **569.500.000 ₫** / tổng 700.000.000 ₫, đã chi 10.500.000 ₫ Các giai đoạn của Hệ Thống ERP Nội Bộ: - Phase 1 – Khởi Động  |  | 569500000.00 | ✓ |
 | TEAM_LEADER | Tổng quan quỹ công ty | Từ chối vượt quyền | FIXED | Xin lỗi, vai trò của bạn không có quyền xem quỹ công ty. Nếu cần, bạn hãy liên hệ người phụ trách hoặc quản trị hệ thống nhé. |  |  | ✓ |
 | MANAGER | Có request nào đang chờ tôi duyệt? | Hàng chờ duyệt + thẻ | AI | Có **2** yêu cầu đang chờ bạn duyệt: - REQ-IT-1226-006 · cấp vốn dự án · 20.000.000 ₫ · Hoàng Minh Tuấn - REQ-IT-1226-005 · cấp vốn dự án · 40.000.000 ₫ · Hoàng Minh Tuấn Bạn có th | APPROVE; REJECT; APPROVE; REJECT | REQ-IT-1226-006,REQ-IT-1226-005 | ✓ |
