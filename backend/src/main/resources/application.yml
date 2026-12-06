@@ -209,7 +209,7 @@ app:
     reset-accounts-on-startup: ${DEMO_RESET_ACCOUNTS_ON_STARTUP:false}
     reset-payroll-wallets-on-startup: ${DEMO_RESET_PAYROLL_WALLETS_ON_STARTUP:false}
     # Giữ phase demo PH-IMPL-02 luôn ACTIVE (ngày tính theo hôm nay) để luôn tạo được yêu cầu chi
-    keep-active-phase: ${DEMO_KEEP_ACTIVE_PHASE:false}
+    keep-active-phase: ${DEMO_KEEP_ACTIVE_PHASE:true} # chỉ có tác dụng ở profile demo; tắt thì dự án seed không còn giai đoạn ACTIVE sau 30/06/2026
     active-phase-days-ahead: ${DEMO_ACTIVE_PHASE_DAYS_AHEAD:90}
   payroll:
     advance-netting: ${PAYROLL_ADVANCE_NETTING_DEFAULT:true} # mặc định khi SystemConfig PAYROLL_ADVANCE_NETTING chưa có

@@ -121,7 +121,7 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.demo.reset-payroll-wallets-on-startup:false}")
     private boolean resetDemoPayrollWalletsOnStartup;
 
-    @Value("${app.demo.keep-active-phase:false}")
+    @Value("${app.demo.keep-active-phase:true}")
     private boolean keepActiveDemoPhase;
 
     @Value("${app.demo.active-phase-days-ahead:90}")

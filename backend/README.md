@@ -77,7 +77,7 @@ Base runtime configuration:
   - Audit logs
   - Mail delivery
   - Notifications
-- **SSE** provides user-targeted realtime updates through `/notifications/stream`.
+- **SSE** provides user-targeted realtime updates through `/users/stream` (plus scoped wallet streams `/users/project/{id}/stream`, `/users/department/{id}/stream`, `/users/company-fund/stream`).
 
 ## 5. Domain Modules
 
@@ -178,7 +178,7 @@ The app supports environment-variable overrides for all major dependencies.
 
 ### Notification SSE
 
-- Endpoint: `GET /notifications/stream`
+- Endpoint: `GET /users/stream` (one connection per user; events `notification`, `wallet.updated`, `transaction.created`)
 - Content type: `text/event-stream`
 - Uses shared SSE service in `common` to manage per-user emitters.
 

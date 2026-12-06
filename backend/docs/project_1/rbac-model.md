@@ -15,21 +15,31 @@
 
 ## Seeded Users (Test / Development)
 
-Default password: `Ifms@2026`
+Chỉ được seed khi chạy profile `demo` (`DataInitializer.initUsers()`); profile khác chỉ tạo admin
+bootstrap từ `BOOTSTRAP_ADMIN_*`. Default password: `Ifms@2026`. Mọi tài khoản trừ ADMIN phải hoàn tất
+first-login (đổi mật khẩu + đặt PIN) ở lần đăng nhập đầu.
 
 | Email | Code | Role | Department | Purpose |
 |-------|------|------|-----------|---------|
 | `admin@ifms.vn` | MK000 | ADMIN | — | System admin, user management |
 | `cfo@ifms.vn` | MK010 | CFO | Finance | Approve DEPARTMENT_TOPUP, global dashboard |
-| `accountant@ifms.vn` | MK001 | ACCOUNTANT | Finance | Execute payments, payroll, system fund |
+| `accountant@ifms.vn` | MK001 | ACCOUNTANT | Finance | Execute payments, payroll, system fund (được gán làm manager phòng FIN) |
 | `manager.it@ifms.vn` | MK002 | MANAGER | IT | Create projects, approve PROJECT_TOPUP (IT) |
-| `manager.sales@ifms.vn` | MK003 | MANAGER | Sales | Create projects, approve PROJECT_TOPUP (Sales) |
 | `tl.it@ifms.vn` | MK008 | TEAM_LEADER | IT | Approve ADVANCE/EXPENSE/REIMBURSE |
 | `emp.it1@ifms.vn` | MK004 | EMPLOYEE | IT | Create requests, view own wallet |
 | `emp.it2@ifms.vn` | MK005 | EMPLOYEE | IT | Create requests, view own wallet |
-| `emp.sales1@ifms.vn` | MK006 | EMPLOYEE | Sales | Create requests, view own wallet |
+| `emp.sales1@ifms.vn` | MK006 | EMPLOYEE | Sales | Bị `DataSeeder` khoá (LOCKED) để demo mở khoá ở admin/users |
 | `emp.fin1@ifms.vn` | MK007 | EMPLOYEE | Finance | Create requests, view own wallet |
-| `ifms.support.noreply@gmail.com` | MK999 | ADMIN | — | System notification support |
+
+Không có tài khoản `manager.sales@ifms.vn` (MK003) hay `ifms.support.noreply@gmail.com` (MK999): các tài khoản
+này từng được liệt kê nhưng **không được seed**. Phòng Sales không có Manager trong dữ liệu demo. Sau khi seed,
+`seq_employee_code` được đẩy vượt mã lớn nhất (MK010) nên user mới do admin tạo bắt đầu từ MK011.
+
+**Loại request theo vai trò (O-9):** `REQUEST_CREATE` có ở nhiều vai trò, nhưng loại request được kiểm thêm ở
+`RequestServiceImpl.validateRoleAllowedType`: EMPLOYEE → ADVANCE/EXPENSE/REIMBURSE (Flow 1); TEAM_LEADER → chỉ
+PROJECT_TOPUP (Flow 2); MANAGER → chỉ DEPARTMENT_TOPUP (Flow 3); vai trò khác → không tạo được request. TL/Manager
+tạo Flow 1 cá nhân → 400. Seed demo vì vậy không có request Flow 1 nào của TL/Manager; Flow 1 do TEAM_LEADER (LEADER)
+của dự án duyệt, người tạo không được tự duyệt (`approveTlRequest` → 400).
 
 ---
 
