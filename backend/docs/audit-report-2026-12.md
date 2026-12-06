@@ -1,0 +1,178 @@
+# Báo cáo kiểm thử API & sổ cái IFMS — 12/2026
+
+Phạm vi: mục 2, 3, 5 "Phần 1" của `backend/docs/goal-ai-audit.md`. Không gồm E2E Playwright, module `ai`, `chatbot`, frontend.
+
+- Nhánh: `worktree-agent-ac6d5b12e17672453`
+- Worktree: `/home/user/IFMS-monorepo/.claude/worktrees/agent-ac6d5b12e17672453`
+- Môi trường kiểm thử, tách khỏi môi trường chính:
+
+  | Thành phần | Cấu hình |
+  |---|---|
+  | Backend | cổng 8090, profile `demo` |
+  | Cơ sở dữ liệu | DB `IFMSdb_audit` |
+  | Redis | DB 1 |
+  | RabbitMQ | vhost `audit` |
+  | MockBank | :8091 (SUCCESS), :8092 (FAILED) |
+  | AI / Chatbot | `AI_PROVIDER=mock`, `CHATBOT_PROVIDER=mock` |
+
+## 1. Công cụ
+
+| Tệp | Vai trò |
+|---|---|
+| `backend/scripts/audit/api_audit.py` | Harness API, chỉ dùng thư viện chuẩn Python 3. In PASS/FAIL từng bước và lưu ra `out/api_audit_<timestamp>.txt`. Chế độ `--mode main` hoặc `--mode bank-failed`, chọn phần chạy bằng `--only`. |
+| `backend/scripts/audit/ifms_client.py` | Client HTTP, multipart, đọc psql và redis-cli (Redis DB 1) |
+| `backend/scripts/audit/check-invariants.sh` + `invariants.sql` | 15 bất biến sổ cái (I1–I15). Chọn DB bằng `PGDATABASE`, mặc định `IFMSdb`. Script chạy sau **mọi** luồng tiền và yêu cầu `TONG_VI_PHAM=0`. |
+
+**Bất biến mới thêm (I9–I15):**
+
+| Mã | Điều kiện |
+|---|---|
+| I9 | `locked_balance` ví PROJECT = Σ `reserved_amount` của các request đang chờ chi |
+| I10 | ADVANCE/EXPENSE đã duyệt phải có đủ `reserved_amount` |
+| I11 | `locked_balance` ví USER = Σ withdraw PENDING |
+| I12 | Ví có số dư thì phải có bút toán |
+| I13 | ADVANCE PAID ⇔ có AdvanceBalance |
+| I14 | Deposit COMPLETED có đúng 1 giao dịch DEPOSIT |
+| I15 | Withdraw COMPLETED có đúng 1 giao dịch WITHDRAW |
+
+**Cách chạy** (secret chỉ đọc từ env, không bao giờ in ra):
+
+```bash
+export VNPAY_HASH_SECRET=...            # cùng giá trị backend dùng
+PGPASSWORD=... PGDATABASE=IFMSdb_audit IFMS_BASE_URL=http://localhost:8090/api/v1 \
+  python3 backend/scripts/audit/api_audit.py              # backend trỏ MockBank SUCCESS
+python3 backend/scripts/audit/api_audit.py --mode bank-failed   # backend trỏ MockBank FAILED (:8092)
+```
+
+Lưu ý môi trường:
+- **Reset MockBank cùng lúc với reset DB.** MockBank lưu giao dịch trong H2 in-memory. DB IFMS mới sẽ sinh lại mã `WD-2026-000001…`, MockBank cũ trả `09 duplicate`, và rút tiền được ghi COMPLETED mà tiền không đi.
+- `DataSeeder` chỉ chạy trên DB rỗng. Các sửa seed (AUD-17, AUD-18) chỉ có hiệu lực sau khi tạo lại DB.
+
+## 2. Kết quả
+
+| Lần chạy | Tệp (`backend/scripts/audit/out/`) | Kết quả |
+|---|---|---|
+| Baseline, trước khi sửa (DB mới) | `api_audit_final_0_baseline_before_fixes.txt` | 187 PASS / 43 FAIL |
+| Sau khi sửa, DB mới | `api_audit_final_1_fresh_db.txt` | **353 PASS / 0 FAIL** |
+| Sau khi sửa, chạy lần 2 trên cùng DB | `api_audit_final_2_same_db.txt` | **353 PASS / 0 FAIL** |
+| MockBank FAILED (`--mode bank-failed`) | `api_audit_final_3_bank_failed.txt` | **21 PASS / 0 FAIL** |
+
+`mvn -q -DskipTests compile` sạch. Mọi lần gọi `check-invariants.sh` trong các lần chạy cuối đều cho `TONG_VI_PHAM=0`.
+
+### 2.1 Luồng × vai trò (lần chạy cuối)
+
+E = EMPLOYEE, TL = TEAM_LEADER, M = MANAGER, ACC = ACCOUNTANT. Ô "403" nghĩa là đã kiểm tra vai trò đó bị từ chối đúng.
+
+| Luồng | E | TL | M | ACC | CFO | ADMIN | KQ |
+|---|---|---|---|---|---|---|---|
+| Đăng nhập, first-login, refresh, logout, đổi mật khẩu | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | PASS (15+49) |
+| Quên mật khẩu (OTP từ Redis), khoá/mở khoá tài khoản | ✔ | – | – | – | – | ✔ | PASS |
+| PIN: đặt, xác thực, khoá theo `PIN_MAX_RETRY`/`PIN_LOCK_MINUTES` | ✔ | – | – | – | – | ✔ (cấu hình) | PASS |
+| Flow 3 DEPARTMENT_TOPUP: duyệt đồng thời, vượt quỹ, SoD | 403 | 403 | tạo | 403 | duyệt / chi | – | PASS (20) |
+| Cấp vốn dự án, giai đoạn, danh mục; Flow 2 PROJECT_TOPUP | 403 | tạo | duyệt / chi | – | – | – | PASS (35) |
+| Flow 1 ADVANCE / EXPENSE / REIMBURSE, trả tiền mặt, SoD, vượt ngân sách, idempotency | tạo | duyệt | 403 | giải ngân / chi | – | – | PASS (67) |
+| Bảng lương: template → preview → commit → auto-netting → chi lương → phiếu lương | xem | – | – | ✔ | – | – | PASS (27) |
+| Nạp VNPay IPN: thành công, thất bại, trùng ×2, sai chữ ký, sai số tiền | ✔ | – | – | – | – | ✔ | PASS (15) |
+| Rút tiền MockBank: tự động, PENDING, duyệt, từ chối, huỷ, duyệt đồng thời | ✔ | – | – | ✔ | – | – | PASS (23) |
+| Rút tiền khi MockBank FAILED, duplicate-of-FAILED | ✔ | – | – | ✔ | – | – | PASS (6) |
+| Thông báo REST + SSE (notification, wallet.updated), phạm vi stream | ✔ | ✔ | ✔ | – | ✔ | – | PASS (16) |
+| Audit log, system config, chế độ bảo trì, dashboard, đối soát, xuất Excel | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | PASS (85) |
+
+## 3. Lỗi đã sửa
+
+**Các lỗi trước đợt này:**
+
+| Mã | Lỗi | Nguyên nhân | Sửa | Commit |
+|---|---|---|---|---|
+| BUG-01 | FLOAT_MAIN = 0 trên DB mới | DataInitializer không khởi tạo ví kiểm soát | Khởi tạo FLOAT_MAIN = vốn ban đầu | 120e727 |
+| BUG-02 | Ví PROJECT seed 500tr nằm ngoài sổ cái | Gán `balance` trực tiếp | Chuyển qua `walletService.transfer` từ COMPANY_FUND | 120e727 |
+| BUG-03 | `VNPAY_RETURN_URL` mặc định localhost:5173, trong khi FE Next.js chạy :3000 và thiếu trang kết quả | Cấu hình cũ từ Vite | Sửa mặc định, thêm `/payment/vnpay/result` | 2a0aaf4 |
+| BUG-04 | FE lỗi lint | — | Sửa lint | 2a0aaf4 |
+| BUG-05 | Đường dẫn không tồn tại → 500 (`NoResourceFoundException`) | Thiếu handler | **Sửa trên nhánh `feat/ai-complete-audit`.** Worktree này cố ý không sửa `GlobalExceptionHandler` để tránh xung đột; harness ghi nhận 500 kèm nhãn BUG-05. | (nhánh khác) |
+
+**Các lỗi đợt này (AUD-xx).** Cột "Bằng chứng" trỏ tới bước trong harness: FAIL ở baseline, PASS ở `final_1`/`final_2`.
+
+| Mã | Mức | Lỗi | Nguyên nhân gốc | Sửa | Commit | Bằng chứng (bước harness) |
+|---|---|---|---|---|---|---|
+| AUD-01 | **Nghiêm trọng** | Hai lần execute đồng thời cùng một withdraw PENDING đều 200, ví bị trừ 2 lần (vi phạm I15) | Không khoá dòng: cả hai request cùng qua kiểm tra PENDING | `findByIdForUpdate` (PESSIMISTIC_WRITE) cho execute/cancel/reject | 424e60d | §7 "Kế toán duyệt chi 2 lần đồng thời → đúng 1 thành công", I15 |
+| AUD-02 | **Nghiêm trọng** | MockBank trả `09 duplicate` của một giao dịch FAILED, nhưng IFMS ghi COMPLETED và trừ ví | `isDuplicate()` được coi là thành công, không đọc `data.status` | Thêm `status` vào `BankTransferData`. Chỉ duplicate-of-SUCCESS mới COMPLETED, duplicate-of-FAILED thành FAILED, không rõ trạng thái thì rollback (giữ PENDING). | 424e60d | §7b "Ngân hàng trả '09 duplicate' với status FAILED…" |
+| AUD-03 | Cao | IPN chữ ký đúng nhưng `vnp_Amount` khác số tiền đơn vẫn cộng tiền; IPN đồng thời có thể xử lý đôi | Không so sánh số tiền, không khoá dòng deposit | Trả RspCode 04 khi lệch số tiền (`vnp_Amount` hỏng cũng tính là lệch), thêm `findByDepositCodeForUpdate` | ba55388 | §6 "sai số tiền → 04", "gửi 2 lần đồng thời → 00/02" |
+| AUD-04 | Trung bình | Sai kiểu tham số (`/requests/abc`, filter enum sai) hoặc multipart hỏng → 500 | Thiếu handler cho `MethodArgumentTypeMismatchException`, `MissingServletRequestPart`, `MultipartException`, `HandlerMethodValidation` | Thêm advice riêng `RequestBindingExceptionHandler` (ưu tiên cao). Lần sửa đầu b006d45 nằm trong GlobalExceptionHandler, đã revert để tránh xung đột với BUG-05. | b006d45 → 4618e70 | §4 "GET /requests/abc → 400", §5 "Multipart hỏng → 4xx" |
+| AUD-05 | Cao | Cấu hình `PIN_MAX_RETRY`/`PIN_LOCK_MINUTES` mà admin thấy trong SystemConfig bị bỏ qua: hệ thống chạy theo yml (5 lần, 5 phút) trong khi giao diện ghi 30 phút. Ngoài ra config nhận giá trị rác (`PIN_MAX_RETRY=abc`). | `PinValidator` chỉ đọc yml, `SystemConfigServiceImpl.update` không validate | `ProfileServiceImpl` đọc SystemConfig, fallback về yml. Validate kiểu và miền giá trị cho các khoá số, boolean và tiền. | 9445dba | §1 "Sai PIN lần thứ 3 (=PIN_MAX_RETRY) → khóa PIN (423)", "Thời gian khóa PIN theo cấu hình PIN_LOCK_MINUTES"; §9 "Giá trị không phải số cho key số (PIN_MAX_RETRY=abc) → 400" |
+| AUD-06 | Cao | `PUT /profile/pin` cho đoán PIN hiện tại không giới hạn (brute-force) | Không tăng `retryCount` khi sai PIN hiện tại | Dùng chung `registerFailedAttempt` với verify: đếm lần sai và khoá khi đủ ngưỡng | 9445dba | §1 "Đổi PIN với PIN hiện tại sai cũng tăng bộ đếm sai PIN" |
+| AUD-07 | Trung bình | Sai PIN và lỗi quyền sở hữu trả **401**. FE coi 401 là hết phiên nên refresh rồi gửi lại request, làm tốn thêm một lần thử PIN và che lỗi quyền. | Dùng `UnauthorizedException` cho authz và PIN | Thêm `ForbiddenException` (403) và `InvalidPinException` (400), cập nhật `noRollbackFor` | 058caef | §4 "Sai PIN khi giải ngân trả 4xx nghiệp vụ, không phải 401"; §7 "Rút tiền sai PIN → 4xx"; §8 "Đánh dấu thông báo của người khác → 403/404" |
+| AUD-08 | Cao (bảo mật) | `POST /notifications/test` cho mọi user gửi thông báo giả tới user bất kỳ, trả String thô | Endpoint debug còn sót | Xoá endpoint (FE không dùng) | 35a53d3 | §8 "EMPLOYEE không thể gửi thông báo giả…" |
+| AUD-09 | Cao (IDOR) | Manager mở được SSE ví của mọi phòng ban, TL mở được SSE ví của mọi dự án | Chỉ kiểm tra permission, không kiểm tra phạm vi | Chuyển vào `UserService` có `@PreAuthorize` + kiểm tra phạm vi: TL phải phụ trách dự án, Manager phải thuộc phòng ban | bbfcbb3 | §8 "Manager IT mở SSE ví phòng ban KHÁC → 403", "TL … → 403/404" |
+| AUD-10 | Trung bình | Lỗi 403 trên endpoint SSE thành 500 | Endpoint chỉ produce `text/event-stream` nên không chọn được converter cho ApiResponse (`HttpMediaTypeNotAcceptableException`) | Handler `ForbiddenException` đặt sẵn Content-Type JSON | b934fc3 | §8 các bước SSE "→ 403" (lần chạy trung gian 15:21: status=500) |
+| AUD-11 | Cao | Chế độ bảo trì không bao giờ có hiệu lực | Pattern interceptor `/api/v1/**` trong khi context-path đã là `/api/v1` | Pattern `/**`, miễn trừ `/auth/**`, callback cổng thanh toán (IPN/return), swagger và người có `SYSTEM_CONFIG_MANAGE` (để admin còn tắt được) | 54934fb | §9 "Bảo trì: chặn API nghiệp vụ (503 ApiResponse)", "Bảo trì: admin vẫn tắt được chế độ bảo trì qua API" |
+| AUD-12 | Cao (bảo mật) | Quên mật khẩu có nhiều lỗi (xem danh sách dưới bảng) | Thiết kế ban đầu | Lưu BCrypt hash; `@Size(min=8)`; `app.otp.max-attempts` (mặc định 5) rồi huỷ OTP; phản hồi giống nhau dù email có tồn tại hay không; `@Valid` + `@NotBlank` | 43cca65 | §1 các bước "Quên mật khẩu…", "Đoán sai OTP 5 lần…" |
+| AUD-13 | Thấp | Giai đoạn có `endDate` trước `startDate` vẫn được chấp nhận | Không validate | `assertDateRange` khi tạo và cập nhật | e992d21 | §3 "Giai đoạn ngày kết thúc trước ngày bắt đầu → 400" |
+| AUD-14 | Trung bình | User đầu tiên admin tạo trên DB mới → 409 (`uc_user_profiles_employee_code`, MK008) | User seed có mã cố định MK000..MK010 được tạo **sau** Flyway, nên `seq_employee_code` vẫn ở 7 | Sau `initUsers()`, `setval` sequence vượt mã lớn nhất | 08d25c5 | §1 "Admin tạo user mới (EMPLOYEE)" |
+| AUD-15 | **Nghiêm trọng** (bảo mật) | Refresh token (7 ngày) dùng được như access token và ngược lại; `/auth/refresh-token` trả 500 | JWT không có claim loại token; `refreshToken()` không mở session nên lỗi `LazyInitializationException` với department | Claim `typ` (`access`/`refresh`), filter từ chối `typ=refresh`, refresh yêu cầu `typ=refresh`; thêm `@Transactional(readOnly)` | 0d00b67 | §1 "Refresh token → access token mới", "Dùng access token làm refresh token → 401" |
+| AUD-16 | Cao | Hai request có PIN chạy đồng thời → 500 sau 10 giây (`CannotCreateTransactionException`) | Hikari `maximum-pool-size: 2` cố định, trong khi `verifyMyPin` chạy REQUIRES_NEW và cần kết nối thứ hai | `DB_POOL_MAX_SIZE` (mặc định 10), `DB_POOL_MIN_IDLE` (2) | 6ac85f4 | §4 "Thanh toán EXPENSE 2 lần đồng thời → đúng 1 thành công", §5 "Chạy lương 2 lần đồng thời → đúng 1 thành công" |
+| AUD-17 | Cao | Dữ liệu seed không khớp với hành vi của service (xem danh sách dưới bảng) | Seed viết tay | Seed mô phỏng đúng tác dụng phụ của service (đối chiếu với dự án harness tạo bằng API) | 4c963b9 | Bất biến I10 = 0; §3 PROJECT_TOPUP; §9 xuất Excel |
+
+Chi tiết AUD-12, các lỗi của luồng quên mật khẩu:
+- mật khẩu mới chờ xác nhận nằm **dạng rõ trong Redis**;
+- không giới hạn độ dài mật khẩu;
+- OTP 6 số đoán được không giới hạn số lần;
+- email không tồn tại trả 404, làm lộ email nào có tài khoản;
+- `verify` thiếu `otp` → 500.
+
+Chi tiết AUD-17, các điểm seed lệch:
+1. REQ-IT-xxxx-015 ADVANCE ở `APPROVED_BY_TEAM_LEADER` nhưng `reserved=0` nên không giải ngân được (I10).
+2. Top-up ở `APPROVED_BY_CFO`/`APPROVED_BY_MANAGER` kẹt mãi, vì việc chi diễn ra inline khi duyệt và không có scheduler.
+3. Dự án 1 có total 500tr, available 500tr, spent 0, trong khi đã được cấp 580tr. Kết quả là mọi PROJECT_TOPUP bị chặn "vượt ngân sách kế hoạch".
+4. Spent của giai đoạn và danh mục tính cả tạm ứng (18,5tr), trong khi service chỉ tính EXPENSE/REIMBURSE đã chi (10,5tr).
+5. Dự án 2 không có ví nên xuất Excel `project-financial-summary` trả 404.
+
+## 4. Còn mở / phát hiện nhỏ (chưa sửa)
+
+| # | Mô tả | Lý do chưa sửa / đề xuất |
+|---|---|---|
+| O-1 | BUG-05: đường dẫn lạ → 500 | Đã sửa ở `feat/ai-complete-audit`. Sau khi merge, có thể gộp `RequestBindingExceptionHandler` vào `GlobalExceptionHandler`, và nên đặt sẵn Content-Type JSON cho handler `BaseException` (lỗi 401/400 trên endpoint SSE cũng sẽ gặp vấn đề như AUD-10). |
+| O-2 | Seed PRJ-ERP-2026 chỉ có giai đoạn CLOSED trên DB mới: `ensureActiveDemoPhase()` bị chặn bởi `app.demo.keep-active-phase=${DEMO_KEEP_ACTIVE_PHASE:false}`. Nhân viên không tạo được ADVANCE/EXPENSE cho dự án seed cho tới khi TL tạo giai đoạn ACTIVE. | Đã xác nhận trên `IFMSdb_audit` (chỉ có phase 1, CLOSED). Harness tự tạo dự án và giai đoạn riêng nên không bị ảnh hưởng. Đề xuất bật `DEMO_KEEP_ACTIVE_PHASE=true` cho môi trường demo. |
+| O-3 | `changePassword` không tăng `tokenVersion`, nên các phiên khác vẫn sống sau khi đổi mật khẩu | Cần quyết định UX (giữ phiên hiện tại và trả token mới). |
+| O-4 | Commit một lô Excel còn dòng lỗi trả 200 với `state=PREVIEW` | Nên trả 400. Harness đã kiểm tra lô hợp lệ phải rời PREVIEW. |
+| O-5 | `/notifications` trả DTO phân trang riêng (`limit`, `unreadCount`) thay vì `PageResponse` | Lệch quy ước; giữ nguyên để không phá FE. |
+| O-6 | Lệch quy ước code | (a) `DepositServiceImpl` dựng Specification inline và có mapper private; (b) `WithdrawServiceImpl` inject `UserRepository` của domain khác; (c) `@PreAuthorize` đặt ở `SystemConfigController`; (d) `/accountant/disbursements` đánh trang từ 0 trong khi chỗ khác từ 1. |
+| O-7 | Tài liệu lệch code | SSE thực tế ở `/users/stream`, không phải `/notifications/stream`. `rbac-model.md` liệt kê `manager.sales`/MK999 nhưng chúng không được seed. |
+| O-8 | Commit 9445dba dùng `InvalidPinException` mà lớp này chỉ được thêm ở commit kế tiếp 058caef | Hai commit cần đi cùng nhau khi cherry-pick. |
+
+## 5. Giới hạn & lệch thiết kế (không ép bằng nhau)
+
+1. **FLOAT_MAIN ≠ số dư tài khoản doanh nghiệp ở MockBank** (`docs/project_1/deposit-withdraw.md`). Thiết kế không đảm bảo hai số này bằng nhau vì:
+   - seed khởi tạo FLOAT_MAIN 50 tỷ, còn MockBank tự khởi tạo số dư riêng;
+   - nạp VNPay làm FLOAT_MAIN tăng nhưng tiền về tài khoản merchant VNPay, không đi qua MockBank;
+   - H2 của MockBank reset khi khởi động lại.
+
+   Vì vậy harness chỉ kiểm tra **delta mỗi lần rút** (MockBank giảm đúng bằng FLOAT_MAIN giảm) và ghi chênh lệch tuyệt đối ở mục 10 của file kết quả. Không mở rộng MockBank.
+2. **Flow 2/3 chi inline khi duyệt**, không qua scheduler 1 phút như tài liệu cũ mô tả. Trạng thái `APPROVED_BY_CFO`/`APPROVED_BY_MANAGER` chỉ tồn tại tạm thời bên trong transaction.
+3. **Trừ tạm ứng qua lương** giảm nợ AdvanceBalance, nhưng tiền giữ lại nằm ở quỹ công ty và không trả về ví dự án. Vì vậy ví dự án = availableBudget − tạm ứng còn mở − phần đã thu qua lương. Harness ghi lại phép tính này ở mục 10; không thiết kế lại.
+4. **Tạm ứng không tính vào spent** cho tới khi hoàn ứng hoặc chi (đúng theo service). `availableBudget` của dự án không giảm khi giải ngân tạm ứng.
+5. **Hạ tầng:** Spring Boot 3.4 bỏ qua chỉ số DB trong `REDIS_URL` (`redis://…/1`). Phải đặt `SPRING_DATA_REDIS_DATABASE=1` để tách Redis khi chạy song song nhiều backend.
+6. Endpoint import cũ `/accountant/payroll/{id}/import` trả 400 theo thiết kế, hướng dẫn chuyển sang `/spreadsheets/payroll/preview` rồi `/spreadsheets/batches/{id}/commit`.
+
+## 6. Danh sách commit (nhánh `worktree-agent-ac6d5b12e17672453`)
+
+```
+4c963b9 fix(seed): make demo seed consistent with what the services produce
+b934fc3 fix(sse): return a JSON 403 for ForbiddenException on text/event-stream endpoints instead of 500
+6ac85f4 fix(config): make the Hikari pool size configurable (default 10) — a pool of 2 deadlocked concurrent PIN-protected requests
+0d00b67 fix(auth): distinguish access and refresh tokens and make refresh transactional
+08d25c5 fix(seed): advance seq_employee_code past the seeded MK codes so the first admin-created user no longer collides
+e992d21 fix(project): reject a phase whose end date is before its start date
+43cca65 fix(auth): harden forgot-password (hash pending password, min length, OTP attempt limit, no email enumeration, validate verify body)
+4618e70 refactor(api): move binding/multipart 400 handlers to a separate advice, leave GlobalExceptionHandler untouched
+54934fb fix(maintenance): make maintenance mode actually block requests (patterns are context-path relative), keep admins and gateway callbacks exempt
+bbfcbb3 fix(sse): restrict project/department wallet streams to the project's team leader and the department's manager
+35a53d3 fix(notification): remove unauthenticated-scope /notifications/test endpoint that let any user push notifications to any user
+058caef fix(security): use 403 for ownership checks and 400 for a wrong PIN instead of 401
+9445dba fix(pin): enforce PIN_MAX_RETRY/PIN_LOCK_MINUTES from SystemConfig, count wrong current PIN on update, validate config values
+b006d45 fix(api): return 400/404 ApiResponse for type mismatch, bad multipart and unknown resources instead of 500   (GlobalExceptionHandler part reverted in 4618e70)
+ba55388 fix(deposit): reject VNPay IPN with a mismatched amount (RspCode 04) and lock the deposit row
+424e60d fix(withdraw): row-lock withdraw requests and only treat a bank duplicate as success when the original transfer succeeded
+5b44ebf test(audit): add API audit harness and extended ledger invariants (I9-I15)
+2a0aaf4 fix(fe): clear lint errors and add VNPay return page on the Next.js port
+120e727 fix(seed): keep FLOAT_MAIN and project wallet consistent on a fresh database
+```
