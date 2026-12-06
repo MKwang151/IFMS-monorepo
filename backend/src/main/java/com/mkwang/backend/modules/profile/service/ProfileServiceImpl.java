@@ -3,7 +3,8 @@ package com.mkwang.backend.modules.profile.service;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.LockedException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
-import com.mkwang.backend.common.exception.UnauthorizedException;
+import com.mkwang.backend.common.exception.InvalidPinException;
+import com.mkwang.backend.modules.config.service.SystemConfigService;
 import com.mkwang.backend.common.utils.PinValidator;
 import com.mkwang.backend.modules.file.dto.request.FileStorageRequest;
 import com.mkwang.backend.modules.file.entity.FileStorage;
@@ -57,6 +58,7 @@ public class ProfileServiceImpl implements ProfileService {
     private final ProfileMapper profileMapper;
     private final PasswordEncoder passwordEncoder;
     private final PinValidator pinValidator;
+    private final SystemConfigService systemConfigService;
 
     @Override
     @Transactional
@@ -163,7 +165,7 @@ public class ProfileServiceImpl implements ProfileService {
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = {InvalidPinException.class, LockedException.class})
     public PinMessageResponse updateMyPin(Long userId, UpdateMyPinRequest request) {
         if (!pinValidator.isValidFormat(request.getCurrentPin())) {
             throw new BadRequestException("currentPin must be exactly " + pinValidator.getPinLength() + " digits");
@@ -183,7 +185,10 @@ public class ProfileServiceImpl implements ProfileService {
         }
 
         if (!passwordEncoder.matches(request.getCurrentPin(), settings.getTransactionPin())) {
-            throw new UnauthorizedException("Current PIN is incorrect");
+            // A wrong current PIN counts as a failed attempt — otherwise this endpoint is a brute-force oracle
+            registerFailedAttempt(settings);
+            throw new InvalidPinException("Current PIN is incorrect. Attempts remaining: "
+                    + (maxRetry() - settings.getRetryCount()));
         }
 
         settings.setTransactionPin(passwordEncoder.encode(request.getNewPin()));
@@ -197,10 +202,10 @@ public class ProfileServiceImpl implements ProfileService {
 
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
-            noRollbackFor = {UnauthorizedException.class, LockedException.class})
+            noRollbackFor = {InvalidPinException.class, LockedException.class})
     public PinVerifyResponse verifyMyPin(Long userId, VerifyMyPinRequest request) {
         if (!pinValidator.isValidFormat(request.getPin())) {
-            throw new UnauthorizedException("Invalid PIN");
+            throw new InvalidPinException("Invalid PIN");
         }
 
         UserSecuritySettings settings = userSecuritySettingsRepository.findByIdForUpdate(userId)
@@ -212,14 +217,8 @@ public class ProfileServiceImpl implements ProfileService {
         }
 
         if (!passwordEncoder.matches(request.getPin(), settings.getTransactionPin())) {
-            settings.incrementRetryCount();
-            if (pinValidator.shouldLock(settings.getRetryCount())) {
-                settings.lockPin(pinValidator.getLockMinutes());
-                userSecuritySettingsRepository.save(settings);
-                throw new LockedException("PIN has been locked due to too many failed attempts");
-            }
-            userSecuritySettingsRepository.save(settings);
-            int remaining = pinValidator.getMaxRetry() - settings.getRetryCount();
+            registerFailedAttempt(settings);
+            int remaining = maxRetry() - settings.getRetryCount();
             return PinVerifyResponse.builder()
                     .valid(false)
                     .attemptsRemaining(remaining)
@@ -235,6 +234,29 @@ public class ProfileServiceImpl implements ProfileService {
     @Transactional(readOnly = true)
     public List<BankOptionResponse> getSupportedBanks() {
         return SUPPORTED_BANKS;
+    }
+
+    /**
+     * Records a wrong PIN; locks the PIN (and throws {@link LockedException}) once the limit is reached.
+     * Limits come from SystemConfig (PIN_MAX_RETRY / PIN_LOCK_MINUTES — what the admin sees and edits),
+     * falling back to application.yml when the key is missing.
+     */
+    private void registerFailedAttempt(UserSecuritySettings settings) {
+        settings.incrementRetryCount();
+        if (settings.getRetryCount() >= maxRetry()) {
+            settings.lockPin(lockMinutes());
+            userSecuritySettingsRepository.save(settings);
+            throw new LockedException("PIN has been locked due to too many failed attempts");
+        }
+        userSecuritySettingsRepository.save(settings);
+    }
+
+    private int maxRetry() {
+        return systemConfigService.getAsInt("PIN_MAX_RETRY", pinValidator.getMaxRetry());
+    }
+
+    private int lockMinutes() {
+        return systemConfigService.getAsInt("PIN_LOCK_MINUTES", pinValidator.getLockMinutes());
     }
 
     private String normalizeOptionalField(String value) {

@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.config.service;
 
+import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
 import com.mkwang.backend.modules.config.entity.SystemConfig;
 import com.mkwang.backend.modules.config.repository.SystemConfigRepository;
@@ -18,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * SystemConfigServiceImpl — caching layer on top of SystemConfigRepository.
@@ -166,6 +168,7 @@ public class SystemConfigServiceImpl implements SystemConfigService {
     @CachePut(cacheNames = CACHE_NAME, key = "#key")
     @Transactional
     public String update(String key, String value) {
+        validateValue(key, value);
         SystemConfig config = systemConfigRepository.findById(key)
                 .orElseThrow(() -> new ResourceNotFoundException("SystemConfig", "key", key));
         config.setValue(value);
@@ -201,6 +204,7 @@ public class SystemConfigServiceImpl implements SystemConfigService {
     @PreAuthorize("hasAuthority('SYSTEM_CONFIG_MANAGE')")
     @Transactional
     public List<SystemConfig> batchUpdate(Map<String, String> configs) {
+        configs.forEach(this::validateValue); // validate everything first — all-or-nothing
         configs.forEach((key, value) -> {
             SystemConfig config = systemConfigRepository.findById(key)
                     .orElseThrow(() -> new ResourceNotFoundException("SystemConfig", "key", key));
@@ -211,5 +215,51 @@ public class SystemConfigServiceImpl implements SystemConfigService {
         Cache cache = cacheManager.getCache(CACHE_NAME);
         if (cache != null) cache.clear();
         return systemConfigRepository.findAll();
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // VALUE VALIDATION — configs are read by money/security code paths, a typo must not reach them
+    // ══════════════════════════════════════════════════════════════════
+
+    private static final Set<String> BOOLEAN_KEYS = Set.of("PAYROLL_ADVANCE_NETTING", "SYSTEM_MAINTENANCE_MODE");
+    private static final Set<String> POSITIVE_INT_KEYS = Set.of(
+            "MAX_ATTACHMENT_SIZE_MB", "MAX_ATTACHMENT_COUNT", "JWT_REFRESH_EXPIRY_DAYS", "NOTIFICATION_RETAIN_DAYS");
+
+    private void validateValue(String key, String value) {
+        if (value == null || value.isBlank()) {
+            throw new BadRequestException("Giá trị cấu hình '" + key + "' không được để trống");
+        }
+        String v = value.trim();
+        if (BOOLEAN_KEYS.contains(key)) {
+            if (!v.equals("true") && !v.equals("false")) {
+                throw new BadRequestException("'" + key + "' chỉ nhận true hoặc false");
+            }
+        } else if ("PIN_MAX_RETRY".equals(key)) {
+            requireIntInRange(key, v, 1, 20);
+        } else if ("PIN_LOCK_MINUTES".equals(key)) {
+            requireIntInRange(key, v, 1, 1440);
+        } else if (POSITIVE_INT_KEYS.contains(key)) {
+            requireIntInRange(key, v, 1, Integer.MAX_VALUE);
+        } else if (key.startsWith("WITHDRAW_LIMIT_") || key.startsWith("FUND_HEALTH_THRESHOLD_")) {
+            try {
+                if (new BigDecimal(v).signum() < 0) {
+                    throw new BadRequestException("'" + key + "' phải là số tiền không âm");
+                }
+            } catch (NumberFormatException e) {
+                throw new BadRequestException("'" + key + "' phải là số tiền hợp lệ");
+            }
+        }
+    }
+
+    private void requireIntInRange(String key, String v, int min, int max) {
+        int n;
+        try {
+            n = Integer.parseInt(v);
+        } catch (NumberFormatException e) {
+            throw new BadRequestException("'" + key + "' phải là số nguyên");
+        }
+        if (n < min || n > max) {
+            throw new BadRequestException("'" + key + "' phải nằm trong khoảng " + min + ".." + max);
+        }
     }
 }
