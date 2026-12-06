@@ -128,6 +128,12 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
 
         // Same file again → reuse the stored extraction, only (re)pick the category for this phase
         DocumentExtraction cached = findCached(userId, fileHash);
+        if (cached != null && cached.getRequestId() != null) {
+            // Already attached to a request: give this new attempt its own row (no new engine call) so that
+            // linking it later cannot steal the original request's extraction, and flag the reuse.
+            cached = cloneForReuse(cached);
+            cacheExtraction(userId, fileHash, cached.getId());
+        }
         if (cached != null) {
             AiCategoryResponse category = categories.isEmpty() ? null : suggestQuietly(extractor, cached, categories);
             // A reuse can appear after the first scan (the same receipt got attached to another request since)
@@ -222,6 +228,11 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
                 }
                 documentExtractionRepository.findByIdAndUserId(link.extractionId(), requesterId)
                         .ifPresentOrElse(e -> {
+                            if (e.getRequestId() != null && !e.getRequestId().equals(requestId)) {
+                                log.warn("[AI] Extraction {} already belongs to request {} — not relinked to {}",
+                                        e.getId(), e.getRequestId(), requestId);
+                                return;
+                            }
                             e.setRequestId(requestId);
                             e.setFileId(link.fileId());
                             linked.add(e);
@@ -367,6 +378,31 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
         } catch (NoSuchAlgorithmException e) {
             throw new InternalSystemException("SHA-256 is not available");
         }
+    }
+
+    private DocumentExtraction cloneForReuse(DocumentExtraction source) {
+        List<String> warnings = receiptExtractionMapper.readStrings(source.getWarnings());
+        warnings.remove(RECEIPT_AMOUNT_MISMATCH); // belonged to the other request's amount
+        addOnce(warnings, RECEIPT_REUSED);
+        return documentExtractionRepository.save(DocumentExtraction.builder()
+                .userId(source.getUserId())
+                .fileHash(source.getFileHash())
+                .fileName(source.getFileName())
+                .mimeType(source.getMimeType())
+                .provider(source.getProvider())
+                .model(source.getModel())
+                .totalAmount(source.getTotalAmount())
+                .invoiceDate(source.getInvoiceDate())
+                .vendorName(source.getVendorName())
+                .vendorTaxCode(source.getVendorTaxCode())
+                .invoiceNumber(source.getInvoiceNumber())
+                .vatAmount(source.getVatAmount())
+                .currency(source.getCurrency())
+                .expenseSummary(source.getExpenseSummary())
+                .lineItems(source.getLineItems())
+                .warnings(receiptExtractionMapper.toJson(warnings))
+                .rawResponse(source.getRawResponse())
+                .build());
     }
 
     // ── Cache & quota (Redis) ────────────────────────────────────

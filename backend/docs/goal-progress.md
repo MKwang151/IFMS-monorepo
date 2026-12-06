@@ -24,6 +24,18 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 | Mã | Mô tả | Trạng thái |
 |---|---|---|
 | BUG-01 | FLOAT_MAIN = 0 trên DB mới, seed demo lỗi | Đã sửa |
+| BUG-02 | Seed ví dự án 500tr không có bút toán sổ cái (vi phạm I2) | Đã sửa (chuyển qua WalletService) |
+| BUG-03 | VNPAY_RETURN_URL trỏ :5173, FE không có trang kết quả | Đã sửa (`/payment/vnpay/result`) |
+| BUG-04 | FE lint 10 lỗi + 3 cảnh báo | Đã sửa |
+| BUG-05 | Đường dẫn API không tồn tại trả 500 (NoResourceFoundException) | Đã sửa → 404 |
+| BUG-06 | Đọc lại hoá đơn đã gắn request khác: cache trả về chính bản đọc cũ → request mới "cướp" bản đọc, mất cảnh báo trùng | Đã sửa (tạo bản đọc riêng + RECEIPT_REUSED, chặn relink) |
+| BUG-07 | Tham số path sai kiểu (`/approvals/None/approve`) trả 500 | Đã sửa → 400 |
+
+### Phiên 1 (tiếp)
+- Phần 2: bổ sung cảnh báo NOT_A_RECEIPT / IMAGE_BLURRY / IMAGE_UNREADABLE, RECEIPT_REUSED theo hash file, receiptChecks
+  cho người tạo / TL / kế toán; bỏ `provider` khỏi `/ai/status`. Nghiệm thu mock:
+  `python3 backend/scripts/ai/receipt_acceptance.py --out backend/scripts/ai/out/receipt-acceptance-mock.md` → ĐẠT.
+- Phần 3: Trợ lý IFMS (V41 hội thoại, 12 tool, thẻ hành động, IntentRouter, fallback) — commit 0372b13; FE widget a1d42dd.
 
 ## Đang làm
-- Tiêu chí 1 (khởi động sạch).
+- Mở rộng chatbot-knowledge, script quét lộ model, bảng Q/A theo vai trò, E2E Playwright, tài liệu.
