@@ -161,7 +161,7 @@ application:
     pin:
       length: ${PIN_LENGTH:5}
       max-retry: ${PIN_MAX_RETRY:5}
-      lock-minutes: ${PIN_LOCK_MINUTES:5}
+      lock-minutes: ${PIN_LOCK_MINUTES:30} # dự phòng khi SystemConfig PIN_LOCK_MINUTES chưa có; khớp seed (30)
 
   # ── Brevo Mail ───────────────────────────────────
   mail:

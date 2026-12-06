@@ -175,7 +175,7 @@ MANAGER duyệt (DECISION)
     ↓
 APPROVED_BY_MANAGER
     ↓
-[Scheduler auto-pay 1 phút sau]
+[Chi ngay trong cùng giao dịch duyệt — không có scheduler]
     ↓
 PAID (Department → Project transfer)
 ```
@@ -198,7 +198,7 @@ CFO duyệt (DECISION)
     ↓
 APPROVED_BY_CFO
     ↓
-[Scheduler auto-pay 1 phút sau]
+[Chi ngay trong cùng giao dịch duyệt — không có scheduler]
     ↓
 PAID (CompanyFund → Department transfer)
 ```
@@ -259,8 +259,8 @@ public enum RequestStatus {
 | Loại request | Decision (duyệt) | Execution (giải ngân) |
 |---|---|---|
 | ADVANCE/EXPENSE/REIMBURSE | TEAM_LEADER | Theo workflow thanh toán ✅ |
-| PROJECT_TOPUP | MANAGER | Scheduler (auto) ✅ |
-| DEPARTMENT_TOPUP | CFO | Scheduler (auto) ✅ |
+| PROJECT_TOPUP | MANAGER | Tự động, ngay khi duyệt (inline) ✅ |
+| DEPARTMENT_TOPUP | CFO | Tự động, ngay khi duyệt (inline) ✅ |
 | SYSTEM_TOPUP | CFO/Accountant | Ngay lập tức (1-step) ✅ |
 
 **Nguyên tắc:** Người decide ≠ Người execute → chống gian lận, dễ audit

@@ -134,21 +134,35 @@ Chi tiết AUD-17, các điểm seed lệch:
 4. Spent của giai đoạn và danh mục tính cả tạm ứng (18,5tr), trong khi service chỉ tính EXPENSE/REIMBURSE đã chi (10,5tr).
 5. Dự án 2 không có ví nên xuất Excel `project-financial-summary` trả 404.
 
-## 4. Còn mở / phát hiện nhỏ (chưa sửa)
+## 4. Các mục "Còn mở" — trạng thái sau đợt sửa 2026-12-06
 
-| # | Mô tả | Lý do chưa sửa / đề xuất |
+Nhánh `worktree-agent-af039c67a3f3c1c20` (từ `feat/ai-complete-audit` @230b045). Harness trên DB mới `IFMSdb_audit`:
+**389 PASS / 0 FAIL**, `check-invariants.sh` → `TONG_VI_PHAM=0`; `mvn test` 32/32 (gồm `FinancialWorkflowIntegrationTest` 20/20).
+
+| # | Mô tả ban đầu | Trạng thái / cách sửa | Commit |
+|---|---|---|---|
+| O-1 | Handler `BaseException` không đặt Content-Type JSON (lỗi trên endpoint SSE) | **Đã sửa**: `GlobalExceptionHandler` đặt `application/json` cho BaseException, Authentication, BadCredentials, AccessDenied và lỗi chung; 4xx log WARN, 5xx log ERROR. | dd1787f |
+| O-2 | PRJ-ERP-2026 chỉ có giai đoạn CLOSED trên DB mới | **Đã sửa**: `app.demo.keep-active-phase` mặc định `true` (chỉ có tác dụng ở profile demo), dự án seed luôn có giai đoạn ACTIVE PH-IMPL-02 có hạn mức cho 5 hạng mục. | 34778d2 |
+| O-3 | Đổi mật khẩu không thu hồi phiên khác | **Đã sửa**: tăng `tokenVersion`, trả cặp token mới cho phiên hiện tại (FE lưu token mới); mật khẩu mới tối thiểu 8 ký tự (khớp quên mật khẩu). | 7547af1 |
+| O-4 | Commit lô Excel còn dòng lỗi trả 200 `PREVIEW` | **Đã sửa**: trả 400 kèm tối đa 3 lỗi đầu; FE hiển thị message lỗi chuẩn. | 7a10e4c |
+| O-5 | `/notifications` không dùng `PageResponse` | **Đã sửa**: `PageResponse` + `NotificationSpecification`; `unreadCount` lấy từ `GET /notifications/unread-count`; FE và `notification.md` cập nhật. | 18e0383 |
+| O-6 | Lệch quy ước code | **(a)(b)(c) đã sửa**: `DepositLogSpecification` + `DepositMapper`; `WithdrawServiceImpl` dùng `UserService`; `@PreAuthorize` của system-configs chuyển xuống `SystemConfigServiceImpl`. **(d) giữ nguyên**: mọi endpoint duyệt/giải ngân, nạp/rút tiền, giao dịch ví đều đánh trang từ 0 và nhất quán với nhau; FE và tool của chatbot phụ thuộc; đổi sang 1-based là thay đổi phá vỡ xuyên suốt. | 5d6fdfa |
+| O-7 | Tài liệu lệch code | **Đã sửa**: SSE `/users/stream` (README, AGENTS.md, notification.md); `rbac-model.md` bỏ `manager.sales`/MK999, ghi rõ tài khoản chỉ seed ở profile demo và quy tắc loại request theo vai trò. `backend/.claude/CLAUDE.md` (dòng nhắc `/notifications/stream`) **chưa sửa** — để chủ repo tự sửa. | 34778d2 |
+| O-8 | 9445dba dùng lớp chỉ có ở 058caef | Ghi chú cherry-pick, không phải bug trên nhánh. | – |
+| O-9 | Seed có Flow 1 cá nhân của TL/Manager | **Đã sửa**: code chỉ cho EMPLOYEE tạo Flow 1 (`validateRoleAllowedType`), nên seed chuyển các request đó sang nhân viên (cùng số tiền, hạng mục; TL duyệt) — tổng chi dự án không đổi. Harness kiểm TL/Manager tạo ADVANCE → 400 và DB không còn Flow 1 của TL/Manager. | 34778d2 |
+| O-10 | Request seed đang chờ nằm ở giai đoạn CLOSED | **Đã sửa**: request PENDING/APPROVED_BY_TL nằm ở giai đoạn ACTIVE; lịch sử PAID/REJECTED/CANCELLED và REIMBURSE giữ ở giai đoạn 1. Harness: kế toán giải ngân ADVANCE seed → PAID, TL duyệt request seed PENDING. | 34778d2 |
+| O-11 | Secret có giá trị mặc định trong `application.yml` | **Đã sửa**: `JWT_SECRET_KEY` và `VNPAY_HASH_SECRET` không còn default. Thiếu JWT secret → báo lỗi rõ khi khởi động; thiếu VNPay secret → app vẫn chạy, nạp tiền trả 503 `PAYMENT_GATEWAY_UNAVAILABLE`, IPN từ chối chữ ký. **Secret cũ vẫn nằm trong lịch sử git — cần rotate ở môi trường thật.** | dd1787f, 96a7a30 |
+
+Sửa thêm trong đợt này:
+
+| Mục | Cách sửa | Commit |
 |---|---|---|
-| O-1 | BUG-05: đường dẫn lạ → 500 (gồm cả `/notifications/test` đã xoá) | Đã sửa ở `feat/ai-complete-audit`. Sau khi merge, có thể gộp `RequestBindingExceptionHandler` vào `GlobalExceptionHandler`, và nên đặt sẵn Content-Type JSON cho handler `BaseException` (lỗi 401/400 trên endpoint SSE cũng sẽ gặp vấn đề như AUD-10). |
-| O-2 | Seed PRJ-ERP-2026 chỉ có giai đoạn CLOSED trên DB mới: `ensureActiveDemoPhase()` bị chặn bởi `app.demo.keep-active-phase=${DEMO_KEEP_ACTIVE_PHASE:false}`. Nhân viên không tạo được ADVANCE/EXPENSE cho dự án seed cho tới khi TL tạo giai đoạn ACTIVE. | Đã xác nhận trên `IFMSdb_audit` (chỉ có phase 1, CLOSED). Harness tự tạo dự án và giai đoạn riêng nên không bị ảnh hưởng. Đề xuất bật `DEMO_KEEP_ACTIVE_PHASE=true` cho môi trường demo. |
-| O-3 | `changePassword` không tăng `tokenVersion`, nên các phiên khác vẫn sống sau khi đổi mật khẩu | Cần quyết định UX (giữ phiên hiện tại và trả token mới). |
-| O-4 | Commit một lô Excel còn dòng lỗi trả 200 với `state=PREVIEW` | Nên trả 400. Harness đã kiểm tra lô hợp lệ phải rời PREVIEW. |
-| O-5 | `/notifications` trả DTO phân trang riêng (`limit`, `unreadCount`) thay vì `PageResponse` | Lệch quy ước; giữ nguyên để không phá FE. |
-| O-6 | Lệch quy ước code | (a) `DepositServiceImpl` dựng Specification inline và có mapper private; (b) `WithdrawServiceImpl` inject `UserRepository` của domain khác; (c) `@PreAuthorize` đặt ở `SystemConfigController`; (d) `/accountant/disbursements` đánh trang từ 0 trong khi chỗ khác từ 1. |
-| O-7 | Tài liệu lệch code | SSE thực tế ở `/users/stream`, không phải `/notifications/stream`. `rbac-model.md` liệt kê `manager.sales`/MK999 nhưng chúng không được seed. |
-| O-9 | Seed có request Flow 1 cá nhân của TL và Manager (TL tự có EXPENSE/ADVANCE, Manager cũng vậy), trái chính sách vai trò | Chỉ ghi nhận: harness dùng request seed của TL để kiểm tra SoD (TL không tự duyệt), và xoá sẽ làm lệch số dư ví đã seed. |
-| O-10 | Các request seed ở giai đoạn 1 (CLOSED, xem O-2) không xử lý tiếp được, ví dụ ADVANCE đã duyệt TL bị chặn "Dự án và giai đoạn phải đang hoạt động" | Quỹ vẫn được khoá/reserve đúng (I9/I10 = 0). Đề xuất bật `DEMO_KEEP_ACTIVE_PHASE` hoặc gắn request seed vào giai đoạn ACTIVE. |
-| O-11 | `application.yml` có giá trị **mặc định không rỗng** cho `VNPAY_HASH_SECRET` (giá trị không ghi ở đây) | Secret nằm trong repo. Nên bỏ giá trị mặc định và bắt buộc khai báo qua env. |
-| O-8 | Commit 9445dba dùng `InvalidPinException` mà lớp này chỉ được thêm ở commit kế tiếp 058caef | Hai commit cần đi cùng nhau khi cherry-pick. |
+| Tham số SystemConfig không có tác dụng | `MAX_ATTACHMENT_SIZE_MB`/`MAX_ATTACHMENT_COUNT` áp khi tạo/sửa request; `JWT_REFRESH_EXPIRY_DAYS` quyết định hạn refresh token; `NOTIFICATION_RETAIN_DAYS` cho job dọn thông báo đã đọc; `PAYROLL_ADVANCE_NETTING=false` tắt cấn trừ (`nettingEnabled`); `DEFAULT_CURRENCY` chỉ đọc (VND). Upsert cũng validate. | 871fa60 |
+| Mẫu nhập Excel chứa dòng `TỔNG` | Dòng tổng chỉ có trong file xuất; trước đó mẫu có cột tiền + dòng minh họa bị báo lỗi ở dòng `TỔNG`. `FinancialWorkflowIntegrationTest` cập nhật (tiêu đề xuất là nhãn, key trong comment; commit lô lỗi → 400; fixture dự án có ví) → 20/20. | f24d111 |
+| Harness | Thêm kiểm tra cho O-2..O-11 và các tham số SystemConfig. | 930fb11 |
+| Ghi chú §8 | Mặc định `PIN_LOCK_MINUTES` trong yml = 30 (khớp seed); `financial-architecture.md` sửa Flow 2/3 chi ngay khi duyệt; độ dài mật khẩu thống nhất 8 (O-3). | (commit tài liệu cuối) |
+
+Còn lại (không phải bug chức năng, ghi nhận): `WalletMapper`/`WithdrawMapper` và `UserServiceImpl` còn inject repository của domain khác (đổi sẽ tạo vòng phụ thuộc bean); `NotificationDto` vẫn tên `*Dto`; FE chưa kiểm giới hạn đính kèm trước khi upload Cloudinary (backend đã chặn 400); mặc định `BANK_API_KEY` là khoá mock của MockBank.
 
 ## 5. Giới hạn & lệch thiết kế (không ép bằng nhau)
 
