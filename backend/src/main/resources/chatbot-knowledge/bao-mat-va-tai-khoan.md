@@ -50,8 +50,9 @@ viên đặt lại mật khẩu tạm.
 IFMS chỉ cho phép mỗi tài khoản có **một phiên đăng nhập** hoạt động tại một thời điểm. Khi bạn đăng
 nhập trên một thiết bị hoặc trình duyệt mới, phiên cũ ở nơi khác sẽ tự động hết hiệu lực và bị đăng
 xuất. Phiên đăng nhập được gia hạn tự động trong lúc bạn sử dụng; sau một thời gian dài không dùng
-(mặc định 7 ngày) bạn cần đăng nhập lại. Đổi mật khẩu hoặc được đặt lại mật khẩu cũng làm các phiên cũ
-hết hiệu lực. Tài khoản bị Quản trị viên khóa sẽ không đăng nhập được cho tới khi được mở khóa.
+(mặc định 7 ngày, Quản trị viên chỉnh được trong cấu hình hệ thống) bạn cần đăng nhập lại. Đổi mật khẩu
+(mật khẩu mới tối thiểu 8 ký tự) hoặc được đặt lại mật khẩu làm các phiên ở thiết bị khác hết hiệu lực; khi
+tự đổi mật khẩu, phiên hiện tại của bạn vẫn tiếp tục. Tài khoản bị Quản trị viên khóa sẽ không đăng nhập được cho tới khi được mở khóa.
 
 ## Thông báo trong hệ thống
 

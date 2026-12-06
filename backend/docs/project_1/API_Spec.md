@@ -4025,3 +4025,15 @@ Chi tiết lỗi gốc ở `backend/docs/audit-report-2026-12.md`.
 | `POST /notifications/test` | ai cũng gửi được thông báo cho người khác | **đã xoá** |
 | `POST /team-leader/projects/{id}/phases` | chấp nhận ngày kết thúc < ngày bắt đầu | 400 |
 | Luồng SSE ví dự án / phòng ban | mọi TL/Manager xem được mọi dự án/phòng ban | chỉ TL của dự án / Manager của phòng ban đó; sai → 403 JSON |
+| `POST /auth/change-password` | `data` rỗng; phiên khác vẫn sống; mật khẩu mới ≥ 6 | `data` = `AuthenticationResponse {accessToken, refreshToken, user}` cho phiên hiện tại; mọi token cũ (mọi phiên) → 401; **mật khẩu mới ≥ 8 ký tự** |
+| `GET /notifications` | DTO riêng `{items, limit, unreadCount…}` | **`PageResponse` `{items, total, page, size, totalPages}`**; tham số `page`, `size` (mặc định 20, `limit` vẫn nhận như alias); số chưa đọc lấy ở `GET /notifications/unread-count` |
+| `POST /spreadsheets/batches/{id}/commit` | lô còn dòng lỗi → 200 `state=PREVIEW` | **400**, message liệt kê tối đa 3 lỗi |
+| `GET /spreadsheets/{dataset}/template`, `GET /accountant/payroll/template` | có dòng "TỔNG" (bị đọc lại thành dòng lỗi khi nhập) | không còn dòng tổng (chỉ file xuất có) |
+| `GET /system-configs/{key}` | key không tồn tại → 200 `success=false` | **404** |
+| `PUT`/`POST /system-configs/{key}` | POST không kiểm tra | cả hai kiểm tra miền giá trị: `MAX_ATTACHMENT_SIZE_MB` 1..100, `MAX_ATTACHMENT_COUNT` 1..20, `JWT_REFRESH_EXPIRY_DAYS` 1..365, `NOTIFICATION_RETAIN_DAYS` 1..365; `DEFAULT_CURRENCY` chỉ nhận `VND`; quyền `SYSTEM_CONFIG_MANAGE` kiểm ở service (403) |
+| `POST /requests`, `PUT /requests/{id}` | không giới hạn đính kèm | vượt `MAX_ATTACHMENT_COUNT` / `MAX_ATTACHMENT_SIZE_MB` → **400** |
+| `POST /accountant/payroll/{periodId}/auto-netting` | luôn cấn trừ | response thêm `nettingEnabled`; `PAYROLL_ADVANCE_NETTING=false` → không cấn trừ |
+| Hạn refresh token | cố định trong `application.yml` | theo SystemConfig `JWT_REFRESH_EXPIRY_DAYS` |
+| Thông báo đã đọc | giữ mãi | job định kỳ xoá thông báo đã đọc cũ hơn `NOTIFICATION_RETAIN_DAYS` |
+| `POST /wallet/deposit` khi chưa cấu hình VNPay | lỗi khởi động | app vẫn chạy; tạo nạp tiền → **503** message trung tính; IPN → `{RspCode:"97"}` |
+| Lỗi trên `GET /users/*/stream` | 500 (không ghi được JSON vào text/event-stream) | JSON đúng mã (401/400/403) |

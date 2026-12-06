@@ -11,6 +11,12 @@ Mỗi dự án đang hoạt động được chia thành các giai đoạn (phas
 riêng theo từng danh mục chi tiêu. Yêu cầu chi phí chỉ được tạo trong phạm vi ngân sách còn lại
 của danh mục đó ở giai đoạn hiện tại.
 
+## Giới hạn file đính kèm
+
+Mỗi yêu cầu được đính kèm tối đa số file và dung lượng mỗi file theo cấu hình hệ thống do Quản trị viên
+đặt (mặc định tối đa 5 file, mỗi file tối đa 10 MB). Vượt giới hạn, hệ thống từ chối gửi yêu cầu và báo rõ lý do; hãy bớt
+file hoặc nén ảnh rồi gửi lại.
+
 ## Quét hóa đơn tự động bằng IFMS AI
 
 Khi tạo yêu cầu **hoàn chi nhân viên** (chi phí đã tự chi) hoặc **quyết toán tạm ứng** (hoàn ứng),
