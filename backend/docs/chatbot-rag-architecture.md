@@ -164,6 +164,7 @@ vì một lượt có thể gồm nhiều bước tool + model dự phòng; mặ
   Ảnh mẫu cảnh báo (`make_warning_samples.py` → `samples/`): hoá đơn rõ nét ngày 2023, ảnh mờ, ảnh mờ + tối,
   tranh phong cảnh — engine thật đọc nội dung, mock nhận diện theo tên file.
 - `backend/scripts/ai/chatbot_card_checks.py` — thẻ REJECT thực thi thật (DB → REJECTED), thẻ APPROVE bị vai trò khác
-  gọi lại (403, DB giữ PENDING), người tạo tự duyệt (không thẻ + 403), số liệu đơn giản khi engine lỗi (`--label bad-key`).
+  gọi lại (403, DB giữ PENDING), SoD — Manager có quyền duyệt nhưng tự duyệt yêu cầu của chính mình (không thẻ + 403/404),
+  nhân viên không có quyền duyệt (từ chối theo vai trò + 403), số liệu đơn giản khi engine lỗi (`--label bad-key`).
 - `frontend/e2e/ifms-e2e.mjs` — Playwright 6 vai trò (upload hoá đơn, thẻ duyệt/giải ngân có PIN, lịch sử, quét console).
 - Kết quả: `backend/scripts/ai/out/*-mock.md` (phát triển) và `*-gemini.md` (nghiệm thu với engine thật).

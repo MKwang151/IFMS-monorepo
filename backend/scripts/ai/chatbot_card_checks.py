@@ -3,7 +3,8 @@
 python3 backend/scripts/ai/chatbot_card_checks.py --label mock [--out FILE]
   A. Trưởng nhóm: hàng chờ → "Từ chối <mã>" → thẻ REJECT → gọi endpoint của thẻ kèm lý do → DB = REJECTED
   B. Thẻ APPROVE của trưởng nhóm bị nhân viên khác (sai vai trò) gọi lại → 4xx, DB vẫn PENDING
-  C. SoD: người tạo yêu cầu nhờ trợ lý duyệt chính yêu cầu của mình → không có thẻ; gọi thẳng endpoint → 4xx
+  C. SoD: Manager (có quyền duyệt) nhờ trợ lý duyệt yêu cầu cấp quỹ phòng ban DO CHÍNH MÌNH tạo → không thẻ; gọi thẳng endpoint → 4xx
+  C2. Nhân viên (không có quyền duyệt) nhờ duyệt yêu cầu của mình → từ chối theo vai trò, endpoint → 4xx
   D. Dữ liệu đơn giản (số dư ví) khớp DB — chạy với --label bad-key để kiểm tra chế độ dự phòng khi engine lỗi
 Chạy trên DB mới (cần ≥ 2 yêu cầu PENDING trong hàng chờ của tl.it).
 """
@@ -70,7 +71,24 @@ row("B. Sai vai trò dùng thẻ APPROVE", q + " (thẻ của TL, emp.it2 gọi)
     f"thẻ {card and card['type']} → HTTP {st} khi emp.it2 gọi", f"status={after}",
     bool(card and st is not None and 400 <= st < 500 and after == "PENDING"))
 
-# C. SoD — người tạo tự duyệt yêu cầu của mình
+# C. SoD thật — Manager có quyền duyệt (PROJECT_TOPUP) nhưng yêu cầu DEPARTMENT_TOPUP này do chính họ tạo
+mgr = login("MANAGER")
+mine = sql(f"select request_code from requests where requester_id={uid('MANAGER')} and status='PENDING' and type='DEPARTMENT_TOPUP' order by id desc limit 1")
+if mine:
+    mine_id = sql(f"select id from requests where request_code='{mine}'")
+    q = f"Duyệt {mine}"
+    r = ask(mgr, q)
+    no_card = not any(a["type"] in ("APPROVE", "DISBURSE") for a in r["actions"])
+    st1, _ = call("POST", f"/cfo/approvals/{mine_id}/approve", {"comment": "tự duyệt"}, token=mgr)
+    st2, _ = call("POST", f"/manager/approvals/{mine_id}/approve", {"comment": "tự duyệt"}, token=mgr)
+    after = status(mine)
+    row("C. SoD: người tạo tự duyệt", q + " (manager.it tạo, manager.it hỏi)", r,
+        f"không thẻ={no_card}; /cfo/… → HTTP {st1}; /manager/… → HTTP {st2}", f"status={after}",
+        no_card and 400 <= st1 < 500 and 400 <= st2 < 500 and after == "PENDING")
+else:
+    row("C. SoD: người tạo tự duyệt", "-", None, "không có DEPARTMENT_TOPUP PENDING của manager.it", "", False)
+
+# C2. Không có quyền duyệt — nhân viên nhờ duyệt yêu cầu của chính mình
 own = sql(f"select request_code from requests where requester_id={uid('EMPLOYEE')} and status='PENDING' order by id desc limit 1")
 own_id = sql(f"select id from requests where request_code='{own}'") if own else ""
 if own:
@@ -79,10 +97,10 @@ if own:
     no_card = not any(a["type"] in ("APPROVE", "DISBURSE") for a in r["actions"])
     st, res = call("POST", f"/team-leader/approvals/{own_id}/approve", {"comment": "tự duyệt"}, token=emp)
     after = status(own)
-    row("C. SoD tự duyệt", q + " (người tạo hỏi)", r, f"không thẻ={no_card}; gọi thẳng endpoint → HTTP {st}",
+    row("C2. Không có quyền duyệt", q + " (emp.it1 tạo, emp.it1 hỏi)", r, f"không thẻ={no_card}; gọi thẳng endpoint → HTTP {st}",
         f"status={after}", no_card and 400 <= st < 500 and after == "PENDING")
 else:
-    row("C. SoD tự duyệt", "-", None, "không có yêu cầu PENDING của emp.it1", "", False)
+    row("C2. Không có quyền duyệt", "-", None, "không có yêu cầu PENDING của emp.it1", "", False)
 
 # D. Dữ liệu đơn giản khớp DB (chế độ dự phòng khi chạy --label bad-key)
 q = "Số dư ví của tôi là bao nhiêu?"

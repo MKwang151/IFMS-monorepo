@@ -76,7 +76,9 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 ### 2026-12-06 (tiếp 5) — rà soát cuối theo advisor
 - BUG-16: bỏ cơ chế tự gắn `[1]` khi engine không trích nguồn (00f72ad). Engine thật: 2 câu phủ định → `sources=[]`; mẫu hoá đơn 2023 → `INVOICE_DATE_TOO_OLD` (`scripts/ai/out/gemini-final-probes.md`).
 - BUG-17: test tích hợp đảo bút toán dùng ngày theo UTC → sửa theo giờ VN; `mvn test` 32/32 tại HEAD (f0fe26e).
-- Thêm `backend/.env.example` (JWT_SECRET_KEY bắt buộc). docker-compose chỉ dựng hạ tầng (Postgres/Redis/RabbitMQ), app đọc env từ `.env`.
-- Thêm `chatbot_card_checks.py`: thẻ REJECT thực thi, thẻ APPROVE bị vai trò khác gọi → 403, người tạo tự duyệt → không thẻ + 403, số liệu đơn giản khi engine lỗi — 4/4 ở mock và key sai.
+- Thêm `backend/.env.example` (JWT_SECRET_KEY bắt buộc). docker-compose chỉ dựng hạ tầng (Postgres/Redis/RabbitMQ); app tự nạp `backend/.env` qua `spring.config.import: optional:file:.env[.properties]` (env OS ưu tiên).
+- Thêm `chatbot_card_checks.py`: thẻ REJECT thực thi, thẻ APPROVE bị vai trò khác gọi → 403, SoD (Manager tự duyệt DEPARTMENT_TOPUP của mình) → không thẻ + 403/404, nhân viên không có quyền duyệt → từ chối theo vai trò, số liệu đơn giản khi engine lỗi — 5/5 ở mock và key sai.
 - Lượt mock sạch tại HEAD: lint/build exit 0, E2E 43/43 + TONG_VI_PHAM=0, hoá đơn ĐẠT, Q/A 26/26, quét lộ 0.
 - Tài liệu: chatbot-rag-architecture (thẻ tất định, dự phòng chỉ mục, quy tắc trích dẫn, proxyTimeout), API_Spec §10 (mã lỗi không nằm trong body), quan-tri-he-thong (tham số có hiệu lực, tiền tệ chỉ đọc), audit report §8.
+- BUG-18: nhật ký kiểm toán (Admin xem được) lưu `provider`/`model` của bản đọc chứng từ → lộ tên engine. Sửa: không ghi các trường này (và embedding của tri thức) khi audit, lọc cả dòng cũ khi trả API (9bdd97f). `leak_sweep.py` quét thêm `/admin/audit` và hồ sơ giải ngân → 0.
+- Engine thật, 3 câu RAG khẳng định → trích đúng tài liệu sau khi bỏ tự gắn nguồn (`gemini-final-probes.md`).
