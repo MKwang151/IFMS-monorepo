@@ -67,4 +67,13 @@ public interface UserService {
     long countActiveUsers();
 
     List<User> getActiveUsersByRoleName(String roleName);
+
+    /** SSE stream of a project wallet — only the project's Team Leader. */
+    org.springframework.web.servlet.mvc.method.annotation.SseEmitter openProjectWalletStream(Long userId, Long projectId);
+
+    /** SSE stream of a department wallet — only the Manager of that department. */
+    org.springframework.web.servlet.mvc.method.annotation.SseEmitter openDepartmentWalletStream(Long userId, Long departmentId);
+
+    /** SSE stream of the company fund wallet — CFO / Accountant. */
+    org.springframework.web.servlet.mvc.method.annotation.SseEmitter openCompanyFundStream(Long userId);
 }

@@ -1,5 +1,10 @@
 package com.mkwang.backend.modules.user.service;
 
+import com.mkwang.backend.common.exception.ForbiddenException;
+import com.mkwang.backend.common.sse.SseService;
+import com.mkwang.backend.modules.project.service.ProjectQueryService;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ConflictException;
@@ -90,6 +95,8 @@ public class UserServiceImpl implements UserService {
     private final MailPublisher                  mailPublisher;
     private final SecureRandom                   secureRandom;
     private final UserMapper                     userMapper;
+    private final ProjectQueryService            projectQueryService;
+    private final SseService                     sseService;
 
     // ── POST /users/onboard ──────────────────────────────────────
 
@@ -433,5 +440,38 @@ public class UserServiceImpl implements UserService {
     private String generateTemporaryPassword() {
         int digits = 1000 + secureRandom.nextInt(9000);
         return "Ifms@" + digits;
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    //  SSE WALLET STREAMS — scope check (a permission alone is not enough:
+    //  any TL could otherwise watch every project, any Manager every department)
+    // ══════════════════════════════════════════════════════════════════
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAuthority('REQUEST_APPROVE_TEAM_LEADER')")
+    public SseEmitter openProjectWalletStream(Long userId, Long projectId) {
+        if (!projectQueryService.getLeaderProjectIds(userId).contains(projectId)) {
+            throw new ForbiddenException("Bạn không phụ trách dự án này");
+        }
+        return sseService.connectToWallet(userId, "PROJECT:" + projectId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAuthority('REQUEST_APPROVE_PROJECT_TOPUP')")
+    public SseEmitter openDepartmentWalletStream(Long userId, Long departmentId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        if (user.getDepartment() == null || !user.getDepartment().getId().equals(departmentId)) {
+            throw new ForbiddenException("Bạn không quản lý phòng ban này");
+        }
+        return sseService.connectToWallet(userId, "DEPARTMENT:" + departmentId);
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority('WALLET_VIEW_ALL')")
+    public SseEmitter openCompanyFundStream(Long userId) {
+        return sseService.connectToWallet(userId, "COMPANY_FUND:1");
     }
 }
