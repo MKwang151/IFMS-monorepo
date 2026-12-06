@@ -100,7 +100,7 @@ export function ChatMarkdown({ text }: { text: string }) {
 
 function inline(text: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[\d{1,2}\])/g;
+  const re = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[\d{1,2}(?:\s*,\s*\d{1,2})*\])/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let key = 0;

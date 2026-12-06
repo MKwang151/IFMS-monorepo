@@ -5,6 +5,7 @@ python3 backend/scripts/ai/leak_sweep.py --label mock [--static] [--expect-quota
   --expect-quota  : backend đang chạy với quota = 1 → kiểm tra thông báo hết lượt trung tính
 Mọi response (body + header) đều được grep. Thoát mã 1 nếu có bất kỳ lần lộ nào.
 """
+import time
 import glob
 import json
 import os
@@ -140,7 +141,7 @@ check("/ai/status không có trường nhà cung cấp/model", st == 200 and isi
       json.dumps(body.get("data") if isinstance(body, dict) else body, ensure_ascii=False))
 img = open(os.path.join(ROOT, "backend", "receipt_img", "bien-lai-grab-thuc.png"), "rb").read()
 for k in range(2 if "--expect-quota" in args else 1):
-    st, res = multipart("/ai/receipts/extract", "file", f"leak-{label}-{k}.png", img + f"{label}{k}".encode(), "image/png", emp)
+    st, res = multipart("/ai/receipts/extract", "file", f"hoa-don-quet-{k}.png", img + f"sweep{k}-{time.time()}".encode(), "image/png", emp)
     probe(f"POST /ai/receipts/extract #{k + 1}", st, res, {})
     log(f"- Đọc chứng từ #{k + 1}: HTTP {st} — {(res or {}).get('message') if st >= 300 else 'OK'}")
     if "--expect-quota" in args and k == 1:

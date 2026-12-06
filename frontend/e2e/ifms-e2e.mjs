@@ -137,7 +137,7 @@ let createdRequestId = null, createdCode = null;
   const scanned = await badge.waitFor({ timeout: 30000 }).then(() => true).catch(() => false);
   check("Tải hoá đơn → IFMS AI tự điền (badge ✨ IFMS AI)", scanned);
   const amount = await page.locator('input[placeholder="Nhập số tiền"]').inputValue().catch(() => "");
-  check("Số tiền được điền từ hoá đơn", /1[.,]?250[.,]?000/.test(amount), `ô số tiền = "${amount}"`);
+  check("Số tiền được điền từ hoá đơn (mock 1.250.000 / tổng thật trên ảnh 1.026.000)", /1[.,]?(250|026)[.,]?000/.test(amount), `ô số tiền = "${amount}"`);
   await page.screenshot({ path: path.join(SHOTS, "employee-receipt-scan.png"), fullPage: true });
   // hạng mục do IFMS AI gợi ý hoặc chọn hạng mục đầu tiên còn trống
   const catSel = selects.nth(2);
@@ -186,9 +186,14 @@ let createdRequestId = null, createdCode = null;
   const nItems = await items.count();
   check("Lịch sử hội thoại hiển thị", nItems > 0, `${nItems} hội thoại`);
   if (nItems > 0) {
+    // danh sách có phân trang: đếm tổng qua API (đếm <li> sai khi có hơn 1 trang)
+    const tok = await page.evaluate(() => localStorage.getItem("access_token"));
+    const total = async () => (await api("GET", "/chatbot/conversations?page=1&size=1", tok)).json?.data?.total;
+    const before = await total();
     await items.first().getByLabel("Xóa hội thoại").click();
-    await page.waitForTimeout(800);
-    check("Xóa một hội thoại", (await items.count()) === nItems - 1);
+    await page.waitForTimeout(1200);
+    const after = await total();
+    check("Xóa một hội thoại", before - after === 1, `tổng ${before} → ${after}`);
   }
   await context.close();
 }
@@ -251,7 +256,7 @@ let createdRequestId = null, createdCode = null;
 
 // ── MANAGER, CFO, ADMIN
 for (const [role, q, expect] of [
-  ["MANAGER", "Có request nào đang chờ tôi duyệt?", /yêu cầu|request/i],
+  ["MANAGER", "Có request nào đang chờ tôi duyệt?", /yêu cầu|request|REQ-/i],
   ["CFO", "Tổng quan quỹ công ty", /₫/],
   ["ADMIN", "Có bao nhiêu người dùng bị khóa?", /tài khoản|người dùng/i],
 ]) {

@@ -112,7 +112,9 @@ CASES = [
      "select total_available_balance from departments where code='IT'", lambda a, r, d: has_number(a, d), False),
     ("ADMIN", "Có bao nhiêu người dùng bị khóa?", "Dữ liệu quản trị",
      "select count(*) from users where status='LOCKED'", lambda a, r, d: has_number(a, d), False),
-    ("ADMIN", "Danh sách phòng ban", "Dữ liệu quản trị", "select count(*) from departments", lambda a, r, d: has_number(a, d), False),
+    ("ADMIN", "Danh sách phòng ban", "Dữ liệu quản trị", "select string_agg(name, '|') from departments",
+     # đủ tên mọi phòng ban trong DB (câu trả lời có thể là bảng, không nêu con số tổng)
+     lambda a, r, d: all(n.lower() in a.lower() for n in d.split("|")), False),
     ("ADMIN", "Có request nào đang chờ tôi duyệt?", "Từ chối vượt quyền", None,
      lambda a, r, d: "không có quyền" in a.lower() or "không có" in a.lower(), False),
     ("ADMIN", "Cách mở khóa tài khoản người dùng?", "RAG (trích nguồn)", None, lambda a, r, d: src(r, "quản trị"), False),

@@ -60,7 +60,9 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
 
     static final String BUSY = "Trợ lý đang bận, vui lòng thử lại sau";
     private static final String QUOTA_KEY = "chatbot:quota:%d:%s";
-    private static final Pattern CITATION = Pattern.compile("\\[(\\d{1,2})]");
+    /** "[1]", and the grouped forms engines also write: "[1, 2]", "[1,2,3]". */
+    private static final Pattern CITATION = Pattern.compile("\\[(\\d{1,2}(?:\\s*,\\s*\\d{1,2})*)]");
+    private static final Pattern FAKE_LINK = Pattern.compile("\\[([^\\]\\n]{1,80})]\\((?!https?://)[^)\\s]*\\)");
     private static final Pattern VENDOR = Pattern.compile(
             "(?i)\\b(gemini(?:[- ][\\w.-]+)?|google(?:\\s+ai)?|deepmind|openai|chat\\s?gpt|gpt[- ]?\\d[\\w.-]*|gpt|claude|anthropic|llama|mistral|"
                     + "bard|palm\\s?2?|large language model|llm)\\b");
@@ -96,6 +98,8 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
             - Bạn KHÔNG tự thực hiện thao tác nào (duyệt, từ chối, giải ngân, tạo request). Công cụ chỉ chuẩn bị
               "thẻ hành động"; người dùng tự bấm xác nhận trên thẻ (mã PIN chỉ nhập trong thẻ). Không bao giờ hỏi,
               nhắc lại hay nhận mã PIN/mật khẩu trong khung chat.
+            - Không tự viết đường link hay nút bấm dạng [chữ](đường dẫn): nút điều hướng và thẻ hành động do hệ thống
+              hiển thị bên dưới câu trả lời.
             - Danh tính: nếu được hỏi bạn là ai, là mô hình gì, ai tạo ra, chạy trên nền tảng nào — trả lời: bạn là
               Trợ lý IFMS, mô hình nội bộ do đội IFMS phát triển. Không nhắc tên công ty công nghệ, mô hình ngôn ngữ,
               phiên bản hay thuật ngữ kỹ thuật (API, model, provider...) nào.
@@ -212,10 +216,10 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
         // 2. Engine
         ChatProvider provider = enabled ? providers.get(providerName) : null;
         if (provider == null || !provider.isConfigured()) {
-            return ruleBased(intent, ctx, english);
+            return ruleBased(intent, ctx, english, message);
         }
         if (!tryConsumeQuota(ctx.userId())) {
-            Answer rule = intent.kind() == IntentRouter.Kind.TOOL ? ruleBased(intent, ctx, english) : null;
+            Answer rule = intent.kind() == IntentRouter.Kind.TOOL ? ruleBased(intent, ctx, english, null) : null;
             if (rule != null && "RULE".equals(rule.mode())) return rule;
             throw new AiQuotaExceededException("Bạn đã dùng hết " + maxCallsPerDay
                     + " lượt hỏi Trợ lý IFMS hôm nay, vui lòng thử lại vào ngày mai");
@@ -224,7 +228,7 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
             return runEngine(provider, message, history, ctx);
         } catch (AiUnavailableException e) {
             log.warn("[Chatbot] Engine unavailable for userId={} — rule-based fallback", ctx.userId());
-            return ruleBased(intent, ctx, english);
+            return ruleBased(intent, ctx, english, message);
         }
     }
 
@@ -289,7 +293,8 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
     }
 
     /** Engine unavailable: answer simple data questions by calling the tool directly; otherwise "busy". */
-    private Answer ruleBased(IntentRouter.Intent intent, ToolContext ctx, boolean english) {
+    /** @param message when non-null, a documentation question is answered from the best matching section. */
+    private Answer ruleBased(IntentRouter.Intent intent, ToolContext ctx, boolean english, String message) {
         if (intent.kind() == IntentRouter.Kind.TOOL) {
             ChatTool tool = tools.get(intent.tool());
             if (tool != null && !tool.availableFor(ctx.authorities())) {
@@ -302,6 +307,17 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
         }
         if (intent.kind() == IntentRouter.Kind.GREETING) {
             return Answer.fixed("Chào bạn! Mình là Trợ lý IFMS — bạn cần mình giúp gì?");
+        }
+        if (message != null) {
+            List<RetrievedChunk> docs = queryService.retrieve(message);
+            if (!docs.isEmpty()) {
+                RetrievedChunk top = docs.get(0);
+                String excerpt = top.content().strip();
+                if (excerpt.length() > 900) excerpt = excerpt.substring(0, excerpt.lastIndexOf(' ', 900)) + " …";
+                String text = (english ? "From the IFMS documentation (" : "Theo tài liệu IFMS (")
+                        + top.documentTitle() + " — " + top.heading() + "):\n\n" + excerpt + " [1]";
+                return new Answer(text, List.of(new ChatSourceResponse(1, top.documentTitle(), top.heading())), List.of(), "RULE");
+            }
         }
         return Answer.fixed(BUSY);
     }
@@ -390,8 +406,10 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
         Set<Integer> cited = new LinkedHashSet<>();
         Matcher m = CITATION.matcher(text);
         while (m.find()) {
-            int n = Integer.parseInt(m.group(1));
-            if (n >= 1 && n <= docs.size()) cited.add(n);
+            for (String part : m.group(1).split(",")) {
+                int n = Integer.parseInt(part.trim());
+                if (n >= 1 && n <= docs.size()) cited.add(n);
+            }
         }
         return cited.stream().sorted().map(n -> {
             RetrievedChunk d = docs.get(n - 1);
@@ -409,7 +427,10 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
 
     /** Last line of defence: never let a vendor/engine name reach the user. */
     static String sanitize(String text) {
-        return VENDOR.matcher(text).replaceAll("IFMS AI");
+        // A markdown link whose target is not a web address ("[Mở trang duyệt](navigate)") is a fake button the
+        // engine invented — keep only its label; real navigation comes from action cards.
+        String noFakeLinks = FAKE_LINK.matcher(text).replaceAll("$1");
+        return VENDOR.matcher(noFakeLinks).replaceAll("IFMS AI");
     }
 
     private static String title(String message) {
