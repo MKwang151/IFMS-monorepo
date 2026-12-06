@@ -7,6 +7,7 @@ nguồn trích dẫn / thẻ hành động, giá trị lấy thẳng từ DB, v�
 """
 import os
 import re
+import time
 import subprocess
 import sys
 
@@ -124,6 +125,7 @@ CASES = [
 def main():
     rows, fails, convs = [], [], {}
     for role, q, kind, q_sql, ok, follow in CASES:
+        time.sleep(float(os.environ.get("QA_DELAY", "0")))  # giãn nhịp gọi engine thật (giới hạn lượt/phút)
         tok = login(role)
         db = sql(q_sql) if q_sql else None
         st, res = call("POST", "/chatbot/messages", {"conversationId": convs.get(role) if follow else None, "message": q}, token=tok)
