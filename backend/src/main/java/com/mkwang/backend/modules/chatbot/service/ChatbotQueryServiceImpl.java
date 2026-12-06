@@ -73,13 +73,22 @@ public class ChatbotQueryServiceImpl implements ChatbotQueryService {
 
         record Scored(CachedChunk chunk, double cosine, double overlap, double rank) {
         }
+        // Rare terms ("bảng_lương") matter more than ones found everywhere ("quy", "trình"): inverse document frequency.
+        Map<String, Double> idf = new HashMap<>();
+        for (String t : queryWords) {
+            long df = chunks.stream().filter(c -> c.words().contains(t)).count();
+            idf.put(t, Math.log(1.0 + (double) chunks.size() / (df + 1)));
+        }
+        Map<String, Set<String>> titleWords = new HashMap<>();
         List<Scored> scored = new ArrayList<>();
         for (CachedChunk c : chunks) {
             double cosine = queryEmbedding == null ? -1 : cosineSimilarity(queryEmbedding, c.embedding());
-            double overlap = overlap(queryWords, c.words());
+            double overlap = overlap(queryWords, c.words(), idf);
             // Terms found in the section heading / document title break ties between sections that all
             // mention the same words ("tạm ứng" appears in many documents).
-            double headBonus = 0.3 * overlap(queryWords, c.headWords());
+            double headBonus = 0.3 * overlap(queryWords, c.headWords(), idf)
+                    // the document's own title breaks remaining ties (a how-to doc beats one that only mentions it)
+                    + 0.1 * overlap(queryWords, titleWords.computeIfAbsent(c.sourceDoc(), d -> words(documentTitle(d))), idf);
             // Bag-of-words mock vectors are not semantic: rank on keyword overlap there
             double rank = (queryEmbedding == null || mockEmbedding) ? overlap + headBonus
                     : Math.max(cosine, overlap * 0.8) + headBonus * 0.5;
@@ -193,13 +202,13 @@ public class ChatbotQueryServiceImpl implements ChatbotQueryService {
     }
 
     /** Weighted share of the question's terms found in the chunk; a matching bigram (phrase) counts double. */
-    private static double overlap(Set<String> query, Set<String> chunk) {
+    private static double overlap(Set<String> query, Set<String> chunk, Map<String, Double> idf) {
         if (query.isEmpty()) {
             return 0;
         }
         double total = 0, hits = 0;
         for (String t : query) {
-            double w = t.indexOf('_') >= 0 ? 2 : 1;
+            double w = (t.indexOf('_') >= 0 ? 2 : 1) * idf.getOrDefault(t, 1.0);
             total += w;
             if (chunk.contains(t)) hits += w;
         }

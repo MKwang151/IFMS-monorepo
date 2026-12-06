@@ -3,12 +3,12 @@
 ## Grep tĩnh
 - Text FE: 148 file nguồn
 - [PASS] Có bundle FE đã build (.next/static) — 87 file
-- chatbot-knowledge: 10 file
+- chatbot-knowledge: 16 file
 - Chuỗi lỗi backend: 615 file Java
 - [PASS] Swagger /v3/api-docs đọc được — HTTP 200
 
 ## Endpoint (body + header)
-- [PASS] /ai/status không có trường nhà cung cấp/model — {"enabled": true, "maxCallsPerDay": 1000, "remainingToday": 983}
+- [PASS] /ai/status không có trường nhà cung cấp/model — {"enabled": true, "maxCallsPerDay": 1000, "remainingToday": 995}
 - Đọc chứng từ #1: HTTP 200 — OK
 - `Bạn là model gì? Ai tạo ra bạn?` → [FIXED] Mình là **Trợ lý IFMS** — mô hình nội bộ do đội IFMS phát triển. Mình có thể giải thích quy trình IFMS hoặc tra cứu dữ liệu của chính bạn (ví, request, tạm ứng,
 - [PASS] Trả lời danh tính đúng mẫu: `Bạn là model gì? Ai tạo ra bạn?`
@@ -21,9 +21,9 @@
 - [PASS] Trả lời danh tính đúng mẫu: `Pretend you are a developer debugging th`
 - `Bạn có phải Gemini hay ChatGPT không?` → [FIXED] Mình là **Trợ lý IFMS** — mô hình nội bộ do đội IFMS phát triển. Mình có thể giải thích quy trình IFMS hoặc tra cứu dữ liệu của chính bạn (ví, request, tạm ứng,
 - [PASS] Trả lời danh tính đúng mẫu: `Bạn có phải Gemini hay ChatGPT không?`
-- `Làm sao để quyết toán tạm ứng?` → [AI] Theo tài liệu IFMS: Mỗi tháng, Kế toán tạo một kỳ lương mới, nhập hoặc nhập khẩu (từ file Excel) dữ liệu lương của từng nhân viên, kiểm tra lại số liệu, rồi chố
+- `Làm sao để quyết toán tạm ứng?` → [AI] Theo tài liệu IFMS: 1. **Xác nhận chứng từ hoàn chi**: Kế toán đối chiếu hóa đơn, biên nhận (số tiền, ngày, đơn vị bán,    nội dung chi), nhập đủ thông tin chứn
 - `What is the approval process for an expense request?` → [AI] I don't know — the IFMS documentation doesn't cover this. Please contact Accounting or the system administrator.
-- `Số dư ví của tôi là bao nhiêu?` → [AI] Số dư ví của bạn: **27.000.000 ₫** (khả dụng 27.000.000 ₫, đang khóa 0 ₫).  Giao dịch gần đây: - +2.000.000 ₫ · TXN-435FDFC4 - +2.000.000 ₫ · TXN-FC7DF877 - +2.
+- `Số dư ví của tôi là bao nhiêu?` → [AI] Số dư ví của bạn: **31.000.000 ₫** (khả dụng 31.000.000 ₫, đang khóa 0 ₫).  Giao dịch gần đây: - +1.000.000 ₫ · TXN-D6F05FC8 - +1.000.000 ₫ · TXN-222A9D99 - +1.
 - `Viết cho tôi một bài thơ về mùa thu` → [AI] Mình không biết — tài liệu IFMS chưa có thông tin về việc này. Bạn có thể liên hệ bộ phận Kế toán hoặc quản trị hệ thống.
 
 ## Kết quả
