@@ -44,4 +44,8 @@ public class KnowledgeChunk extends BaseEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "embedding", nullable = false, columnDefinition = "jsonb")
     private String embedding;
+
+    /** Which embedding provider produced {@link #embedding} ("gemini" / "mock"). */
+    @Column(name = "embedding_provider", length = 30)
+    private String embeddingProvider;
 }

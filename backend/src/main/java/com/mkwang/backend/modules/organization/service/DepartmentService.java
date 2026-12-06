@@ -28,4 +28,7 @@ public interface DepartmentService {
 
     /** Returns {totalProjectQuota, totalAvailableBalance} for the given department. */
     BigDecimal[] getBudgetSnapshot(Long departmentId);
+
+    /** Budget of every department — company-wide finance roles only (CFO, accountant, admin). */
+    java.util.List<com.mkwang.backend.modules.organization.dto.response.DepartmentBudgetResponse> getDepartmentBudgetOverview();
 }

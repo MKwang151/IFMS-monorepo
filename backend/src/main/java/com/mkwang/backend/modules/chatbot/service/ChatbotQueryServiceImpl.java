@@ -1,98 +1,128 @@
 package com.mkwang.backend.modules.chatbot.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.mkwang.backend.common.exception.AiQuotaExceededException;
-import com.mkwang.backend.common.exception.AiUnavailableException;
-import com.mkwang.backend.modules.chatbot.dto.response.ChatbotAskResponse;
 import com.mkwang.backend.modules.chatbot.entity.KnowledgeChunk;
 import com.mkwang.backend.modules.chatbot.repository.KnowledgeChunkRepository;
-import com.mkwang.backend.modules.chatbot.service.chat.ChatProvider;
-import com.mkwang.backend.modules.chatbot.service.chat.ChatTurn;
 import com.mkwang.backend.modules.chatbot.service.embedding.EmbeddingProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.stream.Collectors;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Hybrid retrieval: cosine similarity on the stored embeddings (when the query can be embedded by
+ * the same provider that built the index) plus a keyword-overlap score, so retrieval keeps working
+ * when the embedding service is unavailable. A chunk is "relevant" only above a threshold.
+ */
 @Slf4j
 @Service
 public class ChatbotQueryServiceImpl implements ChatbotQueryService {
 
-    private static final String QUOTA_KEY = "chatbot:quota:%d:%s";
-    private static final DateTimeFormatter QUOTA_DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final Set<String> STOPWORDS = Set.of(
+            "là", "của", "và", "có", "không", "cho", "tôi", "mình", "bạn", "thì", "sao", "như", "thế", "nào",
+            "gì", "được", "các", "những", "một", "này", "đó", "khi", "để", "với", "trong", "về", "ở", "làm",
+            "ạ", "nhé", "vậy", "hãy", "cách", "muốn", "cần", "bao", "nhiêu", "ai", "em", "anh", "chị", "đi",
+            "ra", "vào", "lên", "thể", "nếu", "hay", "hoặc", "nên", "phải", "rồi", "đã", "sẽ", "đang", "the",
+            "a", "an", "is", "are", "how", "what", "do", "i", "to", "of", "in", "my", "can", "for", "and", "it");
 
-    private record CachedChunk(String sourceDoc, String heading, String content, float[] embedding) {
+    private record CachedChunk(String sourceDoc, String heading, String content, float[] embedding,
+                               String embeddingProvider, Set<String> words) {
     }
 
     private final KnowledgeChunkRepository knowledgeChunkRepository;
     private final List<EmbeddingProvider> embeddingProviders;
-    private final List<ChatProvider> chatProviders;
     private final ObjectMapper objectMapper;
-    private final StringRedisTemplate redisTemplate;
-
-    private final boolean enabled;
-    private final String provider;
-    private final long maxCallsPerDay;
     private final int topK;
+    private final double minSimilarity;
+    private final double minKeywordOverlap;
 
     private volatile List<CachedChunk> cache;
     private final Object cacheLock = new Object();
+    private final Map<String, String> documentTitles = new ConcurrentHashMap<>();
 
     public ChatbotQueryServiceImpl(
             KnowledgeChunkRepository knowledgeChunkRepository,
             List<EmbeddingProvider> embeddingProviders,
-            List<ChatProvider> chatProviders,
             ObjectMapper objectMapper,
-            StringRedisTemplate redisTemplate,
-            @Value("${app.chatbot.enabled}") boolean enabled,
-            @Value("${app.chatbot.provider}") String provider,
-            @Value("${app.chatbot.max-calls-per-user-per-day}") long maxCallsPerDay,
-            @Value("${app.chatbot.top-k}") int topK) {
+            @Value("${app.chatbot.top-k}") int topK,
+            @Value("${app.chatbot.min-similarity}") double minSimilarity,
+            @Value("${app.chatbot.min-keyword-overlap}") double minKeywordOverlap) {
         this.knowledgeChunkRepository = knowledgeChunkRepository;
         this.embeddingProviders = embeddingProviders;
-        this.chatProviders = chatProviders;
         this.objectMapper = objectMapper;
-        this.redisTemplate = redisTemplate;
-        this.enabled = enabled;
-        this.provider = provider;
-        this.maxCallsPerDay = maxCallsPerDay;
         this.topK = topK;
+        this.minSimilarity = minSimilarity;
+        this.minKeywordOverlap = minKeywordOverlap;
     }
 
     @Override
-    @Transactional(readOnly = true)
-    @PreAuthorize("hasAuthority('CHATBOT_USE')")
-    public ChatbotAskResponse ask(Long userId, String question, List<ChatTurn> history) {
-        if (!enabled) {
-            throw new AiUnavailableException("Trợ lý ảo hiện đang tắt, vui lòng thử lại sau");
-        }
-        consumeQuota(userId);
-
-        EmbeddingProvider embedder = resolve(embeddingProviders, EmbeddingProvider::provider, EmbeddingProvider::isConfigured);
-        ChatProvider chatProvider = resolve(chatProviders, ChatProvider::provider, ChatProvider::isConfigured);
-
-        float[] queryEmbedding = embedder.embed(question);
+    public List<RetrievedChunk> retrieve(String question) {
         List<CachedChunk> chunks = loadedCache();
-        String context = buildContext(chunks, queryEmbedding);
+        if (chunks.isEmpty() || question == null || question.isBlank()) {
+            return List.of();
+        }
+        Set<String> queryWords = words(question);
+        float[] queryEmbedding = embedQuietly(question, chunks.get(0).embeddingProvider());
+        boolean mockEmbedding = "mock".equalsIgnoreCase(chunks.get(0).embeddingProvider());
 
-        String reply = chatProvider.reply(context, history == null ? List.of() : history, question);
-        return new ChatbotAskResponse(reply);
+        record Scored(CachedChunk chunk, double cosine, double overlap, double rank) {
+        }
+        List<Scored> scored = new ArrayList<>();
+        for (CachedChunk c : chunks) {
+            double cosine = queryEmbedding == null ? -1 : cosineSimilarity(queryEmbedding, c.embedding());
+            double overlap = overlap(queryWords, c.words());
+            // Bag-of-words mock vectors are not semantic: rank on keyword overlap there
+            double rank = (queryEmbedding == null || mockEmbedding) ? overlap : Math.max(cosine, overlap * 0.8);
+            scored.add(new Scored(c, cosine, overlap, rank));
+        }
+        scored.sort(Comparator.comparingDouble(Scored::rank).reversed());
+
+        List<RetrievedChunk> result = new ArrayList<>();
+        for (Scored s : scored) {
+            if (result.size() >= topK) {
+                break;
+            }
+            boolean semanticHit = queryEmbedding != null && !mockEmbedding && s.cosine() >= minSimilarity;
+            boolean keywordHit = s.overlap() >= minKeywordOverlap;
+            if (!semanticHit && !keywordHit) {
+                continue;
+            }
+            CachedChunk c = s.chunk();
+            result.add(new RetrievedChunk(c.sourceDoc(), documentTitle(c.sourceDoc()), c.heading(), c.content(), s.rank()));
+        }
+        if (log.isDebugEnabled()) {
+            scored.stream().limit(5).forEach(s -> log.debug("[Chatbot] cos={} kw={} doc={} heading={}",
+                    String.format("%.3f", s.cosine()), String.format("%.3f", s.overlap()),
+                    s.chunk().sourceDoc(), s.chunk().heading()));
+        }
+        return result;
     }
 
     @Override
     public void invalidateCache() {
         synchronized (cacheLock) {
             cache = null;
+        }
+    }
+
+    private float[] embedQuietly(String question, String indexProvider) {
+        EmbeddingProvider embedder = embeddingProviders.stream()
+                .filter(e -> e.provider().equalsIgnoreCase(indexProvider) && e.isConfigured())
+                .findFirst().orElse(null);
+        if (embedder == null) {
+            return null;
+        }
+        try {
+            return embedder.embed(question);
+        } catch (RuntimeException e) {
+            log.warn("[Chatbot] Query embedding unavailable, using keyword retrieval: {}", e.getMessage());
+            return null;
         }
     }
 
@@ -103,9 +133,7 @@ public class ChatbotQueryServiceImpl implements ChatbotQueryService {
         }
         synchronized (cacheLock) {
             if (cache == null) {
-                cache = knowledgeChunkRepository.findAll().stream()
-                        .map(this::toCached)
-                        .collect(Collectors.toList());
+                cache = knowledgeChunkRepository.findAll().stream().map(this::toCached).toList();
                 log.info("[Chatbot] Loaded {} knowledge chunks into memory", cache.size());
             }
             return cache;
@@ -119,38 +147,48 @@ public class ChatbotQueryServiceImpl implements ChatbotQueryService {
         } catch (Exception e) {
             embedding = new float[0];
         }
-        return new CachedChunk(chunk.getSourceDoc(), chunk.getHeading(), chunk.getContent(), embedding);
+        String text = (chunk.getHeading() == null ? "" : chunk.getHeading() + " ") + chunk.getContent()
+                + " " + documentTitle(chunk.getSourceDoc());
+        return new CachedChunk(chunk.getSourceDoc(), chunk.getHeading(), chunk.getContent(), embedding,
+                chunk.getEmbeddingProvider() == null ? "mock" : chunk.getEmbeddingProvider(), words(text));
     }
 
-    private String buildContext(List<CachedChunk> chunks, float[] queryEmbedding) {
-        if (chunks.isEmpty()) {
-            return "";
-        }
-        record Scored(CachedChunk chunk, double score) {
-        }
-        List<Scored> ranked = new ArrayList<>(chunks.size());
-        for (CachedChunk chunk : chunks) {
-            ranked.add(new Scored(chunk, cosineSimilarity(queryEmbedding, chunk.embedding())));
-        }
-        ranked.sort(Comparator.comparingDouble(Scored::score).reversed());
-        if (log.isDebugEnabled()) {
-            ranked.stream().limit(topK).forEach(s -> log.debug("[Chatbot] retrieved score={} doc={} heading={}",
-                    String.format("%.4f", s.score()), s.chunk().sourceDoc(), s.chunk().heading()));
-        }
+    /** Title = first "# " heading of the document, falling back to the file name. */
+    private String documentTitle(String sourceDoc) {
+        return documentTitles.computeIfAbsent(sourceDoc, doc -> {
+            try {
+                Resource r = new PathMatchingResourcePatternResolver().getResource("classpath:chatbot-knowledge/" + doc);
+                for (String line : r.getContentAsString(StandardCharsets.UTF_8).split("\n")) {
+                    if (line.startsWith("# ")) {
+                        return line.substring(2).strip();
+                    }
+                }
+            } catch (Exception ignored) {
+                // fall through
+            }
+            return doc.replace(".md", "").replace('-', ' ');
+        });
+    }
 
-        StringBuilder sb = new StringBuilder();
-        int limit = Math.min(topK, ranked.size());
-        for (int i = 0; i < limit; i++) {
-            CachedChunk chunk = ranked.get(i).chunk();
-            if (i > 0) {
-                sb.append("\n---\n");
+    static Set<String> words(String text) {
+        String normalized = Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFC)
+                .replaceAll("[^\\p{L}\\p{N}\\s]", " ");
+        Set<String> out = new HashSet<>();
+        for (String w : normalized.split("\\s+")) {
+            if (w.length() >= 2 && !STOPWORDS.contains(w)) {
+                out.add(w);
             }
-            if (chunk.heading() != null && !chunk.heading().isBlank()) {
-                sb.append("### ").append(chunk.heading()).append('\n');
-            }
-            sb.append(chunk.content());
         }
-        return sb.toString();
+        return out;
+    }
+
+    /** Share of the question's content words found in the chunk; bigrams make phrase matches count more. */
+    private static double overlap(Set<String> query, Set<String> chunk) {
+        if (query.isEmpty()) {
+            return 0;
+        }
+        long hits = query.stream().filter(chunk::contains).count();
+        return (double) hits / query.size();
     }
 
     private static double cosineSimilarity(float[] a, float[] b) {
@@ -163,33 +201,6 @@ public class ChatbotQueryServiceImpl implements ChatbotQueryService {
             normA += (double) a[i] * a[i];
             normB += (double) b[i] * b[i];
         }
-        if (normA == 0 || normB == 0) {
-            return -1;
-        }
-        return dot / (Math.sqrt(normA) * Math.sqrt(normB));
-    }
-
-    private <T> T resolve(List<T> candidates, java.util.function.Function<T, String> providerOf,
-                          java.util.function.Predicate<T> configuredOf) {
-        return candidates.stream()
-                .filter(c -> providerOf.apply(c).equalsIgnoreCase(provider) && configuredOf.test(c))
-                .findFirst()
-                .or(() -> candidates.stream().filter(c -> "mock".equalsIgnoreCase(providerOf.apply(c))).findFirst())
-                .orElseThrow(() -> new AiUnavailableException("Trợ lý ảo chưa sẵn sàng, vui lòng thử lại sau"));
-    }
-
-    // ── Quota (Redis, same pattern as ReceiptExtractionServiceImpl) ──────────
-
-    private void consumeQuota(Long userId) {
-        String key = QUOTA_KEY.formatted(userId, LocalDate.now().format(QUOTA_DAY));
-        Long used = redisTemplate.opsForValue().increment(key);
-        if (used != null && used == 1L) {
-            redisTemplate.expire(key, Duration.ofDays(2));
-        }
-        if (used != null && used > maxCallsPerDay) {
-            redisTemplate.opsForValue().decrement(key);
-            throw new AiQuotaExceededException(
-                    "Bạn đã hỏi trợ lý ảo " + maxCallsPerDay + " lần hôm nay, vui lòng thử lại vào ngày mai");
-        }
+        return normA == 0 || normB == 0 ? -1 : dot / (Math.sqrt(normA) * Math.sqrt(normB));
     }
 }

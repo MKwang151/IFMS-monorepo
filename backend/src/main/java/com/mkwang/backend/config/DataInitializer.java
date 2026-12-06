@@ -596,8 +596,8 @@ public class DataInitializer implements CommandLineRunner {
     // =========================================================
     private void initChatbotKnowledgeBase() {
         log.info("── Seeding chatbot knowledge base ...");
-        if (chatbotIngestService.hasData()) {
-            log.info("   🤖 Chatbot knowledge base already populated, skipping.");
+        if (chatbotIngestService.isUpToDate()) {
+            log.info("   🤖 Chatbot knowledge base is up to date, skipping.");
             return;
         }
         try {

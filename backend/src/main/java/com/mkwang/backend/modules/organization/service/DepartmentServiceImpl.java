@@ -197,6 +197,17 @@ public class DepartmentServiceImpl implements DepartmentService {
         return new BigDecimal[]{dept.getTotalProjectQuota(), dept.getTotalAvailableBalance()};
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyAuthority('DASHBOARD_VIEW_GLOBAL','COMPANY_FUND_VIEW','DEPT_MANAGE')")
+    public java.util.List<com.mkwang.backend.modules.organization.dto.response.DepartmentBudgetResponse> getDepartmentBudgetOverview() {
+        return departmentRepository.findAll().stream()
+                .sorted(java.util.Comparator.comparing(Department::getId))
+                .map(d -> new com.mkwang.backend.modules.organization.dto.response.DepartmentBudgetResponse(
+                        d.getId(), d.getCode(), d.getName(), d.getTotalProjectQuota(), d.getTotalAvailableBalance()))
+                .toList();
+    }
+
     // ── Private helpers ──────────────────────────────────────────
 
     private String resolveCode(String requestedCode, String name) {

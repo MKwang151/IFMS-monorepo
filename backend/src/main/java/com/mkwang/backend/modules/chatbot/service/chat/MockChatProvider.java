@@ -1,18 +1,24 @@
 package com.mkwang.backend.modules.chatbot.service.chat;
 
+import com.mkwang.backend.modules.chatbot.service.RetrievedChunk;
+import com.mkwang.backend.modules.chatbot.service.intent.IntentRouter;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
- * Offline stand-in for {@code app.chatbot.provider=mock} — used for demos without network/API
- * key, or as a manual fallback if the real provider is flaky on demo day. Picks a canned natural
- * answer (Vietnamese or English, matched to the question) by keyword match; otherwise falls back
- * to the retrieved context's first paragraph, or a generic "don't know" reply.
+ * Offline engine for {@code app.chatbot.provider=mock} (development, E2E, demo without network).
+ * Supports the whole flow like the real engine: picks tools with the rule-based {@link IntentRouter},
+ * answers from tool results, answers documentation questions from the best retrieved chunk with a
+ * [1] citation, and says it does not know when nothing relevant was retrieved.
  */
 @Component
+@RequiredArgsConstructor
 public class MockChatProvider implements ChatProvider {
+
+    private final IntentRouter intentRouter;
 
     @Override
     public String provider() {
@@ -25,53 +31,62 @@ public class MockChatProvider implements ChatProvider {
     }
 
     @Override
-    public String reply(String context, List<ChatTurn> history, String question) {
-        String q = question == null ? "" : question.toLowerCase(Locale.ROOT);
-        boolean english = looksEnglish(q);
-
-        if (containsAny(q, "chào", "hello", "hi ")) {
-            return english
-                    ? "Hi! I'm the IFMS virtual assistant — what can I help you with today?"
-                    : "Chào bạn! Mình là trợ lý ảo của IFMS, bạn cần hỗ trợ gì về hệ thống không?";
+    public ModelReply generate(ModelRequest request) {
+        List<ModelMessage> messages = request.messages();
+        ModelMessage last = messages.get(messages.size() - 1);
+        if (last.kind() == ModelMessage.Kind.TOOL_RESULTS) {
+            return ModelReply.text(last.results().stream().map(ModelMessage.ToolOutput::fallbackText)
+                    .collect(Collectors.joining("\n\n")));
         }
-        if (containsAny(q, "model", "ai nào", "công nghệ", "ai gì", "do ai", "what model", "which ai",
-                "what are you", "powered by")) {
-            return english
-                    ? "I'm just the IFMS system's own virtual assistant — I'd rather not get into the "
-                      + "technical details behind me. What can I help you with?"
-                    : "Mình là trợ lý ảo riêng của hệ thống IFMS thôi, chi tiết kỹ thuật phía sau thì "
-                      + "mình không tiện chia sẻ nhé. Bạn đang cần mình giúp gì?";
-        }
-        if (context != null && !context.isBlank()) {
-            String firstParagraph = context.strip().split("\n\n", 2)[0];
-            return english
-                    ? "Based on the system documentation: " + firstParagraph.strip()
-                      + "\n\nWould you like me to explain any part of this further?"
-                    : "Theo tài liệu hệ thống thì: " + firstParagraph.strip()
-                      + "\n\nBạn cần mình giải thích rõ hơn phần nào không?";
-        }
-        return english
-                ? "I don't have information about that in the system documentation yet. Try "
-                  + "rephrasing your question, or reach out to accounting/admin for help."
-                : "Hiện mình chưa có thông tin về việc này trong tài liệu hệ thống. Bạn thử hỏi theo "
-                  + "cách khác, hoặc liên hệ bộ phận kế toán/quản trị để được hỗ trợ thêm nhé.";
-    }
+        String question = last.text();
+        boolean english = GeminiChatProvider.looksEnglish(question);
 
-    /** Crude heuristic: Vietnamese text almost always has at least one diacritic mark. */
-    private static boolean looksEnglish(String text) {
-        return !text.isBlank() && text.codePoints().noneMatch(cp -> {
-            char c = (char) cp;
-            return "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ"
-                    .indexOf(Character.toLowerCase(c)) >= 0;
-        });
-    }
-
-    private static boolean containsAny(String text, String... keywords) {
-        for (String k : keywords) {
-            if (text.contains(k)) {
-                return true;
+        IntentRouter.Intent intent = intentRouter.route(question, null);
+        if (intent.kind() == IntentRouter.Kind.NONE) {
+            intent = intentRouter.followUp(question, previousIntent(messages));
+        }
+        if (intent.kind() == IntentRouter.Kind.TOOL) {
+            String tool = intent.tool();
+            if (request.tools().stream().anyMatch(t -> t.name().equals(tool))) {
+                return new ModelReply(null, List.of(new ToolCall(tool, intent.args())), null);
             }
         }
-        return false;
+        if (intent.kind() == IntentRouter.Kind.GREETING) {
+            return ModelReply.text(english
+                    ? "Hi! I'm the IFMS Assistant. I can explain how the system works or look up your own data — what do you need?"
+                    : "Chào bạn! Mình là Trợ lý IFMS. Mình có thể giải thích quy trình hoặc tra cứu dữ liệu của chính bạn — bạn cần gì?");
+        }
+        List<RetrievedChunk> docs = request.documents();
+        if (docs != null && !docs.isEmpty()) {
+            RetrievedChunk top = docs.get(0);
+            String body = firstParagraphs(top.content());
+            return ModelReply.text((english ? "According to the IFMS documentation: " : "Theo tài liệu IFMS: ")
+                    + body + " [1]");
+        }
+        return ModelReply.text(english
+                ? "I don't know — the IFMS documentation doesn't cover this. Please contact Accounting or the system administrator."
+                : "Mình không biết — tài liệu IFMS chưa có thông tin về việc này. Bạn có thể liên hệ bộ phận Kế toán hoặc quản trị hệ thống.");
+    }
+
+    private IntentRouter.Intent previousIntent(List<ModelMessage> messages) {
+        for (int i = messages.size() - 2; i >= 0; i--) {
+            ModelMessage m = messages.get(i);
+            if (m.kind() == ModelMessage.Kind.USER) {
+                IntentRouter.Intent prev = intentRouter.route(m.text(), null);
+                if (prev.kind() == IntentRouter.Kind.TOOL) return prev;
+            }
+        }
+        return null;
+    }
+
+    private static String firstParagraphs(String content) {
+        String[] paragraphs = content.strip().split("\\n\\s*\\n");
+        StringBuilder sb = new StringBuilder();
+        for (String p : paragraphs) {
+            if (sb.length() > 0 && sb.length() + p.length() > 700) break;
+            if (sb.length() > 0) sb.append("\n\n");
+            sb.append(p.strip());
+        }
+        return sb.toString();
     }
 }

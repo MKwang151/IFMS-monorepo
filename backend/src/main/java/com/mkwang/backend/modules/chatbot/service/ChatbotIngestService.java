@@ -16,6 +16,10 @@ public interface ChatbotIngestService {
      */
     int reindexForStartup();
 
-    /** True if knowledge_chunks has at least one row. */
-    boolean hasData();
+    /**
+     * True when knowledge_chunks holds exactly the current documents' chunks, embedded by the
+     * currently configured provider — otherwise startup re-indexes (documents edited, or the
+     * embedding provider changed, which makes old vectors incomparable).
+     */
+    boolean isUpToDate();
 }

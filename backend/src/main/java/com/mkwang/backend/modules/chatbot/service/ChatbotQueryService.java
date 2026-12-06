@@ -1,14 +1,16 @@
 package com.mkwang.backend.modules.chatbot.service;
 
-import com.mkwang.backend.modules.chatbot.dto.response.ChatbotAskResponse;
-import com.mkwang.backend.modules.chatbot.service.chat.ChatTurn;
-
 import java.util.List;
 
+/** Retrieval over the internal knowledge base (RAG). */
 public interface ChatbotQueryService {
 
-    ChatbotAskResponse ask(Long userId, String question, List<ChatTurn> history);
+    /**
+     * The most relevant knowledge chunks for a question, best first. Empty when nothing is relevant
+     * enough — the assistant must then say it does not know instead of guessing.
+     */
+    List<RetrievedChunk> retrieve(String question);
 
-    /** Drops the cached chunk set so the next ask() reloads from DB (called after reindex). */
+    /** Drops the in-memory copy of knowledge_chunks (after a reindex). */
     void invalidateCache();
 }

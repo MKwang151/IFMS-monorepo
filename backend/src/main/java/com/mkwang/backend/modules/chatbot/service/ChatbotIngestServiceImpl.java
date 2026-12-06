@@ -63,22 +63,16 @@ public class ChatbotIngestServiceImpl implements ChatbotIngestService {
         return doReindex();
     }
 
-    private int doReindex() {
-        EmbeddingProvider embedder = resolveEmbedder();
+    private record PendingChunk(String sourceDoc, String heading, int index, String content) {
+    }
 
+    private List<PendingChunk> readCorpus() {
         List<Resource> resources;
         try {
             resources = List.of(new PathMatchingResourcePatternResolver().getResources(CORPUS_PATTERN));
         } catch (IOException e) {
             log.warn("[Chatbot] Could not list knowledge corpus: {}", e.getMessage());
-            return 0;
-        }
-        if (resources.isEmpty()) {
-            log.warn("[Chatbot] No knowledge documents found at {}", CORPUS_PATTERN);
-            return 0;
-        }
-
-        record PendingChunk(String sourceDoc, String heading, int index, String content) {
+            return List.of();
         }
         List<PendingChunk> pending = new ArrayList<>();
         for (Resource resource : resources) {
@@ -94,11 +88,21 @@ public class ChatbotIngestServiceImpl implements ChatbotIngestService {
                 log.warn("[Chatbot] Could not read knowledge doc {}: {}", fileName, e.getMessage());
             }
         }
+        pending.sort(java.util.Comparator.comparing(PendingChunk::sourceDoc).thenComparingInt(PendingChunk::index));
+        return pending;
+    }
+
+    private int doReindex() {
+        EmbeddingProvider embedder = resolveEmbedder();
+        List<PendingChunk> pending = readCorpus();
         if (pending.isEmpty()) {
+            log.warn("[Chatbot] No knowledge documents found at {}", CORPUS_PATTERN);
             return 0;
         }
 
-        List<String> texts = pending.stream().map(PendingChunk::content).collect(Collectors.toList());
+        List<String> texts = pending.stream()
+                .map(p -> (p.heading() == null ? "" : p.heading() + "\n") + p.content())
+                .collect(Collectors.toList());
         List<float[]> embeddings = embedder.embedBatch(texts);
 
         knowledgeChunkRepository.deleteAllInBatch();
@@ -113,18 +117,35 @@ public class ChatbotIngestServiceImpl implements ChatbotIngestService {
                     .content(p.content())
                     .tokenCount(Math.max(1, p.content().length() / 4))
                     .embedding(toJson(embeddings.get(i)))
+                    .embeddingProvider(embedder.provider())
                     .build());
         }
         knowledgeChunkRepository.saveAll(entities);
-        log.info("[Chatbot] Reindexed {} chunks from {} documents (provider={})",
-                entities.size(), resources.size(), embedder.provider());
+        log.info("[Chatbot] Reindexed {} chunks (embedding={})", entities.size(), embedder.provider());
         return entities.size();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public boolean hasData() {
-        return knowledgeChunkRepository.count() > 0;
+    public boolean isUpToDate() {
+        String active = resolveEmbedder().provider();
+        List<KnowledgeChunk> stored = knowledgeChunkRepository.findAll().stream()
+                .sorted(java.util.Comparator.comparing(KnowledgeChunk::getSourceDoc)
+                        .thenComparingInt(KnowledgeChunk::getChunkIndex))
+                .toList();
+        List<PendingChunk> current = readCorpus();
+        if (stored.isEmpty() || stored.size() != current.size()) {
+            return false;
+        }
+        for (int i = 0; i < stored.size(); i++) {
+            KnowledgeChunk k = stored.get(i);
+            PendingChunk p = current.get(i);
+            if (!active.equalsIgnoreCase(k.getEmbeddingProvider()) || !k.getSourceDoc().equals(p.sourceDoc())
+                    || !k.getContent().equals(p.content())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private EmbeddingProvider resolveEmbedder() {
