@@ -1,6 +1,8 @@
+import { execSync } from "node:child_process";
 // E2E trình duyệt cho IFMS (Playwright, Chrome có sẵn). Chạy: node frontend/e2e/ifms-e2e.mjs
 // Env: FE_URL (http://localhost:3000), API_URL (http://localhost:8080/api/v1), CHROME_PATH, IFMS_PASSWORD (Ifms@2026x),
 //      IFMS_PIN (24680), E2E_OUT (báo cáo markdown), E2E_SHOTS (thư mục ảnh chụp, mặc định /tmp/ifms-e2e).
+//      Chạy trên DB mới: các lượt chạy lặp lại trên cùng DB dồn ngân sách đã cam kết của hạng mục (rule chặn đúng thiết kế).
 import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
@@ -17,7 +19,7 @@ const SHOTS = process.env.E2E_SHOTS ?? "/tmp/ifms-e2e";
 const RECEIPT = path.join(here, "..", "..", "backend", "receipt_img", "hoa-don-nha-hang-thuc.png");
 const ACC = {
   EMPLOYEE: "emp.it1@ifms.vn", TEAM_LEADER: "tl.it@ifms.vn", MANAGER: "manager.it@ifms.vn",
-  ACCOUNTANT: "accountant@ifms.vn", CFO: "cfo@ifms.vn", ADMIN: "admin@ifms.vn",
+  ACCOUNTANT: "accountant@ifms.vn", CFO: "cfo@ifms.vn", ADMIN: "admin@ifms.vn", EMPLOYEE2: "emp.it2@ifms.vn",
 };
 const VENDOR = /gemini|gemma|openai|chat\s?gpt|\bgpt\b|claude|anthropic|\bllm\b|generativelanguage|googleapis|deepmind/i;
 
@@ -149,7 +151,8 @@ let createdRequestId = null, createdCode = null;
   if (!(await desc.inputValue())) await desc.fill("Ăn trưa tiếp khách dự án ERP (E2E)");
   await page.getByRole("button", { name: /Gửi yêu cầu/ }).click();
   const created = await page.waitForURL(/\/requests\/\d+$/, { timeout: 60000 }).then(() => true).catch(() => false);
-  check("Gửi yêu cầu (upload chứng từ thật lên kho file) → trang chi tiết", created, page.url());
+  const errText = created ? "" : (await page.locator('[role="alert"], [data-sonner-toast], .text-red-600, .text-rose-600').allInnerTexts().catch(() => [])).join(" | ").slice(0, 200);
+  check("Gửi yêu cầu (upload chứng từ thật lên kho file) → trang chi tiết", created, created ? page.url() : `${page.url()} ${errText}`);
   if (created) {
     createdRequestId = Number(page.url().split("/").pop());
     const panel = await page.locator('[data-testid="receipt-checks"]').waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
@@ -254,6 +257,72 @@ let createdRequestId = null, createdCode = null;
   await context.close();
 }
 
+// ── Ví nhân viên (tài khoản thứ 2): nạp VNPay (tạo liên kết thanh toán) + rút tiền về ngân hàng
+{
+  log("\n## Ví nhân viên (nạp / rút)");
+  const { context, page } = await newPage("EMPLOYEE2");
+  check("Đăng nhập → dashboard", await login(page, "EMPLOYEE2"));
+  await page.goto(`${FE}/wallet/deposit`);
+  await page.locator('input[placeholder="Nhập số tiền"]').fill("50000");
+  await page.getByRole("button", { name: /Tạo thanh toán/ }).click();
+  const payBtn = page.getByRole("button", { name: /Thanh toán qua VNPay/ });
+  check("Nạp tiền: tạo liên kết thanh toán VNPay", await payBtn.waitFor({ timeout: 20000 }).then(() => true).catch(() => false));
+  await page.screenshot({ path: path.join(SHOTS, "employee2-deposit.png"), fullPage: true });
+
+  await page.goto(`${FE}/wallet/withdraw`);
+  await page.locator('input[placeholder="Nhập số tiền"]').fill("100000");
+  await page.locator('input[placeholder="•••••"]').fill(PIN);
+  await page.locator('[placeholder^="Ví dụ"]').fill("E2E rút tiền");
+  await page.getByRole("button", { name: /Gửi yêu cầu rút tiền/ }).click();
+  const code = page.getByText(/WD-/).first();
+  const ok = await code.waitFor({ timeout: 30000 }).then(() => true).catch(() => false);
+  const body = ok ? await page.locator("main").innerText() : "";
+  check("Rút tiền 100.000 ₫ (PIN) → có mã yêu cầu + trạng thái", ok && /COMPLETED|PENDING|PROCESSING/.test(body),
+    (body.match(/WD-[\w-]+/) || [""])[0] + " " + ((body.match(/COMPLETED|PENDING|PROCESSING|FAILED/) || [""])[0]));
+  await page.screenshot({ path: path.join(SHOTS, "employee2-withdraw.png"), fullPage: true });
+  await context.close();
+}
+
+// Luồng chính trên trang của từng vai trò (không qua trợ lý)
+async function roleFlow(role, page) {
+  const tok = await page.evaluate(() => localStorage.getItem("access_token"));
+  if (role === "MANAGER" || role === "CFO") {
+    const base = role === "MANAGER" ? "manager" : "cfo";
+    const list = (await api("GET", `/${base}/approvals`, tok)).json?.data;
+    const items = Array.isArray(list) ? list : list?.items ?? [];
+    const target = items.find((r) => r.status === "PENDING");
+    if (!check(`${role}: có yêu cầu chờ duyệt trên trang`, !!target)) return;
+    await page.goto(`${FE}/${base}/approvals/${target.id}`);
+    await page.getByRole("button", { name: /^Duyệt$/ }).click();
+    await page.getByRole("button", { name: /Xác nhận duyệt/ }).click();
+    await page.waitForTimeout(2500);
+    const after = (await api("GET", `/${base}/approvals/${target.id}`, tok)).json?.data?.status;
+    check(`${role}: duyệt ${target.requestCode} trên trang → tiền được chuyển`, after && after !== "PENDING", `trạng thái ${after}`);
+    await page.screenshot({ path: path.join(SHOTS, `${role.toLowerCase()}-approve.png`), fullPage: true });
+  }
+  if (role === "ADMIN") {
+    const users = (await api("GET", "/admin/users?search=emp.fin1&page=1&size=5", tok)).json?.data?.items ?? [];
+    const u = users[0];
+    if (!check("ADMIN: tìm thấy người dùng emp.fin1", !!u)) return;
+    await page.goto(`${FE}/admin/users/${u.id}`);
+    const status = async () => (await api("GET", `/admin/users/${u.id}`, tok)).json?.data?.status;
+    await page.getByRole("button", { name: /Khóa tài khoản/ }).click();
+    await page.getByRole("button", { name: /^Xác nhận$/ }).click();
+    await page.waitForTimeout(1500);
+    const locked = await status();
+    await page.getByRole("button", { name: /Mở khóa/ }).click();
+    await page.getByRole("button", { name: /^Xác nhận$/ }).click();
+    await page.waitForTimeout(1500);
+    const unlocked = await status();
+    check("ADMIN: khóa rồi mở khóa tài khoản trên trang", locked === "LOCKED" && unlocked === "ACTIVE", `${locked} → ${unlocked}`);
+    await page.goto(`${FE}/admin/audit-logs`);
+    const rows = page.locator("table tbody tr");
+    const shown = await rows.first().waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
+    check("ADMIN: trang nhật ký kiểm toán hiển thị bản ghi", shown, shown ? `${await rows.count()} dòng` : "");
+    await page.screenshot({ path: path.join(SHOTS, "admin-audit-logs.png"), fullPage: true });
+  }
+}
+
 // ── MANAGER, CFO, ADMIN
 for (const [role, q, expect] of [
   ["MANAGER", "Có request nào đang chờ tôi duyệt?", /yêu cầu|request|REQ-/i],
@@ -263,6 +332,8 @@ for (const [role, q, expect] of [
   log(`\n## ${role}`);
   const { context, page } = await newPage(role);
   check("Đăng nhập → dashboard", await login(page, role));
+  await roleFlow(role, page);
+  await page.goto(`${FE}/dashboard`);
   const reply = await ask(page, q);
   const t = await reply.innerText();
   check(`Chat "${q}"`, expect.test(t), t.slice(0, 120).replace(/\n/g, " "));
@@ -273,6 +344,15 @@ for (const [role, q, expect] of [
 }
 
 await browser.close();
+log("\n## Sổ cái sau các luồng tiền trên trình duyệt");
+try {
+  const out = execSync("bash ../backend/scripts/audit/check-invariants.sh", { encoding: "utf8",
+    env: { ...process.env, PGPASSWORD: process.env.DB_PASSWORD ?? "", PGDATABASE: process.env.PGDATABASE ?? "IFMSdb" } });
+  const m = out.match(/TONG_VI_PHAM=(\d+)/);
+  check("check-invariants.sh → TONG_VI_PHAM=0", m && m[1] === "0", m ? m[0] : out.slice(-200));
+} catch (e) {
+  check("check-invariants.sh → TONG_VI_PHAM=0", false, String(e).slice(0, 200));
+}
 log("\n## Console / network");
 check("Không có tên engine/nhà cung cấp trong console, lỗi trang, response API; PIN không gửi vào chatbot", consoleHits.length === 0, consoleHits.slice(0, 5).join(" | "));
 log(`\n**Kết quả: ${fails.length ? "CHƯA ĐẠT" : "ĐẠT"}** — ${fails.length} lỗi${fails.length ? ": " + fails.join("; ") : ""}`);

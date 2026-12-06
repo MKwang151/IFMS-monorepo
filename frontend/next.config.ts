@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  // The /api rewrite proxies to the backend; its default 30s timeout is shorter than a receipt read or an
+  // assistant answer can take when the engine falls back to another model (up to ~2 × 45s).
+  experimental: {
+    proxyTimeout: 120_000,
+  },
   async rewrites() {
     return [
       {

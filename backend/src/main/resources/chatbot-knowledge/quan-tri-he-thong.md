@@ -52,9 +52,12 @@ Bảo mật và Vận hành. Danh sách tham số hiển thị trên trang gồm
 khóa PIN, chế độ bảo trì, dung lượng và số tệp đính kèm tối đa, thời hạn phiên đăng nhập, thời gian
 lưu thông báo, hạn mức rút tiền tự động của từng vai trò và ngưỡng sức khỏe quỹ công ty.
 
-Các thay đổi về hạn mức rút tiền tự động, ngưỡng sức khỏe quỹ công ty và chế độ bảo trì được áp dụng
-ngay cho các thao tác tiếp theo mà không cần khởi động lại hệ thống. Khi bật chế độ bảo trì, hệ thống
-chặn các thao tác nghiệp vụ và hiển thị thông báo "Hệ thống đang trong chế độ bảo trì".
+Các thay đổi về số lần nhập sai PIN tối đa, thời gian khóa PIN, hạn mức rút tiền tự động, ngưỡng sức khỏe
+quỹ công ty và chế độ bảo trì được áp dụng ngay cho các thao tác tiếp theo mà không cần khởi động lại hệ
+thống. Hệ thống kiểm tra giá trị nhập vào (ví dụ phải là số dương) trước khi lưu. Khi bật chế độ bảo trì,
+mọi người dùng khác bị chặn thao tác và thấy thông báo "Hệ thống đang trong chế độ bảo trì"; riêng Quản
+trị viên vẫn đăng nhập và thao tác được (để tắt chế độ bảo trì), và cổng thanh toán vẫn gửi được kết quả
+nạp tiền về hệ thống.
 
 ## Nhật ký kiểm toán (audit log)
 

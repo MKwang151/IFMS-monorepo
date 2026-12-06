@@ -21,7 +21,8 @@ chat của Trợ lý IFMS, email hay tin nhắn cho bất kỳ ai.
 ## Nhập sai mã PIN và bị khóa PIN
 
 Mỗi lần nhập sai mã PIN, hệ thống báo số lần thử còn lại. Nếu nhập sai liên tiếp quá số lần cho phép
-(mặc định 5 lần), chức năng PIN bị **tạm khóa** trong một khoảng thời gian; trong lúc bị khóa bạn
+(tham số "số lần nhập sai PIN tối đa", mặc định 5 lần), chức năng PIN bị **tạm khóa** trong thời gian
+do Quản trị viên cấu hình (mặc định 30 phút); trong lúc bị khóa bạn
 không thực hiện được các thao tác cần PIN như rút tiền hay giải ngân, kể cả khi nhập đúng. Hết thời
 gian khóa, bạn có thể thử lại. Nhập đúng PIN sẽ đặt lại bộ đếm số lần sai. Nếu PIN đang bị khóa, hãy
 chờ hết thời gian khóa rồi nhập lại thật cẩn thận; trên màn hình luôn báo số lần thử còn lại.
@@ -29,17 +30,18 @@ chờ hết thời gian khóa rồi nhập lại thật cẩn thận; trên màn
 ## Đổi mã PIN và quên mã PIN giao dịch
 
 Để đổi mã PIN, vào Hồ sơ cá nhân, thẻ "Ngân hàng & Bảo mật", phần "Bảo mật": nhập PIN hiện tại, PIN
-mới và xác nhận PIN mới rồi bấm "Cập nhật PIN". Việc đổi PIN luôn cần PIN hiện tại. Nếu đã quên hẳn mã
+mới và xác nhận PIN mới rồi bấm "Cập nhật PIN". Việc đổi PIN luôn cần PIN hiện tại; nhập sai PIN hiện tại cũng bị tính vào số lần nhập sai. Nếu đã quên hẳn mã
 PIN, bạn không thể tự đặt lại trong hệ thống. Hãy liên hệ Quản trị viên để được đặt lại mật khẩu tạm
 (gửi qua email); ở lần đăng nhập tiếp theo, bạn sẽ được yêu cầu đặt lại cả mật khẩu mới và mã PIN
 giao dịch mới. Trong lúc PIN đang bị tạm khóa vì nhập sai nhiều lần, bạn cũng không đổi được PIN.
 
 ## Quên mật khẩu đăng nhập và đặt lại bằng mã OTP
 
-Ở màn hình đăng nhập, chọn "Quên mật khẩu". Nhập email đã đăng ký, mật khẩu mới (tối thiểu 6 ký tự) và
-xác nhận mật khẩu mới, rồi bấm "Gửi mã OTP". Hệ thống gửi một mã OTP về email của bạn; nhập mã đó và
-bấm "Xác nhận đặt lại mật khẩu". Mã OTP chỉ có hiệu lực vài phút và chỉ dùng được một lần; nếu báo
-"Mã OTP không hợp lệ hoặc đã hết hạn", hãy làm lại để nhận mã mới. Sau khi đặt lại mật khẩu, mọi phiên
+Ở màn hình đăng nhập, chọn "Quên mật khẩu". Nhập email đã đăng ký, mật khẩu mới (tối thiểu 8 ký tự) và
+xác nhận mật khẩu mới, rồi bấm "Gửi mã OTP". Nếu email có trong hệ thống, một mã OTP gồm 6 chữ số được gửi
+tới email đó (vì lý do bảo mật, màn hình luôn báo đã gửi, kể cả khi email không tồn tại). Nhập mã và bấm
+"Xác nhận đặt lại mật khẩu". Mã OTP có hiệu lực 5 phút, chỉ dùng được một lần và bị hủy sau 5 lần nhập sai;
+nếu báo "Mã OTP không hợp lệ hoặc đã hết hạn", hãy làm lại để nhận mã mới. Sau khi đặt lại mật khẩu, mọi phiên
 đăng nhập cũ trên các thiết bị khác đều bị đăng xuất. Nếu không tự đặt lại được, hãy nhờ Quản trị
 viên đặt lại mật khẩu tạm.
 
