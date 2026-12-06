@@ -62,7 +62,7 @@ Lưu ý môi trường:
 **"0 FAIL" có 3 check PASS dựa trên lỗi đã biết, ghi rõ trong output bằng dòng `·`:**
 - đường dẫn lạ → 500 (BUG-05);
 - `/notifications/test` đã xoá → 500 (cũng là BUG-05). Check này chỉ khẳng định không có 2xx và không lưu thông báo giả;
-- ADVANCE seed không giải ngân được vì giai đoạn seed CLOSED (O-2).
+- ADVANCE seed không giải ngân được vì giai đoạn seed CLOSED (O-2) — *đã sửa, xem §4*.
 
 Các check "2 lần đồng thời → đúng 1 thành công" yêu cầu thêm **không có 5xx**, nên lỗi AUD-16 không còn bị bỏ sót.
 
@@ -84,7 +84,7 @@ E = EMPLOYEE, TL = TEAM_LEADER, M = MANAGER, ACC = ACCOUNTANT. Ô "403" nghĩa l
 | Rút tiền khi MockBank FAILED, duplicate-of-FAILED | ✔ | – | – | ✔ | – | – | PASS (6) |
 | Thông báo REST + SSE (notification, wallet.updated), phạm vi stream | ✔ | ✔ | ✔ | – | ✔ | – | PASS (16) |
 | Audit log, system config, chế độ bảo trì, dashboard, đối soát, xuất Excel | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | PASS (85) |
-| Dữ liệu seed vận hành qua API: Manager duyệt top-up dự án 1, CFO duyệt top-up phòng ban, không còn request kẹt | – | – | ✔ | (O-2) | ✔ | – | PASS (5) |
+| Dữ liệu seed vận hành qua API: Manager duyệt top-up dự án 1, CFO duyệt top-up phòng ban, không còn request kẹt | – | – | ✔ | (O-2, đã sửa — §4) | ✔ | – | PASS (5) |
 
 ## 3. Lỗi đã sửa
 
@@ -151,7 +151,7 @@ Nhánh `worktree-agent-af039c67a3f3c1c20` (từ `feat/ai-complete-audit` @230b04
 | O-8 | 9445dba dùng lớp chỉ có ở 058caef | Ghi chú cherry-pick, không phải bug trên nhánh. | – |
 | O-9 | Seed có Flow 1 cá nhân của TL/Manager | **Đã sửa**: code chỉ cho EMPLOYEE tạo Flow 1 (`validateRoleAllowedType`), nên seed chuyển các request đó sang nhân viên (cùng số tiền, hạng mục; TL duyệt) — tổng chi dự án không đổi. Harness kiểm TL/Manager tạo ADVANCE → 400 và DB không còn Flow 1 của TL/Manager. | 34778d2 |
 | O-10 | Request seed đang chờ nằm ở giai đoạn CLOSED | **Đã sửa**: request PENDING/APPROVED_BY_TL nằm ở giai đoạn ACTIVE; lịch sử PAID/REJECTED/CANCELLED và REIMBURSE giữ ở giai đoạn 1. Harness: kế toán giải ngân ADVANCE seed → PAID, TL duyệt request seed PENDING. | 34778d2 |
-| O-11 | Secret có giá trị mặc định trong `application.yml` | **Đã sửa**: `JWT_SECRET_KEY` và `VNPAY_HASH_SECRET` không còn default. Thiếu JWT secret → báo lỗi rõ khi khởi động; thiếu VNPay secret → app vẫn chạy, nạp tiền trả 503 `PAYMENT_GATEWAY_UNAVAILABLE`, IPN từ chối chữ ký. **Secret cũ vẫn nằm trong lịch sử git — cần rotate ở môi trường thật.** | dd1787f, 96a7a30 |
+| O-11 | Secret có giá trị mặc định trong `application.yml` | **Đã sửa**: `JWT_SECRET_KEY` và `VNPAY_HASH_SECRET` không còn default. Thiếu JWT secret → báo lỗi rõ khi khởi động; thiếu VNPay secret → app vẫn chạy, `POST /wallet/deposit` trả 503 (body ApiResponse chỉ có message trung tính; mã `PAYMENT_GATEWAY_UNAVAILABLE` là errorCode nội bộ), IPN trả 200 `RspCode=97`. Test dùng khoá giả ngẫu nhiên trong `src/test/resources/config/application.properties`. **Giá trị mặc định JWT cũ trùng secret thật và vẫn nằm trong lịch sử git trên main — phải rotate `JWT_SECRET_KEY` (và `VNPAY_HASH_SECRET`) ở môi trường thật.** `DB_PASSWORD` giữ mặc định mật khẩu dev (trùng docker-compose) để chạy local. | dd1787f, 96a7a30 |
 
 Sửa thêm trong đợt này:
 
@@ -162,7 +162,7 @@ Sửa thêm trong đợt này:
 | Harness | Thêm kiểm tra cho O-2..O-11 và các tham số SystemConfig. | 930fb11 |
 | Ghi chú §8 | Mặc định `PIN_LOCK_MINUTES` trong yml = 30 (khớp seed); `financial-architecture.md` sửa Flow 2/3 chi ngay khi duyệt; độ dài mật khẩu thống nhất 8 (O-3). | 3ccd4fc |
 
-Còn lại (không phải bug chức năng, ghi nhận): `WalletMapper`/`WithdrawMapper` và `UserServiceImpl` còn inject repository của domain khác (đổi sẽ tạo vòng phụ thuộc bean); `NotificationDto` vẫn tên `*Dto`; FE chưa kiểm giới hạn đính kèm trước khi upload Cloudinary (backend đã chặn 400); mặc định `BANK_API_KEY` là khoá mock của MockBank.
+Còn lại (không phải bug chức năng, ghi nhận): `WalletMapper`/`WithdrawMapper` và `UserServiceImpl` còn inject repository của domain khác (đổi sẽ tạo vòng phụ thuộc bean); `NotificationDto` vẫn tên `*Dto`; FE chưa kiểm giới hạn đính kèm trước khi upload Cloudinary (backend đã chặn 400); mặc định `BANK_API_KEY` là khoá mock của MockBank; mặc định `DB_PASSWORD` là mật khẩu dev của docker-compose (giữ để chạy local, môi trường thật phải đặt env).
 
 ## 5. Giới hạn & lệch thiết kế (không ép bằng nhau)
 
@@ -237,7 +237,7 @@ ba55388 fix(deposit): reject VNPay IPN with a mismatched amount (RspCode 04) and
 | BUG-10 | Engine tự viết link giả `[Mở trang…](navigate)` | Đã sửa (lọc đầu ra + prompt) |
 | BUG-11 | Engine bận → câu hỏi quy trình chỉ nhận "đang bận" | Đã sửa (fallback trích tài liệu kèm nguồn) |
 
-- Ghi nhận thêm (chưa sửa, từ rà soát tài liệu tri thức): thời gian khoá PIN mặc định lệch giữa `application.yml` (5 phút)
+- Ghi nhận thêm (*đã sửa ở đợt 2026-12-06, xem §4*), từ rà soát tài liệu tri thức: thời gian khoá PIN mặc định lệch giữa `application.yml` (5 phút)
   và seed SystemConfig (30 phút) — sau AUD-05 giá trị SystemConfig là giá trị có hiệu lực; độ dài mật khẩu tối thiểu
   lệch giữa đổi mật khẩu (6) và quên mật khẩu (8); `financial-architecture.md` mô tả Flow 2/3 chi tiền qua scheduler
   trong khi code chi ngay khi duyệt (đã ghi ở §5).
