@@ -154,7 +154,10 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
         } else if (ExtractedReceipt.UNREADABLE.equalsIgnoreCase(raw.readability())) {
             warnings.add(IMAGE_UNREADABLE);
         } else if (ExtractedReceipt.BLURRY.equalsIgnoreCase(raw.readability())) {
-            warnings.add(IMAGE_BLURRY);
+            // "Mờ" mà không đọc được trường nào để điền form thì thực chất là không đọc được (chụp lại)
+            boolean nothingRead = raw.totalAmount() == null && isBlank(raw.invoiceDate()) && isBlank(raw.vendorName())
+                    && isBlank(raw.invoiceNumber());
+            warnings.add(nothingRead ? IMAGE_UNREADABLE : IMAGE_BLURRY);
         }
         boolean readable = warnings.isEmpty();
         BigDecimal total = readable ? sanitizeAmount(raw.totalAmount(), warnings)
@@ -533,5 +536,9 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
         }
         String t = raw.trim();
         return t.startsWith("{") || t.startsWith("[") ? t : null;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }
