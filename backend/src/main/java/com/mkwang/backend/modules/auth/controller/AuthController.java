@@ -102,15 +102,13 @@ public class AuthController {
     // ── POST /auth/change-password ───────────────────────────────
 
     @PostMapping("/change-password")
-    @Operation(summary = "Change password on first login")
+    @Operation(summary = "Change password of the signed-in user; revokes other sessions and returns a new token pair")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<ApiResponse<Map<String, String>>> changePassword(
+    public ResponseEntity<ApiResponse<AuthenticationResponse>> changePassword(
             @Valid @RequestBody ChangePasswordRequest request,
             Authentication authentication) {
-        authService.changePassword(request, authentication.getName());
-        log.info(authentication.getName());
-        return ResponseEntity.ok(ApiResponse.success("Success",
-                Map.of("message", "Password changed successfully")));
+        AuthenticationResponse response = authService.changePassword(request, authentication.getName());
+        return ResponseEntity.ok(ApiResponse.success("Password changed successfully", response));
     }
 
     // ── GET /auth/me ─────────────────────────────────────────────

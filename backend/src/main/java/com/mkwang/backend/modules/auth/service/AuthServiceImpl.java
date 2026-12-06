@@ -248,7 +248,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public void changePassword(ChangePasswordRequest request, String username) {
+    public AuthenticationResponse changePassword(ChangePasswordRequest request, String username) {
         var user = userRepository.findByEmail(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         log.info("Changing password for user: {}", username);
@@ -260,7 +260,14 @@ public class AuthServiceImpl implements AuthService {
         }
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        // Bump tokenVersion: every other session (other devices, stolen tokens) is revoked.
+        // The caller's own session continues with the fresh token pair returned below.
+        user.setTokenVersion(user.getTokenVersion() + 1);
         userRepository.save(user);
+        jwtService.cacheTokenVersion(user.getId(), user.getTokenVersion());
+
+        log.info("Password changed, other sessions revoked for user: {}", username);
+        return generateTokenResponse(user);
     }
 
     // ── POST /auth/first-login/complete ─────────────────────────
