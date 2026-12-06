@@ -57,6 +57,9 @@ public class AuthServiceImpl implements AuthService {
     @Value("${app.otp.length}")
     private int otpLength;
 
+    @Value("${app.otp.max-attempts}")
+    private int otpMaxAttempts;
+
     @Value("${app.auth.setup-token-ttl-minutes}")
     private long setupTokenTtlMinutes;
 
@@ -108,6 +111,7 @@ public class AuthServiceImpl implements AuthService {
     // ── POST /auth/refresh-token ─────────────────────────────────
 
     @Override
+    @Transactional(readOnly = true) // buildUserInfo reads lazy associations (department, role)
     public AuthenticationResponse refreshToken(String refreshToken) {
         String userEmail;
         try {
@@ -168,12 +172,14 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void forgotPassword(ForgotPasswordRequest request) {
-        if(!userRepository.existsByEmail(request.getEmail())) {
-            throw new ResourceNotFoundException("Email not found");
-        }
-
         if (!request.getNewPassword().equals(request.getConfirmPassword())) {
             throw new BadRequestException("Passwords do not match");
+        }
+
+        // Same response whether or not the email exists — do not leak which emails have accounts
+        if (!userRepository.existsByEmail(request.getEmail())) {
+            log.info("[Auth] forgot-password for unknown email ignored");
+            return;
         }
 
         String key = PASSWORD_RESET_PREFIX + request.getEmail();
@@ -181,7 +187,7 @@ public class AuthServiceImpl implements AuthService {
 
         ForgotPasswordOtpData data = ForgotPasswordOtpData.builder()
                 .email(request.getEmail())
-                .newPassword(request.getNewPassword())
+                .newPasswordHash(passwordEncoder.encode(request.getNewPassword()))
                 .otp(otp)
                 .build();
 
@@ -205,8 +211,17 @@ public class AuthServiceImpl implements AuthService {
             throw new BadRequestException("OTP has expired or is invalid");
         }
 
-        // 2. Kiểm tra OTP khớp không
-        if(!request.otp().equals(data.getOtp())) {
+        // 2. Kiểm tra OTP khớp không — giới hạn số lần đoán sai (chống brute-force OTP 6 số)
+        if (!request.otp().equals(data.getOtp())) {
+            data.setFailedAttempts(data.getFailedAttempts() + 1);
+            if (data.getFailedAttempts() >= otpMaxAttempts) {
+                redisTemplate.delete(key);
+                throw new BadRequestException("Too many invalid OTP attempts. Please request a new OTP");
+            }
+            Long ttl = redisTemplate.getExpire(key, TimeUnit.MILLISECONDS);
+            if (ttl != null && ttl > 0) {
+                redisTemplate.opsForValue().set(key, data, ttl, TimeUnit.MILLISECONDS);
+            }
             throw new BadRequestException("Invalid OTP");
         }
 
@@ -214,7 +229,7 @@ public class AuthServiceImpl implements AuthService {
         var user = userRepository.findByEmail(data.getEmail())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        user.setPassword(passwordEncoder.encode(data.getNewPassword()));
+        user.setPassword(data.getNewPasswordHash());
 
         // Đổi mật khẩu thì nên tăng tokenVersion để kick user ra khỏi các thiết bị khác (Single-session)
         user.setTokenVersion(user.getTokenVersion() + 1);

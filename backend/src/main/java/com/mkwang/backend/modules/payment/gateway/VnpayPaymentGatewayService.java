@@ -220,7 +220,11 @@ public class VnpayPaymentGatewayService implements AdvancedPaymentGatewayService
         if (amount == null || amount.isBlank()) {
             return BigDecimal.ZERO;
         }
-        return new BigDecimal(amount).movePointLeft(2);
+        try {
+            return new BigDecimal(amount).movePointLeft(2);
+        } catch (NumberFormatException e) {
+            return null; // malformed vnp_Amount → treated as amount mismatch (RspCode 04)
+        }
     }
 
     private LocalDateTime parseDate(String vnpDate) {

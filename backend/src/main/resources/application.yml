@@ -28,8 +28,10 @@ spring:
     password: ${DB_PASSWORD:IFMS}
     driver-class-name: org.postgresql.Driver
     hikari:
-      minimum-idle: 1
-      maximum-pool-size: 2
+      # PIN checks run in REQUIRES_NEW (a 2nd connection per request): a pool of 2 deadlocks
+      # under 2 concurrent PIN-protected requests → 500 after connection-timeout.
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
       idle-timeout: 300000
       max-lifetime: 1800000
       connection-timeout: 10000
@@ -200,6 +202,7 @@ app:
   otp:
     ttl: ${OTP_TTL_MS:300000} # 5 phút (ms)
     length: ${OTP_LENGTH:6}
+    max-attempts: ${OTP_MAX_ATTEMPTS:5} # Số lần nhập sai OTP quên mật khẩu trước khi OTP bị hủy
   auth:
     setup-token-ttl-minutes: ${SETUP_TOKEN_TTL_MINUTES:15} # First-login setup token TTL (phút)
   demo:

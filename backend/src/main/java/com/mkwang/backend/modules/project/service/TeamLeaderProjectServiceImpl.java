@@ -1,9 +1,10 @@
 package com.mkwang.backend.modules.project.service;
 
+import com.mkwang.backend.common.exception.ForbiddenException;
+
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
-import com.mkwang.backend.common.exception.UnauthorizedException;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeGenerator;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeType;
 import com.mkwang.backend.modules.project.dto.request.AddProjectMemberRequest;
@@ -346,6 +347,8 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
             );
         }
 
+        assertDateRange(request.startDate(), request.endDate());
+
         String phaseCode = businessCodeGenerator.generate(BusinessCodeType.PHASE, request.name());
 
         boolean shouldBecomeCurrent = project.getCurrentPhase() == null;
@@ -426,6 +429,7 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
         }
 
         if (request.endDate() != null) {
+            assertDateRange(phase.getStartDate(), request.endDate());
             phase.setEndDate(request.endDate());
         }
 
@@ -681,9 +685,15 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
                 .orElseThrow(() -> new ResourceNotFoundException("Project", "id", projectId));
     }
 
+    private void assertDateRange(LocalDate startDate, LocalDate endDate) {
+        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+            throw new BadRequestException("Ngày kết thúc giai đoạn (" + endDate + ") không được trước ngày bắt đầu (" + startDate + ")");
+        }
+    }
+
     private void assertLeaderOf(Long userId, Long projectId) {
         if (!projectMemberRepository.existsByProject_IdAndUser_IdAndProjectRole(projectId, userId, ProjectRole.LEADER)) {
-            throw new UnauthorizedException("You are not the Team Leader of this project");
+            throw new ForbiddenException("You are not the Team Leader of this project");
         }
     }
 

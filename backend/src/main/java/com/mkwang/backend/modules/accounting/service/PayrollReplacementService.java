@@ -1,4 +1,6 @@
 package com.mkwang.backend.modules.accounting.service;
+
+import com.mkwang.backend.common.exception.InvalidPinException;
 import com.mkwang.backend.common.exception.*;
 import com.mkwang.backend.modules.accounting.dto.request.*;
 import com.mkwang.backend.modules.accounting.dto.response.AccountingJournalDetailResponse;
@@ -19,7 +21,7 @@ public class PayrollReplacementService {
     private final PayslipRepository slips;private final AccountingJournalRepository journals;
     private final AccountingCorrectionService corrections;private final AccountingJournalService accounting;
     private final RequestService requests;private final WalletService wallets;
-    @Transactional(noRollbackFor={UnauthorizedException.class,LockedException.class})
+    @Transactional(noRollbackFor={InvalidPinException.class,LockedException.class})
     @PreAuthorize("hasAuthority('PAYROLL_MANAGE')")
     public Long replace(Long journalId,ReplacePayslipRequest input) {
         var original=journals.findDetailById(journalId).orElseThrow(()->new ResourceNotFoundException("Journal not found"));

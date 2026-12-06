@@ -10,5 +10,6 @@ public record BankTransferData(
     String transactionId,       // "VCB20260405103000000001"
     String referenceNumber,     // echoes the idempotency key sent by IFMS
     BigDecimal remainingBalance,
-    String transactionTime
+    String transactionTime,
+    String status               // only on 409 duplicate: status of the ORIGINAL transfer (SUCCESS / FAILED)
 ) {}

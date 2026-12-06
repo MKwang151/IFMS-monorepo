@@ -84,7 +84,7 @@ public class AuthController {
     @PostMapping("/verify-password-reset")
     @Operation(summary = "Verify password reset OTP")
     public ResponseEntity<ApiResponse<String>> verifyPasswordRestOtp(
-            @RequestBody VerifyOtpPasswordResetRequest request) {
+            @Valid @RequestBody VerifyOtpPasswordResetRequest request) {
         authService.verifyPasswordResetOtp(request);
         return ResponseEntity.ok(ApiResponse.success("OTP verified successfully"));
     }

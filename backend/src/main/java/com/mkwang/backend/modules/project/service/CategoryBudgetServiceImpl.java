@@ -1,8 +1,9 @@
 package com.mkwang.backend.modules.project.service;
 
+import com.mkwang.backend.common.exception.ForbiddenException;
+
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
-import com.mkwang.backend.common.exception.UnauthorizedException;
 import com.mkwang.backend.modules.project.dto.request.CreateExpenseCategoryRequest;
 import com.mkwang.backend.modules.project.dto.request.RemovePhaseCategoryBudgetsRequest;
 import com.mkwang.backend.modules.project.dto.request.SetCategoryBudgetsRequest;
@@ -221,7 +222,7 @@ public class CategoryBudgetServiceImpl implements CategoryBudgetService {
 
     private void assertTlLeaderOf(Long userId, Long projectId) {
         if (!projectMemberRepository.existsByProject_IdAndUser_IdAndProjectRole(projectId, userId, ProjectRole.LEADER)) {
-            throw new UnauthorizedException("You are not Team Leader of thís project ");
+            throw new ForbiddenException("You are not Team Leader of thís project ");
         }
     }
 

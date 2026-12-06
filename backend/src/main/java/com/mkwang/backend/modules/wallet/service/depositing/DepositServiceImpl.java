@@ -74,7 +74,8 @@ public class DepositServiceImpl implements DepositService {
     public VnpayIpnResponse processIpn(PaymentCallbackResult result) {
         String depositCode = result.getOrderCode();
 
-        DepositLog depositLog = depositLogRepository.findByDepositCode(depositCode).orElse(null);
+        DepositLog depositLog = depositCode == null ? null
+                : depositLogRepository.findByDepositCodeForUpdate(depositCode).orElse(null);
         if (depositLog == null) {
             log.warn("[DepositService] IPN received for unknown depositCode={}", depositCode);
             return VnpayIpnResponse.notFound();
@@ -83,6 +84,13 @@ public class DepositServiceImpl implements DepositService {
         if (depositLog.getStatus() != DepositStatus.PENDING) {
             log.info("[DepositService] IPN duplicate for depositCode={} status={}", depositCode, depositLog.getStatus());
             return VnpayIpnResponse.alreadyDone();
+        }
+
+        // VNPay spec: the amount in the IPN must equal the order amount, otherwise RspCode=04 and nothing is credited
+        if (result.getAmount() == null || result.getAmount().compareTo(depositLog.getAmount()) != 0) {
+            log.warn("[DepositService] IPN amount mismatch depositCode={} expected={} got={}",
+                    depositCode, depositLog.getAmount(), result.getAmount());
+            return VnpayIpnResponse.invalidAmount();
         }
 
         if (result.isSuccess()) {

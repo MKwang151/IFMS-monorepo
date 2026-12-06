@@ -23,10 +23,21 @@ public record BankTransferResult(
 
     /**
      * Idempotency duplicate — same referenceNumber was already processed.
-     * Treat as success: extract transactionId from data.
+     * NOT automatically a success: the original transfer may have FAILED.
+     * Use {@link #isDuplicateOfSuccess()} / {@link #isDuplicateOfFailure()}.
      */
     public boolean isDuplicate() {
         return "09".equals(responseCode);
+    }
+
+    /** Duplicate of a transfer that really moved money (original status SUCCESS). */
+    public boolean isDuplicateOfSuccess() {
+        return isDuplicate() && data != null && "SUCCESS".equalsIgnoreCase(data.status());
+    }
+
+    /** Duplicate of a transfer that the bank rejected (original status known and not SUCCESS). */
+    public boolean isDuplicateOfFailure() {
+        return isDuplicate() && data != null && data.status() != null && !"SUCCESS".equalsIgnoreCase(data.status());
     }
 
     /** Convenience: get the bank transaction ID from the data payload. */

@@ -7,6 +7,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -15,7 +17,7 @@ import java.util.Map;
 
 /**
  * Chặn tất cả API requests khi SYSTEM_MAINTENANCE_MODE = true.
- * Exempt: /auth/**, /health, /actuator/**
+ * Exempt: /auth/**, /health, /actuator/**, gateway callbacks (see WebMvcConfig) and users with SYSTEM_CONFIG_MANAGE
  */
 @Slf4j
 @Component
@@ -23,6 +25,7 @@ import java.util.Map;
 public class MaintenanceInterceptor implements HandlerInterceptor {
 
     private static final String MAINTENANCE_KEY = "SYSTEM_MAINTENANCE_MODE";
+    private static final String MAINTENANCE_BYPASS_AUTHORITY = "SYSTEM_CONFIG_MANAGE";
 
     private final SystemConfigService systemConfigService;
     private final ObjectMapper objectMapper;
@@ -42,6 +45,13 @@ public class MaintenanceInterceptor implements HandlerInterceptor {
 
         // Exempt auth and health endpoints so admins can still log in
         if (path.contains("/auth/") || path.endsWith("/health") || path.contains("/actuator")) {
+            return true;
+        }
+
+        // Administrators who manage system config must keep access — otherwise nobody can turn maintenance off
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> MAINTENANCE_BYPASS_AUTHORITY.equals(a.getAuthority()))) {
             return true;
         }
 

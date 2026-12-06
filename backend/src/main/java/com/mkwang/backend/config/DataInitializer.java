@@ -150,6 +150,7 @@ public class DataInitializer implements CommandLineRunner {
         }
         initDepartments();
         initUsers();
+        syncEmployeeCodeSequence();
         resetDemoAccountsForFirstLoginIfEnabled();
         initCompanyFund();
         resetDemoPayrollWalletsIfEnabled();
@@ -472,6 +473,20 @@ public class DataInitializer implements CommandLineRunner {
     // =========================================================
     // 4. COMPANY FUND + WALLETS (COMPANY_FUND + FLOAT_MAIN)
     // =========================================================
+    /**
+     * Demo users are seeded with fixed employee codes (MK000..MK010) AFTER Flyway ran, so on a fresh
+     * database seq_employee_code still points below them and the first user created by an admin
+     * collided (uc_user_profiles_employee_code → 409). Advance the sequence past the largest code.
+     */
+    private void syncEmployeeCodeSequence() {
+        entityManager.createNativeQuery("""
+                SELECT setval('seq_employee_code', GREATEST(
+                    (SELECT last_value FROM seq_employee_code),
+                    COALESCE((SELECT MAX(CAST(substring(employee_code FROM '[0-9]+$') AS BIGINT))
+                              FROM user_profiles WHERE employee_code ~ '[0-9]+$'), 1)), true)
+                """).getSingleResult();
+    }
+
     private void initCompanyFund() {
         log.info("── [4/6] Seeding CompanyFund + system wallets ...");
 

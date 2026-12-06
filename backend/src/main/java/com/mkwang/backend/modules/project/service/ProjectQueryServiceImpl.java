@@ -1,8 +1,9 @@
 package com.mkwang.backend.modules.project.service;
 
+import com.mkwang.backend.common.exception.ForbiddenException;
+
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
-import com.mkwang.backend.common.exception.UnauthorizedException;
 import com.mkwang.backend.modules.project.dto.response.ExpenseCategoryCandidateResponse;
 import com.mkwang.backend.modules.project.dto.response.ExpenseCategoryListResponse;
 import com.mkwang.backend.modules.project.dto.response.ExpenseCategoryOptionResponse;
@@ -268,13 +269,13 @@ public class ProjectQueryServiceImpl implements ProjectQueryService {
         if ("MANAGER".equals(roleName)) {
             Long departmentId = getDepartmentId(currentUser);
             if (!departmentId.equals(project.getDepartment().getId())) {
-                throw new UnauthorizedException("Bạn không có quyền truy cập project này");
+                throw new ForbiddenException("Bạn không có quyền truy cập project này");
             }
             return;
         }
 
         if (!projectMemberRepository.existsByProject_IdAndUser_Id(project.getId(), currentUser.getId())) {
-            throw new UnauthorizedException("Bạn không có quyền truy cập project này");
+            throw new ForbiddenException("Bạn không có quyền truy cập project này");
         }
     }
 

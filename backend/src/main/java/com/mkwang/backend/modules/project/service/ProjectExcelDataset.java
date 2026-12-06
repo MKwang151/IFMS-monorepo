@@ -1,4 +1,6 @@
 package com.mkwang.backend.modules.project.service;
+
+import com.mkwang.backend.common.exception.ForbiddenException;
 import com.mkwang.backend.common.exception.*;
 import com.mkwang.backend.modules.user.entity.*;
 import com.mkwang.backend.modules.user.service.UserService;
@@ -40,7 +42,7 @@ public class ProjectExcelDataset implements ExcelDataset {
     }
     public void authorize(User actor,Long scope){
         if(kind.equals("projects")) {if(scope!=null||actor.getDepartment()==null) throw new BadRequestException("Manager cần có phòng ban");return;}
-        if(scope==null||!members.existsByProject_IdAndUser_IdAndProjectRole(scope,actor.getId(),ProjectRole.LEADER)) throw new UnauthorizedException("Không phụ trách dự án này");
+        if(scope==null||!members.existsByProject_IdAndUser_IdAndProjectRole(scope,actor.getId(),ProjectRole.LEADER)) throw new ForbiddenException("Không phụ trách dự án này");
     }
     public List<Map<String,Object>> references(User actor,Long scope){
         var result=new ArrayList<Map<String,Object>>();

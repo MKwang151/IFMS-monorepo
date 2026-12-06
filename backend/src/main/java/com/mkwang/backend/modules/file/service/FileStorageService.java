@@ -29,7 +29,7 @@ public class FileStorageService {
             if (authentication == null
                     || !(authentication.getPrincipal() instanceof com.mkwang.backend.modules.auth.security.UserDetailsAdapter adapter)
                     || !adapter.getUser().getId().equals(existing.get().getCreatedBy())) {
-                throw new com.mkwang.backend.common.exception.UnauthorizedException("Không sở hữu chứng từ này");
+                throw new com.mkwang.backend.common.exception.ForbiddenException("Không sở hữu chứng từ này");
             }
             return existing.get();
         }
@@ -53,7 +53,7 @@ public class FileStorageService {
 
     public FileStorage getOwned(Long id, Long ownerId) {
         FileStorage file = getFile(id);
-        if (!ownerId.equals(file.getCreatedBy())) throw new com.mkwang.backend.common.exception.UnauthorizedException("Chứng từ không thuộc bạn");
+        if (!ownerId.equals(file.getCreatedBy())) throw new com.mkwang.backend.common.exception.ForbiddenException("Chứng từ không thuộc bạn");
         return file;
     }
 
