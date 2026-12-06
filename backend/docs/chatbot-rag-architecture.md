@@ -35,8 +35,10 @@ POST /chatbot/messages {conversationId?, message}
  │                    gửi kết quả lại cho engine (kết quả tool là DỮ LIỆU, không phải lệnh)
  ├─ 5. AiUnavailableException (mọi model fallback đều lỗi / key sai / timeout):
  │     IntentRouter → gọi thẳng tool → trả lời rule-based (answerMode=RULE)
- │     không nhận diện được → "Trợ lý đang bận, vui lòng thử lại sau"
- └─ 6. Lọc đầu ra (sanitize tên nhà cung cấp), tách trích dẫn [n] → sources, lưu DB (2 transaction ngắn)
+ │     câu hỏi quy trình → trích đoạn tài liệu khớp nhất + nguồn [1] (answerMode=RULE)
+ │     không nhận diện được và không có tài liệu khớp → "Trợ lý đang bận, vui lòng thử lại sau"
+ └─ 6. Lọc đầu ra: thay tên nhà cung cấp; bỏ link giả "[chữ](đích không phải http)" do engine tự viết
+       (nút thật là thẻ hành động); tách trích dẫn [n] / [1, 2] → sources; lưu DB (2 transaction ngắn)
 ```
 
 `sendMessage` **không** `@Transactional`: lời gọi engine có thể mất vài giây trong khi pool Hikari nhỏ;
@@ -101,10 +103,12 @@ FE kiểm tra endpoint bằng whitelist regex trước khi gọi. Endpoint vẫn
   Khởi động: `ChatbotIngestService.isUpToDate()` so corpus hiện tại + provider đang bật với dữ liệu đã lưu,
   lệch thì reindex (`DataInitializer`, transaction riêng; lỗi chỉ log cảnh báo). Admin: `POST /admin/chatbot/reindex`.
 - Truy hồi (`ChatbotQueryServiceImpl.retrieve`): brute-force in-memory; điểm = max(cosine, 0.8 × khớp từ khóa)
-  + thưởng khớp heading/tiêu đề tài liệu; khớp từ khóa có trọng số (bigram "tạm_ứng" = 2). Chunk chỉ được
+  + 0.3 × khớp heading + 0.1 × khớp tiêu đề tài liệu (phá thế hoà giữa tài liệu hướng dẫn và tài liệu chỉ nhắc
+  tới); khớp từ khóa có trọng số: bigram ("tạm_ứng") × 2 và IDF = ln(1 + N/(df+1)) để từ hiếm ("bảng_lương")
+  nặng hơn từ có ở khắp nơi ("quy", "trình"). Chunk chỉ được
   dùng khi cosine ≥ `min-similarity` hoặc khớp từ khóa ≥ `min-keyword-overlap`; không có chunk nào →
   engine được dặn trả lời "không biết". Với mock embedding chỉ xếp hạng theo từ khóa.
-- Trích dẫn: engine đặt `[n]`; backend chỉ trả `sources` cho số thật sự được trích.
+- Trích dẫn: engine đặt `[n]` (hoặc gộp `[1, 2]`); backend chỉ trả `sources` cho số thật sự được trích.
 
 ## 7. Hội thoại (V41)
 
@@ -146,3 +150,7 @@ tin gần nhất (chỉ text). API: §9.
 
 - `backend/scripts/ai/chatbot_qa_table.py` — bảng hỏi–đáp theo 6 vai trò, cột giá trị lấy thẳng từ PostgreSQL.
 - `backend/scripts/ai/receipt_acceptance.py` — đọc chứng từ (ảnh, PDF nhiều trang, mọi loại cảnh báo, quyết toán, kế toán).
+  Ảnh mẫu cảnh báo (`make_warning_samples.py` → `samples/`): hoá đơn rõ nét ngày 2023, ảnh mờ, ảnh mờ + tối,
+  tranh phong cảnh — engine thật đọc nội dung, mock nhận diện theo tên file.
+- `frontend/e2e/ifms-e2e.mjs` — Playwright 6 vai trò (upload hoá đơn, thẻ duyệt/giải ngân có PIN, lịch sử, quét console).
+- Kết quả: `backend/scripts/ai/out/*-mock.md` (phát triển) và `*-gemini.md` (nghiệm thu với engine thật).

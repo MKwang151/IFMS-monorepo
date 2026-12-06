@@ -5,13 +5,13 @@ RabbitMQ :5672 cài trực tiếp; MockBank :8081, Backend :8080, Frontend :3000
 từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 
 ## Checklist 7 tiêu chí "XONG KHI"
-- [ ] 1. Backend compile + khởi động sạch, Flyway OK; FE build + lint sạch; MockBank chạy
-- [ ] 2. Mọi luồng Phần 1 qua API cho 6 vai trò + bất biến sổ cái + E2E trình duyệt; audit-report-2026-12.md
-- [ ] 3. Scan hóa đơn: ảnh + PDF, tự điền form, gợi ý category, đủ loại cảnh báo, hoàn ứng, kế toán thấy cảnh báo
-- [ ] 4. Chatbot theo từng vai trò: RAG trích nguồn, dữ liệu khớp DB, từ chối vượt quyền, nhiều lượt, thẻ hành động, fallback
-- [ ] 5. Giấu model: 0 lần lộ
-- [ ] 6. Tài liệu: chatbot-rag-architecture.md, API_Spec.md, chatbot-knowledge
-- [ ] 7. Báo cáo cuối trong chat
+- [x] 1. Backend compile + khởi động sạch, Flyway OK; FE build + lint sạch; MockBank chạy
+- [x] 2. Mọi luồng Phần 1 qua API cho 6 vai trò + bất biến sổ cái + E2E trình duyệt; audit-report-2026-12.md
+- [x] 3. Scan hóa đơn: ảnh + PDF, tự điền form, gợi ý category, đủ loại cảnh báo, hoàn ứng, kế toán thấy cảnh báo
+- [x] 4. Chatbot theo từng vai trò: RAG trích nguồn, dữ liệu khớp DB, từ chối vượt quyền, nhiều lượt, thẻ hành động, fallback
+- [x] 5. Giấu model: 0 lần lộ
+- [x] 6. Tài liệu: chatbot-rag-architecture.md, API_Spec.md, chatbot-knowledge
+- [x] 7. Báo cáo cuối trong chat
 
 ## Nhật ký
 ### Phiên 1
@@ -30,6 +30,11 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 | BUG-05 | Đường dẫn API không tồn tại trả 500 (NoResourceFoundException) | Đã sửa → 404 |
 | BUG-06 | Đọc lại hoá đơn đã gắn request khác: cache trả về chính bản đọc cũ → request mới "cướp" bản đọc, mất cảnh báo trùng | Đã sửa (tạo bản đọc riêng + RECEIPT_REUSED, chặn relink) |
 | BUG-07 | Tham số path sai kiểu (`/approvals/None/approve`) trả 500 | Đã sửa → 400 |
+| BUG-08 | Engine đọc chứng từ timeout giữa lúc đọc body → RestClientException lọt ra thành 500 | Đã sửa → thử model kế, rồi "IFMS AI đang bận" |
+| BUG-09 | Trích nguồn dạng `[1, 2]` không được nhận → câu trả lời RAG không có nguồn | Đã sửa (BE + FE) |
+| BUG-10 | Engine tự viết link giả `[Mở trang…](navigate)` | Đã sửa (lọc đầu ra + dặn trong prompt) |
+| BUG-11 | Engine bận → câu hỏi quy trình chỉ nhận "đang bận" | Đã sửa (fallback trích tài liệu + nguồn) |
+| AUD-01..17 | Lỗi từ audit API Phần 1 (rút tiền đồng thời, IPN, PIN, SSE IDOR, bảo trì, token…) | Đã sửa — xem `audit-report-2026-12.md` |
 
 ### Phiên 1 (tiếp)
 - Phần 2: bổ sung cảnh báo NOT_A_RECEIPT / IMAGE_BLURRY / IMAGE_UNREADABLE, RECEIPT_REUSED theo hash file, receiptChecks
@@ -46,5 +51,11 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 - E2E Playwright `frontend/e2e/ifms-e2e.mjs`: 6 vai trò ĐẠT → `out/e2e-report.md`.
 - FE `npm run lint` + `npm run build` sạch.
 
-## Đang làm
-- Gộp nhánh audit Phần 1 (báo cáo `audit-report-2026-12.md`), nghiệm thu cuối với engine thật.
+### Phiên 1 (tiếp 3) — gộp audit + nghiệm thu cuối
+- Gộp nhánh audit Phần 1 (`audit-report-2026-12.md`, harness `backend/scripts/audit/`): chạy lại trên nhánh đã gộp
+  359 PASS / 0 FAIL, `check-invariants.sh` → TONG_VI_PHAM=0 (`out/api_audit_final_4_merged_branch.txt`).
+- Nghiệm thu với engine thật (DB mới): đọc chứng từ ĐẠT (`out/receipt-acceptance-gemini.md`), Q/A 26/26
+  (`out/chatbot-qa-gemini.md`; 3 câu trả lời theo fallback RULE do 429), quét lộ 0 (`out/leak-sweep-gemini.md`).
+- 429: engine trả 429 liên tục cho model chính (≈40 lần/lượt Q/A); model dự phòng gánh phần lớn. Lượt E2E trình
+  duyệt với engine thật rơi đúng lúc mọi model 429 (`out/e2e-report-gemini-429.md`) → dừng gọi thêm theo chỉ dẫn;
+  E2E đầy đủ ĐẠT ở chế độ mock (`out/e2e-report.md`).
