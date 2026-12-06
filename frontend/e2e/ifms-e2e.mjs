@@ -346,7 +346,7 @@ for (const [role, q, expect] of [
 await browser.close();
 log("\n## Sổ cái sau các luồng tiền trên trình duyệt");
 try {
-  const out = execSync("bash ../backend/scripts/audit/check-invariants.sh", { encoding: "utf8",
+  const out = execSync(`bash "${path.join(here, "..", "..", "backend", "scripts", "audit", "check-invariants.sh")}"`, { encoding: "utf8",
     env: { ...process.env, PGPASSWORD: process.env.DB_PASSWORD ?? "", PGDATABASE: process.env.PGDATABASE ?? "IFMSdb" } });
   const m = out.match(/TONG_VI_PHAM=(\d+)/);
   check("check-invariants.sh → TONG_VI_PHAM=0", m && m[1] === "0", m ? m[0] : out.slice(-200));

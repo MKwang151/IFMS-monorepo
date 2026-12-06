@@ -120,35 +120,41 @@ CASES = [
     ("ADMIN", "Cách mở khóa tài khoản người dùng?", "RAG (trích nguồn)", None, lambda a, r, d: src(r, "quản trị"), False),
 ]
 
-rows, fails, convs = [], [], {}
-for role, q, kind, q_sql, ok, follow in CASES:
-    tok = login(role)
-    db = sql(q_sql) if q_sql else None
-    st, res = call("POST", "/chatbot/messages", {"conversationId": convs.get(role) if follow else None, "message": q}, token=tok)
-    if st != 200:
-        rows.append((role, q, kind, "-", f"HTTP {st}: {(res or {}).get('message')}", "", db or "", "✗"))
-        fails.append(q)
-        continue
-    d = res["data"]
-    convs[role] = d["conversationId"]
-    r = d["reply"]
-    if not follow:
-        convs[role] = d["conversationId"]
-    good = bool(ok(r["content"], r, db))
-    if not good:
-        fails.append(f"[{role}] {q}")
-    extra = "; ".join([f"[{s['index']}] {s['document']}" for s in r["sources"]] +
-                      [f"{x['type']}{'(PIN)' if x.get('requiresPin') else ''}" for x in r["actions"][:4]])
-    short = re.sub(r"\s+", " ", r["content"]).replace("|", "/")[:180]
-    rows.append((role, q, kind, r["answerMode"], short, extra, (db or "")[:60], "✓" if good else "✗"))
 
-out = ["# Bảng hỏi–đáp Trợ lý IFMS theo vai trò", "",
-       "| Vai trò | Câu hỏi | Loại | Chế độ | Trả lời (rút gọn) | Nguồn / thẻ | Giá trị DB | Khớp |",
-       "|---|---|---|---|---|---|---|---|"]
-out += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
-out += ["", f"**{len(rows) - len(fails)}/{len(rows)} dòng đạt**" + (f" — chưa đạt: {fails}" if fails else "")]
-print("\n".join(out))
-if out_path:
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    open(out_path, "w").write("\n".join(out) + "\n")
-sys.exit(1 if fails else 0)
+def main():
+    rows, fails, convs = [], [], {}
+    for role, q, kind, q_sql, ok, follow in CASES:
+        tok = login(role)
+        db = sql(q_sql) if q_sql else None
+        st, res = call("POST", "/chatbot/messages", {"conversationId": convs.get(role) if follow else None, "message": q}, token=tok)
+        if st != 200:
+            rows.append((role, q, kind, "-", f"HTTP {st}: {(res or {}).get('message')}", "", db or "", "✗"))
+            fails.append(q)
+            continue
+        d = res["data"]
+        convs[role] = d["conversationId"]
+        r = d["reply"]
+        if not follow:
+            convs[role] = d["conversationId"]
+        good = bool(ok(r["content"], r, db))
+        if not good:
+            fails.append(f"[{role}] {q}")
+        extra = "; ".join([f"[{s['index']}] {s['document']}" for s in r["sources"]] +
+                          [f"{x['type']}{'(PIN)' if x.get('requiresPin') else ''}" for x in r["actions"][:4]])
+        short = re.sub(r"\s+", " ", r["content"]).replace("|", "/")[:180]
+        rows.append((role, q, kind, r["answerMode"], short, extra, (db or "")[:60], "✓" if good else "✗"))
+
+    out = ["# Bảng hỏi–đáp Trợ lý IFMS theo vai trò", "",
+           "| Vai trò | Câu hỏi | Loại | Chế độ | Trả lời (rút gọn) | Nguồn / thẻ | Giá trị DB | Khớp |",
+           "|---|---|---|---|---|---|---|---|"]
+    out += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
+    out += ["", f"**{len(rows) - len(fails)}/{len(rows)} dòng đạt**" + (f" — chưa đạt: {fails}" if fails else "")]
+    print("\n".join(out))
+    if out_path:
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        open(out_path, "w").write("\n".join(out) + "\n")
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()
