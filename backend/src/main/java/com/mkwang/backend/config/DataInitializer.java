@@ -1,27 +1,24 @@
 package com.mkwang.backend.config;
 
+import com.mkwang.backend.modules.accounting.service.AccountingSeedService;
+import com.mkwang.backend.modules.config.service.ConfigSeedService;
+import com.mkwang.backend.modules.organization.service.OrganizationSeedService;
+import com.mkwang.backend.modules.profile.service.ProfileSeedService;
+import com.mkwang.backend.modules.project.service.ProjectSeedService;
+import com.mkwang.backend.modules.user.service.UserSeedService;
+import com.mkwang.backend.modules.wallet.service.WalletSeedService;
 import com.mkwang.backend.modules.accounting.entity.PayrollPeriod;
 import com.mkwang.backend.modules.accounting.entity.PayrollStatus;
 import com.mkwang.backend.modules.accounting.entity.Payslip;
 import com.mkwang.backend.modules.accounting.entity.PayslipStatus;
-import com.mkwang.backend.modules.accounting.repository.CompanyFundRepository;
-import com.mkwang.backend.modules.accounting.repository.PayrollPeriodRepository;
-import com.mkwang.backend.modules.accounting.repository.PayslipRepository;
 import com.mkwang.backend.modules.config.entity.SystemConfig;
-import com.mkwang.backend.modules.config.repository.SystemConfigRepository;
 import com.mkwang.backend.modules.project.entity.*;
-import com.mkwang.backend.modules.project.repository.*;
 import com.mkwang.backend.modules.organization.entity.Department;
-import com.mkwang.backend.modules.organization.repository.DepartmentRepository;
 import com.mkwang.backend.modules.profile.entity.UserProfile;
 import com.mkwang.backend.modules.profile.entity.UserSecuritySettings;
-import com.mkwang.backend.modules.profile.repository.UserSecuritySettingsRepository;
 import com.mkwang.backend.modules.user.entity.*;
-import com.mkwang.backend.modules.user.repository.RoleRepository;
-import com.mkwang.backend.modules.user.repository.UserRepository;
 import com.mkwang.backend.modules.wallet.entity.Wallet;
 import com.mkwang.backend.modules.wallet.entity.WalletOwnerType;
-import com.mkwang.backend.modules.wallet.repository.WalletRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -57,21 +54,14 @@ import java.util.Set;
 @Order(1)
 @RequiredArgsConstructor
 public class DataInitializer implements CommandLineRunner {
+    private final AccountingSeedService accountingSeedService;
+    private final ConfigSeedService configSeedService;
+    private final OrganizationSeedService organizationSeedService;
+    private final ProfileSeedService profileSeedService;
+    private final ProjectSeedService projectSeedService;
+    private final UserSeedService userSeedService;
+    private final WalletSeedService walletSeedService;
 
-    private final RoleRepository                roleRepository;
-    private final UserRepository                userRepository;
-    private final DepartmentRepository          departmentRepository;
-    private final WalletRepository              walletRepository;
-    private final CompanyFundRepository         companyFundRepository;
-    private final PayrollPeriodRepository       payrollPeriodRepository;
-    private final PayslipRepository             payslipRepository;
-    private final SystemConfigRepository        systemConfigRepository;
-    private final ExpenseCategoryRepository     expenseCategoryRepository;
-    private final ProjectRepository             projectRepository;
-    private final ProjectPhaseRepository        projectPhaseRepository;
-    private final ProjectMemberRepository       projectMemberRepository;
-    private final PhaseCategoryBudgetRepository phaseCategoryBudgetRepository;
-    private final UserSecuritySettingsRepository userSecuritySettingsRepository;
     private final PasswordEncoder               passwordEncoder;
     private final org.springframework.core.env.Environment environment;
     private final com.mkwang.backend.modules.chatbot.service.ChatbotIngestService chatbotIngestService;
@@ -171,7 +161,7 @@ public class DataInitializer implements CommandLineRunner {
     // 1. ROLES & PERMISSIONS
     // =========================================================
     private void initEmptyCompanyFund() {
-        if (!companyFundRepository.existsById(1L)) {
+        if (!accountingSeedService.existsById(1L)) {
             // Corporate wallet operations use ownerId=1. An auto-generated id
             // can point elsewhere if an older fund row was removed.
             entityManager.createNativeQuery("""
@@ -185,28 +175,28 @@ public class DataInitializer implements CommandLineRunner {
         }
         for (WalletOwnerType type : List.of(WalletOwnerType.COMPANY_FUND, WalletOwnerType.FLOAT_MAIN)) {
             Long ownerId = type == WalletOwnerType.FLOAT_MAIN ? 0L : 1L;
-            if (walletRepository.findByOwnerTypeAndOwnerId(type, ownerId).isEmpty()) {
-                walletRepository.save(Wallet.builder().ownerType(type).ownerId(ownerId).build());
+            if (walletSeedService.findByOwnerTypeAndOwnerId(type, ownerId).isEmpty()) {
+                walletSeedService.save(Wallet.builder().ownerType(type).ownerId(ownerId).build());
             }
         }
     }
 
     private void initConfiguredAdmin() {
-        if (userRepository.count() != 0) return;
+        if (userSeedService.count() != 0) return;
         if (bootstrapAdminEmail.isBlank() && bootstrapAdminPassword.isBlank()) {
             log.warn("No users exist. Set BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD for first deployment.");
             return;
         }
         if (!bootstrapAdminEmail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$") || bootstrapAdminPassword.length() < 12)
             throw new IllegalStateException("Bootstrap admin requires a valid email and password of at least 12 characters");
-        var role=roleRepository.findByName("ADMIN").orElseThrow();
-        var admin=userRepository.save(User.builder().email(bootstrapAdminEmail.trim().toLowerCase(java.util.Locale.ROOT))
+        var role=userSeedService.findByName("ADMIN").orElseThrow();
+        var admin=userSeedService.save(User.builder().email(bootstrapAdminEmail.trim().toLowerCase(java.util.Locale.ROOT))
                 .password(passwordEncoder.encode(bootstrapAdminPassword))
                 .fullName(bootstrapAdminName.isBlank()?bootstrapAdminEmail.trim():bootstrapAdminName.trim())
                 .role(role).status(UserStatus.ACTIVE).isFirstLogin(true).build());
         entityManager.persist(UserProfile.builder().user(admin).jobTitle("Quản trị hệ thống").build());
         entityManager.persist(UserSecuritySettings.builder().user(admin).build());
-        walletRepository.save(Wallet.builder().ownerType(WalletOwnerType.USER).ownerId(admin.getId()).build());
+        walletSeedService.save(Wallet.builder().ownerType(WalletOwnerType.USER).ownerId(admin.getId()).build());
         log.info("Created the configured first administrator for an empty installation");
     }
 
@@ -385,16 +375,16 @@ public class DataInitializer implements CommandLineRunner {
     private void initUsers() {
         log.info("── [3/6] Seeding Users, Profiles & Wallets ...");
 
-        Role adminRole      = roleRepository.findByName("ADMIN").orElseThrow();
-        Role cfoRole        = roleRepository.findByName("CFO").orElseThrow();
-        Role managerRole    = roleRepository.findByName("MANAGER").orElseThrow();
-        Role teamLeaderRole = roleRepository.findByName("TEAM_LEADER").orElseThrow();
-        Role accountantRole = roleRepository.findByName("ACCOUNTANT").orElseThrow();
-        Role employeeRole   = roleRepository.findByName("EMPLOYEE").orElseThrow();
+        Role adminRole      = userSeedService.findByName("ADMIN").orElseThrow();
+        Role cfoRole        = userSeedService.findByName("CFO").orElseThrow();
+        Role managerRole    = userSeedService.findByName("MANAGER").orElseThrow();
+        Role teamLeaderRole = userSeedService.findByName("TEAM_LEADER").orElseThrow();
+        Role accountantRole = userSeedService.findByName("ACCOUNTANT").orElseThrow();
+        Role employeeRole   = userSeedService.findByName("EMPLOYEE").orElseThrow();
 
-        Department it    = departmentRepository.findByCode("IT").orElseThrow();
-        Department fin   = departmentRepository.findByCode("FIN").orElseThrow();
-        Department sales = departmentRepository.findByCode("SALES").orElseThrow();
+        Department it    = organizationSeedService.findByCode("IT").orElseThrow();
+        Department fin   = organizationSeedService.findByCode("FIN").orElseThrow();
+        Department sales = organizationSeedService.findByCode("SALES").orElseThrow();
 
         // ---- ADMIN (system config only — no department, no financial authority) ----
         User admin = createUserIfNotExists(
@@ -494,7 +484,7 @@ public class DataInitializer implements CommandLineRunner {
         // explicit id — plain JPA save() with GenerationType.IDENTITY would ignore any id we
         // set and let the sequence pick one, which only "happens" to be 1 on a fresh table.
         // Every runtime read path (findDefault(), getWallet(COMPANY_FUND, 1L), etc.) assumes id=1.
-        if (!companyFundRepository.existsById(1L)) {
+        if (!accountingSeedService.existsById(1L)) {
             entityManager.createNativeQuery("""
                     INSERT INTO company_funds(id,created_at,updated_at,bank_name,bank_account,
                         external_bank_balance,bank_scope_confirmed)
@@ -516,9 +506,9 @@ public class DataInitializer implements CommandLineRunner {
 
         // 4b. Wallet(COMPANY_FUND, ownerId=1) — company's operational cash
         boolean companyFundWalletCreated = false;
-        if (!walletRepository.existsByOwnerTypeAndOwnerId(WalletOwnerType.COMPANY_FUND, 1L)) {
+        if (!walletSeedService.existsByOwnerTypeAndOwnerId(WalletOwnerType.COMPANY_FUND, 1L)) {
             companyFundWalletCreated = true;
-            walletRepository.save(Wallet.builder()
+            walletSeedService.save(Wallet.builder()
                     .ownerType(WalletOwnerType.COMPANY_FUND)
                     .ownerId(1L)
                     .balance(INITIAL_FUND)
@@ -531,9 +521,9 @@ public class DataInitializer implements CommandLineRunner {
 
         // 4c. Wallet(FLOAT_MAIN, ownerId=0) — system-wide control wallet
         //     balance = SUM of all non-FLOAT_MAIN wallets at this point
-        if (!walletRepository.existsByOwnerTypeAndOwnerId(WalletOwnerType.FLOAT_MAIN, 0L)) {
-            BigDecimal floatBalance = walletRepository.sumAllBalancesExcept(WalletOwnerType.FLOAT_MAIN);
-            walletRepository.save(Wallet.builder()
+        if (!walletSeedService.existsByOwnerTypeAndOwnerId(WalletOwnerType.FLOAT_MAIN, 0L)) {
+            BigDecimal floatBalance = walletSeedService.sumAllBalancesExcept(WalletOwnerType.FLOAT_MAIN);
+            walletSeedService.save(Wallet.builder()
                     .ownerType(WalletOwnerType.FLOAT_MAIN)
                     .ownerId(0L)
                     .balance(floatBalance)
@@ -545,9 +535,9 @@ public class DataInitializer implements CommandLineRunner {
             // database that is 0, before the COMPANY_FUND opening balance above exists. Money that
             // enters the system must also enter FLOAT_MAIN, otherwise the very first withdrawal
             // fails ("Insufficient wallet balance") and FLOAT_MAIN != SUM(other wallets).
-            Wallet floatMain = walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.FLOAT_MAIN, 0L).orElseThrow();
+            Wallet floatMain = walletSeedService.findByOwnerTypeAndOwnerId(WalletOwnerType.FLOAT_MAIN, 0L).orElseThrow();
             floatMain.credit(INITIAL_FUND);
-            walletRepository.save(floatMain);
+            walletSeedService.save(floatMain);
             log.info("   🔍 Wallet(FLOAT_MAIN) credited with opening fund: {} VND", INITIAL_FUND);
         } else {
             log.info("   🔍 Wallet(FLOAT_MAIN) already exists, skipping.");
@@ -592,8 +582,8 @@ public class DataInitializer implements CommandLineRunner {
             String key   = (String) row[0];
             String value = (String) row[1];
             String desc  = (String) row[2];
-            if (!systemConfigRepository.existsById(key)) {
-                systemConfigRepository.save(
+            if (!configSeedService.existsById(key)) {
+                configSeedService.save(
                         SystemConfig.builder()
                                 .key(key)
                                 .value(value)
@@ -643,8 +633,8 @@ public class DataInitializer implements CommandLineRunner {
         for (Object[] row : categories) {
             String name = (String) row[0];
             String desc = (String) row[1];
-            if (expenseCategoryRepository.findByName(name).isEmpty()) {
-                expenseCategoryRepository.save(ExpenseCategory.builder()
+            if (projectSeedService.findByName(name).isEmpty()) {
+                projectSeedService.save(ExpenseCategory.builder()
                         .name(name)
                         .description(desc)
                         .isSystemDefault(true)
@@ -673,18 +663,18 @@ public class DataInitializer implements CommandLineRunner {
         log.info("── [7/7] Seeding Projects ...");
 
         // ── resolve actors ──────────────────────────────────────────
-        User managerIT  = userRepository.findByEmail("manager.it@ifms.vn").orElseThrow();
-        User teamLead   = userRepository.findByEmail("tl.it@ifms.vn").orElseThrow();
-        User empIT1     = userRepository.findByEmail("emp.it1@ifms.vn").orElseThrow();
-        User empIT2     = userRepository.findByEmail("emp.it2@ifms.vn").orElseThrow();
-        User empSales1  = userRepository.findByEmail("emp.sales1@ifms.vn").orElseThrow();
-        Department it   = departmentRepository.findByCode("IT").orElseThrow();
+        User managerIT  = userSeedService.findByEmail("manager.it@ifms.vn").orElseThrow();
+        User teamLead   = userSeedService.findByEmail("tl.it@ifms.vn").orElseThrow();
+        User empIT1     = userSeedService.findByEmail("emp.it1@ifms.vn").orElseThrow();
+        User empIT2     = userSeedService.findByEmail("emp.it2@ifms.vn").orElseThrow();
+        User empSales1  = userSeedService.findByEmail("emp.sales1@ifms.vn").orElseThrow();
+        Department it   = organizationSeedService.findByCode("IT").orElseThrow();
 
         // ── resolve expense categories (seeded in step 6) ──────────
-        ExpenseCategory catEquip    = expenseCategoryRepository.findByName("Equipment & Software").orElseThrow();
-        ExpenseCategory catOutsource= expenseCategoryRepository.findByName("Outsourcing & Services").orElseThrow();
-        ExpenseCategory catMeals    = expenseCategoryRepository.findByName("Meals & Entertainment").orElseThrow();
-        ExpenseCategory catTravel   = expenseCategoryRepository.findByName("Travel & Accommodation").orElseThrow();
+        ExpenseCategory catEquip    = projectSeedService.findByName("Equipment & Software").orElseThrow();
+        ExpenseCategory catOutsource= projectSeedService.findByName("Outsourcing & Services").orElseThrow();
+        ExpenseCategory catMeals    = projectSeedService.findByName("Meals & Entertainment").orElseThrow();
+        ExpenseCategory catTravel   = projectSeedService.findByName("Travel & Accommodation").orElseThrow();
 
         // ── PROJECT ─────────────────────────────────────────────────
         // budget pre-funded to simulate post-PROJECT_TOPUP state for testing
@@ -698,8 +688,8 @@ public class DataInitializer implements CommandLineRunner {
         );
 
         // ── PROJECT WALLET (pre-funded — skips PROJECT_TOPUP for test convenience) ──
-        if (!walletRepository.existsByOwnerTypeAndOwnerId(WalletOwnerType.PROJECT, project.getId())) {
-            walletRepository.save(Wallet.builder()
+        if (!walletSeedService.existsByOwnerTypeAndOwnerId(WalletOwnerType.PROJECT, project.getId())) {
+            walletSeedService.save(Wallet.builder()
                     .ownerType(WalletOwnerType.PROJECT)
                     .ownerId(project.getId())
                     .balance(BigDecimal.ZERO)
@@ -731,7 +721,7 @@ public class DataInitializer implements CommandLineRunner {
         // ── set currentPhase once (skip if already set) ─────────────
         if (project.getCurrentPhase() == null) {
             project.setCurrentPhase(phase);
-            projectRepository.save(project);
+            projectSeedService.save(project);
         }
 
         // ── MEMBERS ─────────────────────────────────────────────────
@@ -766,7 +756,7 @@ public class DataInitializer implements CommandLineRunner {
         if (!keepActiveDemoPhase) {
             return;
         }
-        Project project = projectRepository.findAll().stream()
+        Project project = projectSeedService.findAll().stream()
                 .filter(p -> "PRJ-ERP-2026".equals(p.getProjectCode()))
                 .findFirst()
                 .orElse(null);
@@ -795,7 +785,7 @@ public class DataInitializer implements CommandLineRunner {
                 "Meals & Entertainment", new BigDecimal("25000000"),
                 "Travel & Accommodation", new BigDecimal("20000000"),
                 "Office Supplies", new BigDecimal("15000000"));
-        limits.forEach((name, limit) -> expenseCategoryRepository.findByName(name)
+        limits.forEach((name, limit) -> projectSeedService.findByName(name)
                 .ifPresent(category -> setPhaseCategoryBudgetIfAbsent(phase, category, limit)));
 
         ProjectPhase current = project.getCurrentPhase();
@@ -822,10 +812,10 @@ public class DataInitializer implements CommandLineRunner {
             changed = true;
         }
         if (changed) {
-            projectPhaseRepository.save(phase);
+            projectSeedService.save(phase);
         }
         project.setCurrentPhase(phase);
-        projectRepository.save(project);
+        projectSeedService.save(project);
         log.info("   📋 Demo phase {} ACTIVE: {} → {}", phase.getPhaseCode(), phase.getStartDate(), phase.getEndDate());
     }
 
@@ -834,8 +824,8 @@ public class DataInitializer implements CommandLineRunner {
     // =========================================================
 
     private void createRoleIfNotExists(String name, String description, Set<Permission> permissions) {
-        if (roleRepository.findByName(name).isEmpty()) {
-            roleRepository.save(Role.builder()
+        if (userSeedService.findByName(name).isEmpty()) {
+            userSeedService.save(Role.builder()
                     .name(name)
                     .description(description)
                     .permissions(permissions)
@@ -848,8 +838,8 @@ public class DataInitializer implements CommandLineRunner {
 
     private void createDeptIfNotExists(String name, String code,
                                        BigDecimal quota, BigDecimal available) {
-        if (departmentRepository.findByCode(code).isEmpty()) {
-            departmentRepository.save(Department.builder()
+        if (organizationSeedService.findByCode(code).isEmpty()) {
+            organizationSeedService.save(Department.builder()
                     .name(name)
                     .code(code)
                     .totalProjectQuota(quota)
@@ -871,9 +861,9 @@ public class DataInitializer implements CommandLineRunner {
             String jobTitle, String phone, String address,
             String bankName, String bankAccount, String bankOwner) {
 
-        if (userRepository.findByEmail(email).isPresent()) {
+        if (userSeedService.findByEmail(email).isPresent()) {
             log.info("   👤 User [{}] already exists.", email);
-            User existingUser = userRepository.findByEmail(email).orElseThrow();
+            User existingUser = userSeedService.findByEmail(email).orElseThrow();
             createWalletIfNotExists(existingUser);
             createSecuritySettingsIfMissing(existingUser);
             return existingUser;
@@ -889,7 +879,7 @@ public class DataInitializer implements CommandLineRunner {
                 .isFirstLogin(!"ADMIN".equals(role.getName()))
                 .build();
 
-        user = userRepository.save(user);
+        user = userSeedService.save(user);
 
         // UserProfile
         UserProfile profile = UserProfile.builder()
@@ -903,7 +893,7 @@ public class DataInitializer implements CommandLineRunner {
                 .bankAccountOwner(bankOwner)
                 .build();
         user.setProfile(profile);
-        userRepository.save(user);
+        userSeedService.save(user);
 
         // Wallet
         createWalletIfNotExists(user);
@@ -915,8 +905,8 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void createWalletIfNotExists(User user) {
-        if (!walletRepository.existsByOwnerTypeAndOwnerId(WalletOwnerType.USER, user.getId())) {
-            walletRepository.save(Wallet.builder()
+        if (!walletSeedService.existsByOwnerTypeAndOwnerId(WalletOwnerType.USER, user.getId())) {
+            walletSeedService.save(Wallet.builder()
                     .ownerType(WalletOwnerType.USER)
                     .ownerId(user.getId())
                     .balance(BigDecimal.ZERO)
@@ -926,11 +916,11 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void createSecuritySettingsIfMissing(User user) {
-        if (userSecuritySettingsRepository.existsById(user.getId())) {
+        if (profileSeedService.existsById(user.getId())) {
             return;
         }
 
-        userSecuritySettingsRepository.save(UserSecuritySettings.builder()
+        profileSeedService.save(UserSecuritySettings.builder()
                 .user(user)
                 .transactionPin(passwordEncoder.encode(DEFAULT_TRANSACTION_PIN))
                 .retryCount(0)
@@ -949,24 +939,24 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void resetDemoAccount(String email, boolean requiresFirstLogin) {
-        userRepository.findByEmail(email).ifPresent(user -> {
+        userSeedService.findByEmail(email).ifPresent(user -> {
             user.setPassword(passwordEncoder.encode(DEFAULT_PASSWORD));
             user.setIsFirstLogin(requiresFirstLogin);
             user.setTokenVersion(user.getTokenVersion() + 1);
-            userRepository.save(user);
+            userSeedService.save(user);
             resetDemoSecuritySettings(user);
             log.info("   Demo account reset: {} | firstLogin={}", email, requiresFirstLogin);
         });
     }
 
     private void resetDemoSecuritySettings(User user) {
-        UserSecuritySettings settings = userSecuritySettingsRepository
+        UserSecuritySettings settings = profileSeedService
                 .findById(user.getId())
                 .orElse(UserSecuritySettings.builder().user(user).build());
 
         settings.setTransactionPin(passwordEncoder.encode(DEFAULT_TRANSACTION_PIN));
         settings.resetRetryCount();
-        userSecuritySettingsRepository.save(settings);
+        profileSeedService.save(settings);
     }
 
     private void resetDemoPayrollWalletsIfEnabled() {
@@ -975,8 +965,8 @@ public class DataInitializer implements CommandLineRunner {
             return;
         }
 
-        PayrollPeriod period = payrollPeriodRepository.findByPeriodCode(DEMO_PAYROLL_PERIOD_CODE)
-                .orElseGet(() -> payrollPeriodRepository.save(PayrollPeriod.builder()
+        PayrollPeriod period = accountingSeedService.findByPeriodCode(DEMO_PAYROLL_PERIOD_CODE)
+                .orElseGet(() -> accountingSeedService.save(PayrollPeriod.builder()
                         .periodCode(DEMO_PAYROLL_PERIOD_CODE)
                         .name("Demo payroll 06/2026")
                         .month(DEMO_PAYROLL_MONTH)
@@ -990,14 +980,14 @@ public class DataInitializer implements CommandLineRunner {
         period.setName("Demo payroll 06/2026");
         period.setStatus(PayrollStatus.COMPLETED);
         period.setNettingApplied(true);
-        period = payrollPeriodRepository.save(period);
+        period = accountingSeedService.save(period);
 
-        payslipRepository.deleteAllByPeriodId(period.getId());
+        accountingSeedService.deleteAllByPeriodId(period.getId());
 
         for (DemoPayrollAccount account : DEMO_PAYROLL_ACCOUNTS) {
-            User user = userRepository.findByEmail(account.email()).orElseThrow();
+            User user = userSeedService.findByEmail(account.email()).orElseThrow();
             resetUserWalletBalance(user, account.netSalary());
-            payslipRepository.save(buildDemoPayslip(period, user, account.netSalary()));
+            accountingSeedService.save(buildDemoPayslip(period, user, account.netSalary()));
         }
 
         syncFloatMainWallet();
@@ -1005,8 +995,8 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void ensureJulyPayrollPeriod() {
-        payrollPeriodRepository.findByPeriodCode(JULY_PAYROLL_PERIOD_CODE)
-                .orElseGet(() -> payrollPeriodRepository.save(PayrollPeriod.builder()
+        accountingSeedService.findByPeriodCode(JULY_PAYROLL_PERIOD_CODE)
+                .orElseGet(() -> accountingSeedService.save(PayrollPeriod.builder()
                         .periodCode(JULY_PAYROLL_PERIOD_CODE)
                         .name("Ky luong thang 7/2026")
                         .month(7)
@@ -1040,31 +1030,31 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void resetUserWalletBalance(User user, BigDecimal balance) {
-        Wallet wallet = walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.USER, user.getId())
+        Wallet wallet = walletSeedService.findByOwnerTypeAndOwnerId(WalletOwnerType.USER, user.getId())
                 .orElseGet(() -> Wallet.builder()
                         .ownerType(WalletOwnerType.USER)
                         .ownerId(user.getId())
                         .build());
         wallet.setBalance(balance);
         wallet.setLockedBalance(BigDecimal.ZERO);
-        walletRepository.save(wallet);
+        walletSeedService.save(wallet);
     }
 
     private void syncFloatMainWallet() {
-        Wallet floatWallet = walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.FLOAT_MAIN, 0L)
+        Wallet floatWallet = walletSeedService.findByOwnerTypeAndOwnerId(WalletOwnerType.FLOAT_MAIN, 0L)
                 .orElseGet(() -> Wallet.builder()
                         .ownerType(WalletOwnerType.FLOAT_MAIN)
                         .ownerId(0L)
                         .build());
-        floatWallet.setBalance(walletRepository.sumAllBalancesExcept(WalletOwnerType.FLOAT_MAIN));
+        floatWallet.setBalance(walletSeedService.sumAllBalancesExcept(WalletOwnerType.FLOAT_MAIN));
         floatWallet.setLockedBalance(BigDecimal.ZERO);
-        walletRepository.save(floatWallet);
+        walletSeedService.save(floatWallet);
     }
 
     private void assignManagerToDept(Department dept, User manager) {
         if (dept.getManager() == null) {
             dept.setManager(manager);
-            departmentRepository.save(dept);
+            organizationSeedService.save(dept);
             log.info("   🏢 Dept [{}] → manager set: {}", dept.getCode(), manager.getEmail());
         }
     }
@@ -1073,11 +1063,11 @@ public class DataInitializer implements CommandLineRunner {
             String projectCode, String name, String description,
             Department department, User manager, BigDecimal budget) {
 
-        return projectRepository.findAll().stream()
+        return projectSeedService.findAll().stream()
                 .filter(p -> p.getProjectCode().equals(projectCode))
                 .findFirst()
                 .orElseGet(() -> {
-                    Project p = projectRepository.save(Project.builder()
+                    Project p = projectSeedService.save(Project.builder()
                             .projectCode(projectCode)
                             .name(name)
                             .description(description)
@@ -1097,12 +1087,12 @@ public class DataInitializer implements CommandLineRunner {
             String phaseCode, String name, Project project,
             BigDecimal budgetLimit, LocalDate startDate, LocalDate endDate) {
 
-        return projectPhaseRepository.findByProject_IdOrderByCreatedAtAsc(project.getId())
+        return projectSeedService.findByProject_IdOrderByCreatedAtAsc(project.getId())
                 .stream()
                 .filter(ph -> ph.getPhaseCode().equals(phaseCode))
                 .findFirst()
                 .orElseGet(() -> {
-                    ProjectPhase ph = projectPhaseRepository.save(ProjectPhase.builder()
+                    ProjectPhase ph = projectSeedService.save(ProjectPhase.builder()
                             .phaseCode(phaseCode)
                             .name(name)
                             .project(project)
@@ -1120,18 +1110,18 @@ public class DataInitializer implements CommandLineRunner {
     private void normalizeProjectPhaseStatuses() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
 
-        for (Project project : projectRepository.findAll()) {
+        for (Project project : projectSeedService.findAll()) {
             List<ProjectPhase> phases =
-                    projectPhaseRepository.findByProject_IdOrderByCreatedAtAsc(project.getId());
+                    projectSeedService.findByProject_IdOrderByCreatedAtAsc(project.getId());
             ProjectPhase currentPhase = project.getCurrentPhase();
 
             if (currentPhase != null
                     && currentPhase.getEndDate() != null
                     && currentPhase.getEndDate().isBefore(today)) {
                 currentPhase.setStatus(PhaseStatus.CLOSED);
-                projectPhaseRepository.save(currentPhase);
+                projectSeedService.save(currentPhase);
                 project.setCurrentPhase(null);
-                projectRepository.save(project);
+                projectSeedService.save(project);
                 currentPhase = null;
             }
 
@@ -1145,7 +1135,7 @@ public class DataInitializer implements CommandLineRunner {
 
                 if (currentPhase != null) {
                     project.setCurrentPhase(currentPhase);
-                    projectRepository.save(project);
+                    projectSeedService.save(project);
                 }
             }
 
@@ -1170,14 +1160,14 @@ public class DataInitializer implements CommandLineRunner {
             }
 
             if (changed) {
-                projectPhaseRepository.saveAll(phases);
+                projectSeedService.saveAll(phases);
             }
         }
     }
 
     private void addMemberIfAbsent(Project project, User user, ProjectRole role, String position) {
-        if (!projectMemberRepository.existsByProject_IdAndUser_Id(project.getId(), user.getId())) {
-            projectMemberRepository.save(ProjectMember.builder()
+        if (!projectSeedService.existsByProject_IdAndUser_Id(project.getId(), user.getId())) {
+            projectSeedService.save(ProjectMember.builder()
                     .id(new ProjectMemberId(project.getId(), user.getId()))
                     .project(project)
                     .user(user)
@@ -1190,8 +1180,8 @@ public class DataInitializer implements CommandLineRunner {
 
     private void setPhaseCategoryBudgetIfAbsent(ProjectPhase phase, ExpenseCategory category, BigDecimal limit) {
         PhaseCategoryBudgetId id = new PhaseCategoryBudgetId(phase.getId(), category.getId());
-        if (!phaseCategoryBudgetRepository.existsById(id)) {
-            phaseCategoryBudgetRepository.save(PhaseCategoryBudget.builder()
+        if (!projectSeedService.existsById(id)) {
+            projectSeedService.save(PhaseCategoryBudget.builder()
                     .id(id)
                     .phase(phase)
                     .category(category)

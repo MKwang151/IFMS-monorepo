@@ -1,33 +1,29 @@
 package com.mkwang.backend.config;
 
+import com.mkwang.backend.modules.accounting.service.AccountingSeedService;
+import com.mkwang.backend.modules.audit.service.AuditSeedService;
+import com.mkwang.backend.modules.notification.service.NotificationSeedService;
+import com.mkwang.backend.modules.organization.service.OrganizationSeedService;
+import com.mkwang.backend.modules.project.service.ProjectSeedService;
+import com.mkwang.backend.modules.request.service.RequestSeedService;
+import com.mkwang.backend.modules.user.service.UserSeedService;
+import com.mkwang.backend.modules.wallet.service.WalletSeedService;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeGenerator;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeType;
 import com.mkwang.backend.modules.accounting.entity.PayrollPeriod;
 import com.mkwang.backend.modules.accounting.entity.PayrollStatus;
 import com.mkwang.backend.modules.accounting.entity.Payslip;
 import com.mkwang.backend.modules.accounting.entity.PayslipStatus;
-import com.mkwang.backend.modules.accounting.repository.PayrollPeriodRepository;
-import com.mkwang.backend.modules.accounting.repository.PayslipRepository;
 import com.mkwang.backend.modules.audit.entity.AuditAction;
 import com.mkwang.backend.modules.audit.entity.AuditLog;
-import com.mkwang.backend.modules.audit.repository.AuditLogRepository;
 import com.mkwang.backend.modules.notification.entity.Notification;
 import com.mkwang.backend.modules.notification.entity.NotificationType;
-import com.mkwang.backend.modules.notification.repository.NotificationRepository;
 import com.mkwang.backend.modules.organization.entity.Department;
-import com.mkwang.backend.modules.organization.repository.DepartmentRepository;
 import com.mkwang.backend.modules.project.entity.*;
-import com.mkwang.backend.modules.project.repository.*;
 import com.mkwang.backend.modules.request.entity.*;
-import com.mkwang.backend.modules.request.repository.AdvanceBalanceRepository;
-import com.mkwang.backend.modules.request.repository.RequestRepository;
 import com.mkwang.backend.modules.user.entity.User;
 import com.mkwang.backend.modules.user.entity.UserStatus;
-import com.mkwang.backend.modules.user.repository.UserRepository;
 import com.mkwang.backend.modules.wallet.entity.*;
-import com.mkwang.backend.modules.wallet.repository.DepositLogRepository;
-import com.mkwang.backend.modules.wallet.repository.WalletRepository;
-import com.mkwang.backend.modules.wallet.repository.WithdrawRequestRepository;
 import com.mkwang.backend.modules.wallet.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,24 +57,17 @@ import java.util.UUID;
 @Order(2)
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
+    private final AccountingSeedService accountingSeedService;
+    private final AuditSeedService auditSeedService;
+    private final NotificationSeedService notificationSeedService;
+    private final OrganizationSeedService organizationSeedService;
+    private final ProjectSeedService projectSeedService;
+    private final RequestSeedService requestSeedService;
+    private final UserSeedService userSeedService;
+    private final WalletSeedService walletSeedService;
+
 
     // Repositories
-    private final UserRepository                userRepository;
-    private final DepartmentRepository          departmentRepository;
-    private final ProjectRepository             projectRepository;
-    private final ProjectPhaseRepository        projectPhaseRepository;
-    private final ProjectMemberRepository       projectMemberRepository;
-    private final PhaseCategoryBudgetRepository phaseCategoryBudgetRepository;
-    private final ExpenseCategoryRepository     expenseCategoryRepository;
-    private final WalletRepository              walletRepository;
-    private final DepositLogRepository          depositLogRepository;
-    private final RequestRepository             requestRepository;
-    private final AdvanceBalanceRepository      advanceBalanceRepository;
-    private final PayrollPeriodRepository       payrollPeriodRepository;
-    private final PayslipRepository             payslipRepository;
-    private final WithdrawRequestRepository     withdrawRequestRepository;
-    private final NotificationRepository        notificationRepository;
-    private final AuditLogRepository            auditLogRepository;
 
     // Services / Utils
     private final WalletService         walletService;
@@ -123,7 +112,7 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        if (requestRepository.count() > 0) {
+        if (requestSeedService.count() > 0) {
             log.info("DataSeeder: data already exists — skipping.");
             return;
         }
@@ -146,14 +135,14 @@ public class DataSeeder implements CommandLineRunner {
         Department it    = dept("IT");
         Department sales = dept("SALES");
 
-        Project project = projectRepository.findAll().stream()
+        Project project = projectSeedService.findAll().stream()
                 .filter(p -> "PRJ-ERP-2026".equals(p.getProjectCode()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Project PRJ-ERP-2026 not found"));
         // Phase 1 (PH-INIT-01, fixed dates in H1/2026) holds the settled history. Requests that are still open
         // (PENDING / APPROVED_BY_TEAM_LEADER) must sit in a phase that is ACTIVE today, otherwise TL approval and
         // disbursement are rejected with "Dự án và giai đoạn phải đang hoạt động" (audit O-2/O-10).
-        ProjectPhase phase = projectPhaseRepository
+        ProjectPhase phase = projectSeedService
                 .findByProject_IdOrderByCreatedAtAsc(project.getId())
                 .stream().findFirst()
                 .orElseThrow(() -> new IllegalStateException("Phase not found"));
@@ -204,8 +193,8 @@ public class DataSeeder implements CommandLineRunner {
         ensureDeptWallet(sales);
 
         // Add emp.fin1 to IT project (FIN dept employee on cross-team assignment)
-        if (!projectMemberRepository.existsByProject_IdAndUser_Id(project.getId(), empFin1.getId())) {
-            projectMemberRepository.save(ProjectMember.builder()
+        if (!projectSeedService.existsByProject_IdAndUser_Id(project.getId(), empFin1.getId())) {
+            projectSeedService.save(ProjectMember.builder()
                     .id(new ProjectMemberId(project.getId(), empFin1.getId()))
                     .project(project).user(empFin1)
                     .projectRole(ProjectRole.MEMBER).position("Finance Analyst")
@@ -220,8 +209,8 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private void ensureDeptWallet(Department dept) {
-        if (!walletRepository.existsByOwnerTypeAndOwnerId(WalletOwnerType.DEPARTMENT, dept.getId())) {
-            walletRepository.save(Wallet.builder()
+        if (!walletSeedService.existsByOwnerTypeAndOwnerId(WalletOwnerType.DEPARTMENT, dept.getId())) {
+            walletSeedService.save(Wallet.builder()
                     .ownerType(WalletOwnerType.DEPARTMENT)
                     .ownerId(dept.getId())
                     .balance(BigDecimal.ZERO)
@@ -263,7 +252,7 @@ public class DataSeeder implements CommandLineRunner {
     private void seedClosedPhase(Project project) {
         log.info("── [0b] Closed phase for TL projects/[id] demo");
 
-        boolean alreadyHasClosed = projectPhaseRepository
+        boolean alreadyHasClosed = projectSeedService
                 .findByProject_IdOrderByCreatedAtAsc(project.getId())
                 .stream()
                 .anyMatch(ph -> ph.getStatus() == PhaseStatus.CLOSED);
@@ -272,7 +261,7 @@ public class DataSeeder implements CommandLineRunner {
             return;
         }
 
-        projectPhaseRepository.save(ProjectPhase.builder()
+        projectSeedService.save(ProjectPhase.builder()
                 .phaseCode("PH-PREP-00")
                 .name("Phase 0 – Chuẩn Bị & Lên Kế Hoạch")
                 .project(project)
@@ -297,7 +286,7 @@ public class DataSeeder implements CommandLineRunner {
             return;
         }
         empSales1.setStatus(UserStatus.LOCKED);
-        userRepository.save(empSales1);
+        userSeedService.save(empSales1);
         log.info("   ✅ emp.sales1 LOCKED — admin/users page shows LOCKED badge + unlock button");
     }
 
@@ -308,14 +297,14 @@ public class DataSeeder implements CommandLineRunner {
     private void seedSecondProject(User managerIT, User tlIT, Department it) {
         log.info("── [0d] Second project PRJ-MOBILE-2025 (CLOSED)");
 
-        boolean exists = projectRepository.findAll().stream()
+        boolean exists = projectSeedService.findAll().stream()
                 .anyMatch(p -> "PRJ-MOBILE-2025".equals(p.getProjectCode()));
         if (exists) {
             log.info("   ⏭ PRJ-MOBILE-2025 already exists — skipping");
             return;
         }
 
-        Project p2 = projectRepository.save(Project.builder()
+        Project p2 = projectSeedService.save(Project.builder()
                 .projectCode("PRJ-MOBILE-2025")
                 .name("Ứng Dụng Mobile Nhân Sự")
                 .description("Phát triển ứng dụng mobile quản lý nhân sự nội bộ cho toàn công ty. Dự án đã hoàn thành và đóng cửa.")
@@ -332,14 +321,14 @@ public class DataSeeder implements CommandLineRunner {
         walletService.createWallet(WalletOwnerType.PROJECT, p2.getId());
 
         // TL as LEADER member
-        projectMemberRepository.save(ProjectMember.builder()
+        projectSeedService.save(ProjectMember.builder()
                 .id(new ProjectMemberId(p2.getId(), tlIT.getId()))
                 .project(p2).user(tlIT)
                 .projectRole(ProjectRole.LEADER).position("Technical Lead")
                 .build());
 
         // One CLOSED phase representing the completed work
-        projectPhaseRepository.save(ProjectPhase.builder()
+        projectSeedService.save(ProjectPhase.builder()
                 .phaseCode("PH-MOB-01")
                 .name("Phase 1 – Phát Triển & Triển Khai")
                 .project(p2)
@@ -370,7 +359,7 @@ public class DataSeeder implements CommandLineRunner {
         addHistory(r1, cfo, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Auto-paid on CFO approval");
         r1.setPaidAt(LocalDateTime.now().minusDays(29));
-        requestRepository.save(r1);
+        requestSeedService.save(r1);
         walletService.transfer(WalletOwnerType.COMPANY_FUND, 1L,
                 WalletOwnerType.DEPARTMENT, it.getId(), IT_DEPT_SEED_TOPUP,
                 TransactionType.DEPT_QUOTA_ALLOCATION, ReferenceType.REQUEST, r1.getId(),
@@ -383,7 +372,7 @@ public class DataSeeder implements CommandLineRunner {
                 managerIT, null, null, null,
                 RequestType.DEPARTMENT_TOPUP, M100, null, RequestStatus.PENDING,
                 "Bổ sung ngân sách tháng 7/2026 cho Phòng Công Nghệ");
-        requestRepository.save(r2);
+        requestSeedService.save(r2);
         log.info("   ✅ DEPT_TOPUP PENDING 100M (in CFO queue)");
 
         // 3. PENDING — waiting for CFO
@@ -391,7 +380,7 @@ public class DataSeeder implements CommandLineRunner {
                 managerIT, null, null, null,
                 RequestType.DEPARTMENT_TOPUP, M50, null, RequestStatus.PENDING,
                 "Dự phòng ngân sách tháng 8/2026 cho Phòng Công Nghệ");
-        requestRepository.save(r3);
+        requestSeedService.save(r3);
         log.info("   ✅ DEPT_TOPUP PENDING 50M (in CFO queue)");
     }
 
@@ -412,7 +401,7 @@ public class DataSeeder implements CommandLineRunner {
         addHistory(r1, managerIT, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Auto-paid on manager approval");
         r1.setPaidAt(LocalDateTime.now().minusDays(19));
-        requestRepository.save(r1);
+        requestSeedService.save(r1);
         walletService.transfer(WalletOwnerType.DEPARTMENT, it.getId(),
                 WalletOwnerType.PROJECT, project.getId(), M80,
                 TransactionType.PROJECT_QUOTA_ALLOCATION, ReferenceType.REQUEST, r1.getId(),
@@ -425,7 +414,7 @@ public class DataSeeder implements CommandLineRunner {
                 tlIT, project, null, null,
                 RequestType.PROJECT_TOPUP, M40, null, RequestStatus.PENDING,
                 "Nạp bổ sung cho giai đoạn phát triển tính năng mới");
-        requestRepository.save(r2);
+        requestSeedService.save(r2);
         log.info("   ✅ PROJECT_TOPUP PENDING 40M (in Manager queue)");
 
         // 3. PENDING — waiting for Manager
@@ -433,7 +422,7 @@ public class DataSeeder implements CommandLineRunner {
                 tlIT, project, null, null,
                 RequestType.PROJECT_TOPUP, M20, null, RequestStatus.PENDING,
                 "Dự phòng kinh phí vận hành dự án tháng 7/2026");
-        requestRepository.save(r3);
+        requestSeedService.save(r3);
         log.info("   ✅ PROJECT_TOPUP PENDING 20M (in Manager queue)");
     }
 
@@ -462,7 +451,7 @@ public class DataSeeder implements CommandLineRunner {
         addHistory(adv1, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Giải ngân sau khi xác minh chứng từ");
         adv1.setPaidAt(LocalDateTime.now().minusDays(24));
-        requestRepository.save(adv1);
+        requestSeedService.save(adv1);
         walletService.transfer(WalletOwnerType.PROJECT, project.getId(),
                 WalletOwnerType.USER, empIT1.getId(), M3,
                 TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, adv1.getId(),
@@ -471,7 +460,7 @@ public class DataSeeder implements CommandLineRunner {
                 .user(empIT1).advanceRequest(adv1)
                 .originalAmount(M3).remainingAmount(M3)
                 .build();
-        advanceBalanceRepository.save(ab1);
+        requestSeedService.save(ab1);
         log.info("   ✅ emp.it1 ADVANCE PAID 3M");
 
         // [2] EXPENSE PAID 500K
@@ -484,7 +473,7 @@ public class DataSeeder implements CommandLineRunner {
         addHistory(exp1, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Đã giải ngân sau khi nhận hóa đơn");
         exp1.setPaidAt(LocalDateTime.now().minusDays(14));
-        requestRepository.save(exp1);
+        requestSeedService.save(exp1);
         walletService.transfer(WalletOwnerType.PROJECT, project.getId(),
                 WalletOwnerType.USER, empIT1.getId(), K500,
                 TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, exp1.getId(),
@@ -499,7 +488,7 @@ public class DataSeeder implements CommandLineRunner {
         reimb1.setAdvanceBalance(ab1);
         addHistory(reimb1, tlIT, RequestAction.APPROVE, RequestStatus.APPROVED_BY_TEAM_LEADER,
                 "Chứng từ hợp lệ — chuyển kế toán xử lý");
-        requestRepository.save(reimb1);
+        requestSeedService.save(reimb1);
         log.info("   ✅ emp.it1 REIMBURSE APPROVED_BY_TL 2M (in disburse queue)");
 
         // [4] ADVANCE PENDING 1.5M — in TL approvals queue
@@ -507,7 +496,7 @@ public class DataSeeder implements CommandLineRunner {
                 empIT1, project, openPhase, catTravel,
                 RequestType.ADVANCE, M1_5, null, RequestStatus.PENDING,
                 "Tạm ứng công tác Hà Nội — họp khách hàng Q3");
-        requestRepository.save(adv2);
+        requestSeedService.save(adv2);
         log.info("   ✅ emp.it1 ADVANCE PENDING 1.5M (in TL queue)");
 
         // [5] EXPENSE REJECTED 2M
@@ -518,7 +507,7 @@ public class DataSeeder implements CommandLineRunner {
         exp2.setRejectReason("Chưa có quyết định chính thức thuê tư vấn. Cần xin phê duyệt từ Manager trước.");
         addHistory(exp2, tlIT, RequestAction.REJECT, RequestStatus.REJECTED,
                 "Chưa có quyết định chính thức. Cần Manager duyệt trước.");
-        requestRepository.save(exp2);
+        requestSeedService.save(exp2);
         log.info("   ✅ emp.it1 EXPENSE REJECTED 2M");
 
         // [6] EXPENSE CANCELLED 800K
@@ -528,7 +517,7 @@ public class DataSeeder implements CommandLineRunner {
                 "Chi phí cà phê làm việc ngoài văn phòng");
         addHistory(exp3, empIT1, RequestAction.CANCEL, RequestStatus.CANCELLED,
                 "Tự hủy — không phù hợp chính sách");
-        requestRepository.save(exp3);
+        requestSeedService.save(exp3);
         log.info("   ✅ emp.it1 EXPENSE CANCELLED 800K");
 
         // [7] ADVANCE PAID 4M — 2nd advance balance (OUTSTANDING, for REIMBURSE demo)
@@ -541,12 +530,12 @@ public class DataSeeder implements CommandLineRunner {
         addHistory(adv3, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Giải ngân sau khi nhận đơn mua hàng");
         adv3.setPaidAt(LocalDateTime.now().minusDays(7));
-        requestRepository.save(adv3);
+        requestSeedService.save(adv3);
         walletService.transfer(WalletOwnerType.PROJECT, project.getId(),
                 WalletOwnerType.USER, empIT1.getId(), M4,
                 TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, adv3.getId(),
                 "ADVANCE paid — " + adv3.getRequestCode());
-        advanceBalanceRepository.save(AdvanceBalance.builder()
+        requestSeedService.save(AdvanceBalance.builder()
                 .user(empIT1).advanceRequest(adv3)
                 .originalAmount(M4).remainingAmount(M4)
                 .build());
@@ -564,7 +553,7 @@ public class DataSeeder implements CommandLineRunner {
         addHistory(it2e1, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Giải ngân sau khi xác nhận invoice");
         it2e1.setPaidAt(LocalDateTime.now().minusDays(19));
-        requestRepository.save(it2e1);
+        requestSeedService.save(it2e1);
         walletService.transfer(WalletOwnerType.PROJECT, project.getId(),
                 WalletOwnerType.USER, empIT2.getId(), M5,
                 TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, it2e1.getId(),
@@ -582,7 +571,7 @@ public class DataSeeder implements CommandLineRunner {
         // otherwise the accountant can never disburse it ("not enough reserved funds").
         walletService.lockFunds(WalletOwnerType.PROJECT, project.getId(), M2);
         it2a1.reserve(M2);
-        requestRepository.save(it2a1);
+        requestSeedService.save(it2a1);
         log.info("   ✅ emp.it2 ADVANCE APPROVED_BY_TL 2M (in disburse queue)");
 
         // [3] EXPENSE PENDING 1.2M — in TL queue
@@ -590,7 +579,7 @@ public class DataSeeder implements CommandLineRunner {
                 empIT2, project, openPhase, catMeals,
                 RequestType.EXPENSE, M1_2, null, RequestStatus.PENDING,
                 "Chi phí ăn trưa làm việc ngoài giờ — sprint cuối Q2");
-        requestRepository.save(it2e2);
+        requestSeedService.save(it2e2);
         log.info("   ✅ emp.it2 EXPENSE PENDING 1.2M (in TL queue)");
 
         // ── emp.sales1 (2 requests) ─────────────────────────────────
@@ -605,7 +594,7 @@ public class DataSeeder implements CommandLineRunner {
         addHistory(se1, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Giải ngân sau khi kiểm tra chứng từ");
         se1.setPaidAt(LocalDateTime.now().minusDays(17));
-        requestRepository.save(se1);
+        requestSeedService.save(se1);
         walletService.transfer(WalletOwnerType.PROJECT, project.getId(),
                 WalletOwnerType.USER, empSales1.getId(), M1_5,
                 TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, se1.getId(),
@@ -617,7 +606,7 @@ public class DataSeeder implements CommandLineRunner {
                 empSales1, project, openPhase, catEquip,
                 RequestType.ADVANCE, M3, null, RequestStatus.PENDING,
                 "Tạm ứng mua thiết bị demo sản phẩm cho khách hàng");
-        requestRepository.save(sa1);
+        requestSeedService.save(sa1);
         log.info("   ✅ emp.sales1 ADVANCE PENDING 3M (in TL queue)");
 
         // ── emp.fin1 (2 requests) ────────────────────────────────────
@@ -627,7 +616,7 @@ public class DataSeeder implements CommandLineRunner {
                 empFin1, project, openPhase, catTravel,
                 RequestType.EXPENSE, M2, null, RequestStatus.PENDING,
                 "Chi phí tham dự hội thảo kế toán tài chính doanh nghiệp");
-        requestRepository.save(fe1);
+        requestSeedService.save(fe1);
         log.info("   ✅ emp.fin1 EXPENSE PENDING 2M (in TL queue)");
 
         // [2] ADVANCE PAID 1M
@@ -640,12 +629,12 @@ public class DataSeeder implements CommandLineRunner {
         addHistory(fa1, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Giải ngân đúng hạn");
         fa1.setPaidAt(LocalDateTime.now().minusDays(11));
-        requestRepository.save(fa1);
+        requestSeedService.save(fa1);
         walletService.transfer(WalletOwnerType.PROJECT, project.getId(),
                 WalletOwnerType.USER, empFin1.getId(), M1,
                 TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, fa1.getId(),
                 "ADVANCE paid — " + fa1.getRequestCode());
-        advanceBalanceRepository.save(AdvanceBalance.builder()
+        requestSeedService.save(AdvanceBalance.builder()
                 .user(empFin1).advanceRequest(fa1)
                 .originalAmount(M1).remainingAmount(M1)
                 .build());
@@ -678,7 +667,7 @@ public class DataSeeder implements CommandLineRunner {
         addHistory(it2e3, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Giải ngân sau khi nhận hóa đơn");
         it2e3.setPaidAt(LocalDateTime.now().minusDays(8));
-        requestRepository.save(it2e3);
+        requestSeedService.save(it2e3);
         walletService.transfer(WalletOwnerType.PROJECT, project.getId(),
                 WalletOwnerType.USER, empIT2.getId(), M1_5,
                 TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, it2e3.getId(),
@@ -690,7 +679,7 @@ public class DataSeeder implements CommandLineRunner {
                 empIT1, project, openPhase, catTravel,
                 RequestType.ADVANCE, M2, null, RequestStatus.PENDING,
                 "Tạm ứng công tác khảo sát hệ thống tại chi nhánh Hà Nội");
-        requestRepository.save(it1a4);
+        requestSeedService.save(it1a4);
         log.info("   ✅ emp.it1 ADVANCE PENDING 2M (in TL queue)");
 
         // emp.fin1: EXPENSE PAID 2M (travel)
@@ -703,7 +692,7 @@ public class DataSeeder implements CommandLineRunner {
         addHistory(fe2, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Giải ngân sau khi xác nhận chứng từ hội nghị");
         fe2.setPaidAt(LocalDateTime.now().minusDays(6));
-        requestRepository.save(fe2);
+        requestSeedService.save(fe2);
         walletService.transfer(WalletOwnerType.PROJECT, project.getId(),
                 WalletOwnerType.USER, empFin1.getId(), M2,
                 TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, fe2.getId(),
@@ -715,7 +704,7 @@ public class DataSeeder implements CommandLineRunner {
                 empIT2, project, openPhase, catEquip,
                 RequestType.ADVANCE, M3, null, RequestStatus.PENDING,
                 "Tạm ứng trang thiết bị phòng họp mới cho team IT");
-        requestRepository.save(it2a2);
+        requestSeedService.save(it2a2);
         log.info("   ✅ emp.it2 ADVANCE PENDING 3M (in TL queue)");
     }
 
@@ -729,8 +718,8 @@ public class DataSeeder implements CommandLineRunner {
         log.info("── [4] Payroll");
 
         // Period 1 — T5/2026 — COMPLETED
-        if (!payrollPeriodRepository.existsByMonthAndYear(5, 2026)) {
-            PayrollPeriod p1 = payrollPeriodRepository.save(PayrollPeriod.builder()
+        if (!accountingSeedService.existsByMonthAndYear(5, 2026)) {
+            PayrollPeriod p1 = accountingSeedService.save(PayrollPeriod.builder()
                     .periodCode("PR-2026-05")
                     .name("Kỳ lương tháng 5/2026")
                     .month(5).year(2026)
@@ -741,7 +730,7 @@ public class DataSeeder implements CommandLineRunner {
                     .build());
 
             // emp.it1: 20M gross, 1.5M advance deduct, net 18.5M
-            Payslip ps1 = payslipRepository.save(payslip(p1, empIT1, "MK004",
+            Payslip ps1 = accountingSeedService.save(payslip(p1, empIT1, "MK004",
                     bd("20000000"), BigDecimal.ZERO, bd("500000"),
                     BigDecimal.ZERO, M1_5, M18_5, 5, 2026));
             walletService.transfer(WalletOwnerType.COMPANY_FUND, 1L,
@@ -750,7 +739,7 @@ public class DataSeeder implements CommandLineRunner {
                     "Payslip " + ps1.getPayslipCode());
 
             // emp.it2: 18M net
-            Payslip ps2 = payslipRepository.save(payslip(p1, empIT2, "MK005",
+            Payslip ps2 = accountingSeedService.save(payslip(p1, empIT2, "MK005",
                     M18, BigDecimal.ZERO, BigDecimal.ZERO,
                     BigDecimal.ZERO, BigDecimal.ZERO, M18, 5, 2026));
             walletService.transfer(WalletOwnerType.COMPANY_FUND, 1L,
@@ -759,7 +748,7 @@ public class DataSeeder implements CommandLineRunner {
                     "Payslip " + ps2.getPayslipCode());
 
             // emp.sales1: 15M net
-            Payslip ps3 = payslipRepository.save(payslip(p1, empSales1, "MK006",
+            Payslip ps3 = accountingSeedService.save(payslip(p1, empSales1, "MK006",
                     M15, BigDecimal.ZERO, BigDecimal.ZERO,
                     BigDecimal.ZERO, BigDecimal.ZERO, M15, 5, 2026));
             walletService.transfer(WalletOwnerType.COMPANY_FUND, 1L,
@@ -768,7 +757,7 @@ public class DataSeeder implements CommandLineRunner {
                     "Payslip " + ps3.getPayslipCode());
 
             // emp.fin1: 14M net
-            Payslip ps4 = payslipRepository.save(payslip(p1, empFin1, "MK007",
+            Payslip ps4 = accountingSeedService.save(payslip(p1, empFin1, "MK007",
                     M14, BigDecimal.ZERO, BigDecimal.ZERO,
                     BigDecimal.ZERO, BigDecimal.ZERO, M14, 5, 2026));
             walletService.transfer(WalletOwnerType.COMPANY_FUND, 1L,
@@ -777,7 +766,7 @@ public class DataSeeder implements CommandLineRunner {
                     "Payslip " + ps4.getPayslipCode());
 
             // tl.it: 25M net (no deductions for demo clarity)
-            Payslip ps5 = payslipRepository.save(payslip(p1, tlIT, "MK008",
+            Payslip ps5 = accountingSeedService.save(payslip(p1, tlIT, "MK008",
                     M25, BigDecimal.ZERO, BigDecimal.ZERO,
                     BigDecimal.ZERO, BigDecimal.ZERO, M25, 5, 2026));
             walletService.transfer(WalletOwnerType.COMPANY_FUND, 1L,
@@ -786,7 +775,7 @@ public class DataSeeder implements CommandLineRunner {
                     "Payslip " + ps5.getPayslipCode());
 
             // manager.it: 30M net
-            Payslip ps6 = payslipRepository.save(payslip(p1, managerIT, "MK002",
+            Payslip ps6 = accountingSeedService.save(payslip(p1, managerIT, "MK002",
                     M30, BigDecimal.ZERO, BigDecimal.ZERO,
                     BigDecimal.ZERO, BigDecimal.ZERO, M30, 5, 2026));
             walletService.transfer(WalletOwnerType.COMPANY_FUND, 1L,
@@ -795,7 +784,7 @@ public class DataSeeder implements CommandLineRunner {
                     "Payslip " + ps6.getPayslipCode());
 
             // accountant: 20M net
-            Payslip ps7 = payslipRepository.save(payslip(p1, accountant, "MK001",
+            Payslip ps7 = accountingSeedService.save(payslip(p1, accountant, "MK001",
                     M20, BigDecimal.ZERO, BigDecimal.ZERO,
                     BigDecimal.ZERO, BigDecimal.ZERO, M20, 5, 2026));
             walletService.transfer(WalletOwnerType.COMPANY_FUND, 1L,
@@ -804,7 +793,7 @@ public class DataSeeder implements CommandLineRunner {
                     "Payslip " + ps7.getPayslipCode());
 
             // cfo: 50M net
-            Payslip ps8 = payslipRepository.save(payslip(p1, cfo, "MK010",
+            Payslip ps8 = accountingSeedService.save(payslip(p1, cfo, "MK010",
                     M50, BigDecimal.ZERO, BigDecimal.ZERO,
                     BigDecimal.ZERO, BigDecimal.ZERO, M50, 5, 2026));
             walletService.transfer(WalletOwnerType.COMPANY_FUND, 1L,
@@ -816,8 +805,8 @@ public class DataSeeder implements CommandLineRunner {
         }
 
         // Period 2 — T6/2026 — DRAFT
-        if (!payrollPeriodRepository.existsByMonthAndYear(6, 2026)) {
-            payrollPeriodRepository.save(PayrollPeriod.builder()
+        if (!accountingSeedService.existsByMonthAndYear(6, 2026)) {
+            accountingSeedService.save(PayrollPeriod.builder()
                     .periodCode("PR-2026-06")
                     .name("Kỳ lương tháng 6/2026")
                     .month(6).year(2026)
@@ -835,8 +824,8 @@ public class DataSeeder implements CommandLineRunner {
     // ════════════════════════════════════════════════════════════════
 
     private void seedJulyPayrollPeriod() {
-        if (!payrollPeriodRepository.existsByMonthAndYear(7, 2026)) {
-            payrollPeriodRepository.save(PayrollPeriod.builder()
+        if (!accountingSeedService.existsByMonthAndYear(7, 2026)) {
+            accountingSeedService.save(PayrollPeriod.builder()
                     .periodCode("PR-2026-07")
                     .name("Ky luong thang 7/2026")
                     .month(7)
@@ -855,7 +844,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("── [5] Withdrawal requests");
 
         // emp.it1 — COMPLETED 5M
-        WithdrawRequest w1 = withdrawRequestRepository.save(WithdrawRequest.builder()
+        WithdrawRequest w1 = walletSeedService.save(WithdrawRequest.builder()
                 .withdrawCode(codeGen.generate(BusinessCodeType.WITHDRAWAL))
                 .userId(empIT1.getId()).amount(M5)
                 .creditAccount("0011004000005").creditAccountName("DO QUOC BAO")
@@ -870,7 +859,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("   ✅ emp.it1 COMPLETED 5M");
 
         // tl.it — PENDING 10M (funds locked, awaiting accountant execution)
-        withdrawRequestRepository.save(WithdrawRequest.builder()
+        walletSeedService.save(WithdrawRequest.builder()
                 .withdrawCode(codeGen.generate(BusinessCodeType.WITHDRAWAL))
                 .userId(tlIT.getId()).amount(M10)
                 .creditAccount("0011004000009").creditAccountName("HOANG MINH TUAN")
@@ -882,7 +871,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("   ✅ tl.it PENDING 10M (10M locked)");
 
         // manager.it — COMPLETED 15M
-        WithdrawRequest w3 = withdrawRequestRepository.save(WithdrawRequest.builder()
+        WithdrawRequest w3 = walletSeedService.save(WithdrawRequest.builder()
                 .withdrawCode(codeGen.generate(BusinessCodeType.WITHDRAWAL))
                 .userId(managerIT.getId()).amount(M15)
                 .creditAccount("0011004000003").creditAccountName("TRAN THI BICH")
@@ -897,7 +886,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("   ✅ manager.it COMPLETED 15M");
 
         // emp.it2 — REJECTED 2M (accountant từ chối)
-        withdrawRequestRepository.save(WithdrawRequest.builder()
+        walletSeedService.save(WithdrawRequest.builder()
                 .withdrawCode(codeGen.generate(BusinessCodeType.WITHDRAWAL))
                 .userId(empIT2.getId()).amount(M2)
                 .creditAccount("0011004000006").creditAccountName("VU THI LAN")
@@ -910,7 +899,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("   ✅ emp.it2 REJECTED 2M");
 
         // emp.fin1 — CANCELLED 1M (user tự hủy)
-        withdrawRequestRepository.save(WithdrawRequest.builder()
+        walletSeedService.save(WithdrawRequest.builder()
                 .withdrawCode(codeGen.generate(BusinessCodeType.WITHDRAWAL))
                 .userId(empFin1.getId()).amount(M1)
                 .creditAccount("0011004000008").creditAccountName("NGUYEN THI MINH")
@@ -935,28 +924,28 @@ public class DataSeeder implements CommandLineRunner {
         // ADVANCE disbursements are not "spent" until reimbursed.
         // catEquip: it2e1(5M) + tlExp1(1.5M) = 6.5M
         PhaseCategoryBudgetId idEquip = new PhaseCategoryBudgetId(phase.getId(), catEquip.getId());
-        phaseCategoryBudgetRepository.findById(idEquip).ifPresent(b -> {
+        projectSeedService.findById(idEquip).ifPresent(b -> {
             b.addSpent(bd("6500000"));
-            phaseCategoryBudgetRepository.save(b);
+            projectSeedService.save(b);
         });
 
         // catMeals: exp1(500K) + se1(1.5M) = 2M
         PhaseCategoryBudgetId idMeals = new PhaseCategoryBudgetId(phase.getId(), catMeals.getId());
-        phaseCategoryBudgetRepository.findById(idMeals).ifPresent(b -> {
+        projectSeedService.findById(idMeals).ifPresent(b -> {
             b.addSpent(bd("2000000"));
-            phaseCategoryBudgetRepository.save(b);
+            projectSeedService.save(b);
         });
 
         // catTravel: mgExp1(2M) = 2M
         PhaseCategoryBudgetId idTravel = new PhaseCategoryBudgetId(phase.getId(), catTravel.getId());
-        phaseCategoryBudgetRepository.findById(idTravel).ifPresent(b -> {
+        projectSeedService.findById(idTravel).ifPresent(b -> {
             b.addSpent(bd("2000000"));
-            phaseCategoryBudgetRepository.save(b);
+            projectSeedService.save(b);
         });
 
         // ProjectPhase.currentSpent: 6.5M (equip) + 2M (meals) + 2M (travel) = 10.5M
         phase.setCurrentSpent(SEED_SETTLED_SPENT);
-        projectPhaseRepository.save(phase);
+        projectSeedService.save(phase);
 
         // Project counters must match the wallet history the seed just produced:
         //   funded    = 500M initial allocation (DataInitializer) + 80M PROJECT_TOPUP paid
@@ -966,7 +955,7 @@ public class DataSeeder implements CommandLineRunner {
         project.setTotalSpent(SEED_SETTLED_SPENT);
         project.setAvailableBudget(bd("580000000").subtract(SEED_SETTLED_SPENT));
         project.setTotalBudget(bd("700000000"));
-        projectRepository.save(project);
+        projectSeedService.save(project);
 
         log.info("   ✅ catEquip +6.5M, catMeals +2M, catTravel +2M | phase.currentSpent = 10.5M | project 700M/569.5M/10.5M");
     }
@@ -979,7 +968,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("── [5c] Deposit history");
 
         // emp.it1 — COMPLETED 2M (credited to wallet)
-        DepositLog d1 = depositLogRepository.save(DepositLog.builder()
+        DepositLog d1 = walletSeedService.save(DepositLog.builder()
                 .depositCode(codeGen.generate(BusinessCodeType.DEPOSIT))
                 .userId(empIT1.getId())
                 .amount(M2)
@@ -992,7 +981,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("   ✅ emp.it1 deposit COMPLETED 2M");
 
         // emp.it1 — PENDING 500K (awaiting VNPay callback)
-        depositLogRepository.save(DepositLog.builder()
+        walletSeedService.save(DepositLog.builder()
                 .depositCode(codeGen.generate(BusinessCodeType.DEPOSIT))
                 .userId(empIT1.getId())
                 .amount(K500)
@@ -1001,7 +990,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("   ✅ emp.it1 deposit PENDING 500K");
 
         // emp.it2 — COMPLETED 1M
-        DepositLog d3 = depositLogRepository.save(DepositLog.builder()
+        DepositLog d3 = walletSeedService.save(DepositLog.builder()
                 .depositCode(codeGen.generate(BusinessCodeType.DEPOSIT))
                 .userId(empIT2.getId())
                 .amount(M1)
@@ -1014,7 +1003,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("   ✅ emp.it2 deposit COMPLETED 1M");
 
         // emp.sales1 — COMPLETED 800K
-        DepositLog d4 = depositLogRepository.save(DepositLog.builder()
+        DepositLog d4 = walletSeedService.save(DepositLog.builder()
                 .depositCode(codeGen.generate(BusinessCodeType.DEPOSIT))
                 .userId(empSales1.getId())
                 .amount(K800)
@@ -1027,7 +1016,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("   ✅ emp.sales1 deposit COMPLETED 800K");
 
         // emp.fin1 — FAILED 300K (payment cancelled by user)
-        depositLogRepository.save(DepositLog.builder()
+        walletSeedService.save(DepositLog.builder()
                 .depositCode(codeGen.generate(BusinessCodeType.DEPOSIT))
                 .userId(empFin1.getId())
                 .amount(K300)
@@ -1203,7 +1192,7 @@ public class DataSeeder implements CommandLineRunner {
 
     private void notif(User user, String title, String message,
                        NotificationType type, boolean read) {
-        notificationRepository.save(Notification.builder()
+        notificationSeedService.save(Notification.builder()
                 .user(user).title(title).message(message)
                 .type(type).isRead(read)
                 .build());
@@ -1212,7 +1201,7 @@ public class DataSeeder implements CommandLineRunner {
     private void audit(User actor, AuditAction action,
                        String entityName, String entityId,
                        String oldValues, String newValues) {
-        auditLogRepository.save(AuditLog.builder()
+        auditSeedService.save(AuditLog.builder()
                 .traceId(UUID.randomUUID().toString())
                 .actor(actor).action(action)
                 .entityName(entityName).entityId(entityId)
@@ -1225,17 +1214,17 @@ public class DataSeeder implements CommandLineRunner {
     // ════════════════════════════════════════════════════════════════
 
     private User u(String email) {
-        return userRepository.findByEmail(email)
+        return userSeedService.findByEmail(email)
                 .orElseThrow(() -> new IllegalStateException("User not found: " + email));
     }
 
     private Department dept(String code) {
-        return departmentRepository.findByCode(code)
+        return organizationSeedService.findByCode(code)
                 .orElseThrow(() -> new IllegalStateException("Department not found: " + code));
     }
 
     private ExpenseCategory cat(String name) {
-        return expenseCategoryRepository.findByName(name)
+        return projectSeedService.findByName(name)
                 .orElseThrow(() -> new IllegalStateException("Category not found: " + name));
     }
 }
