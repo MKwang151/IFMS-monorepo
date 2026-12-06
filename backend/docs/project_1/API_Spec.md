@@ -3898,166 +3898,31 @@ Cập nhật cấu hình hệ thống. Gửi danh sách key-value cần cập nh
 
 ---
 
-## 8. WEBSOCKET – Real-time Channels
+## 8. REALTIME — Server-Sent Events (SSE)
 
-> **Transport:** SockJS + STOMP over WebSocket (Spring Boot `spring-boot-starter-websocket`).  
-> **Endpoint kết nối:** `wss://api.ifms.vn/ws` — Client gửi `Authorization: Bearer <accessToken>` qua STOMP `CONNECT` header.  
-> **Thư viện FE:** `@stomp/stompjs` + `sockjs-client` (hoặc native WebSocket).  
-> **Quy ước:** Mỗi user subscribe vào các channel riêng theo `userId`. Backend publish message qua `SimpMessagingTemplate.convertAndSendToUser()`.
+> Dự án dùng **SSE** (`text/event-stream`), không dùng WebSocket/STOMP. Client dùng `fetchEventSource`
+> (`@microsoft/fetch-event-source`) để gửi header `Authorization: Bearer <accessToken>` (EventSource gốc không gửi header được).
+> Nguồn: `UserController`, `common/sse/SseService`, `common/sse/SseEventType`.
 
----
+| Endpoint | Ai được subscribe | Nội dung |
+|---|---|---|
+| `GET /users/stream` | Mọi người dùng đã đăng nhập (luồng của chính mình) | thông báo, số dư ví cá nhân, giao dịch mới |
+| `GET /users/project/{projectId}/stream` | Trưởng nhóm (`REQUEST_APPROVE_TEAM_LEADER`) phụ trách đúng dự án đó | số dư ví dự án |
+| `GET /users/department/{departmentId}/stream` | Manager (`REQUEST_APPROVE_PROJECT_TOPUP`) của đúng phòng ban đó | số dư ví phòng ban |
+| `GET /users/company-fund/stream` | Người có quyền `WALLET_VIEW_ALL` (CFO, Kế toán) | số dư quỹ công ty |
 
-### Channel 1: `/user/queue/wallet` — Live Wallet Balance
+Không đủ quyền → `403` với body `ApiResponse` JSON (trước đây là 500, AUD-09/AUD-10).
 
-**Mục đích:** Cập nhật số dư ví real-time khi có giao dịch thành công (giải ngân, chi lương, nạp tiền, rút tiền).
+**Sự kiện (`event:`):**
+| Tên | Khi nào | `data` |
+|---|---|---|
+| `connected` | ngay sau khi mở luồng | thông tin kết nối |
+| `notification` | có thông báo mới (đã lưu DB trước khi đẩy) | `NotificationResponse` |
+| `wallet.updated` | số dư ví thay đổi (giải ngân, chi lương, nạp, rút, cấp vốn) | ví sau thay đổi |
+| `transaction.created` | phát sinh giao dịch mới trên ví | giao dịch |
 
-**Trigger (Backend publish khi):**
-- `POST /accountant/disbursements/:id/disburse` → employee nhận tiền
-- `POST /accountant/payroll/:periodId/run` → batch publish cho tất cả employee có payslip
-- `POST /wallet/withdraw` → chính user rút tiền (confirm từ gateway callback)
-- Webhook deposit (nạp tiền qua VietQR) → confirm từ payment gateway
-- `SYSTEM_ADJUSTMENT` transaction được tạo
-
-**Subscribe:** `/user/queue/wallet`  
-> STOMP route tự động prefix `/user/{userId}` — mỗi user chỉ nhận message của mình.
-
-**Message payload:**
-```json
-{
-  "type": "WALLET_UPDATED",
-  "data": {
-    "walletId": 1,
-    "balance": 20000000,
-    "pendingBalance": 0,
-    "debtBalance": 0,
-    "version": 12,
-    "transaction": {
-      "id": 501,
-      "transactionCode": "TXN-8829145A",
-      "type": "PAYSLIP_PAYMENT",
-      "status": "SUCCESS",
-      "amount": 15000000,
-      "balanceAfter": 20000000,
-      "referenceType": "PAYSLIP",
-      "referenceId": 42,
-      "description": "Lương T02/2026",
-      "createdAt": "2026-02-25T10:00:00"
-    }
-  },
-  "timestamp": "2026-02-25T10:00:00"
-}
-```
-> `balance`, `pendingBalance`, `debtBalance`, `version`: snapshot mới nhất từ `wallets` sau giao dịch.  
-> `transaction`: thông tin giao dịch vừa SUCCESS — FE dùng để hiển thị toast/animation.  
-> `transaction.type`: xác định loại hiệu ứng — `PAYSLIP_PAYMENT` / `REQUEST_PAYMENT` → "Ting ting" + flash xanh lá, `WITHDRAW` → flash cam, `DEPOSIT` → flash xanh dương.
-
-**FE xử lý:**
-1. Nhận message → cập nhật wallet state (Redux/Zustand) → re-render số dư.
-2. Hiển thị toast notification: _"+ 15.000.000đ — Lương T02/2026"_.
-3. Animate số dư (count-up từ giá trị cũ → giá trị mới).
-4. Phát âm thanh "Ting ting" (nếu `amount > 0`).
-5. Cập nhật `version` để đảm bảo Optimistic Lock consistency.
-
----
-
-### ~~Channel 2: `/user/queue/requests`~~ — ĐÃ XÓA (v3.3+)
-
-> ⚠ **Deprecated:** Kênh STOMP `REQUEST_STATUS_CHANGED` đã bị loại bỏ kể từ v3.3 khi hệ thống chuyển sang **Server-Sent Events (SSE)**.  
-> Backend **không còn emit** event riêng cho request status changes.  
-> Frontend tự **refetch** list/detail sau mỗi action approve/reject/disburse.  
->
-> Xem §15 (SSE Realtime) để biết các events hiện tại: `wallet.updated`, `transaction.created`, `notification`.
->
-> **Status enum đúng hiện tại:**  
-> `PENDING` → `APPROVED_BY_TEAM_LEADER` → `PAID` (Flow 1)  
-> `PENDING` → `APPROVED_BY_MANAGER` → `PAID` (Flow 2)  
-> `PENDING` → `APPROVED_BY_CFO` → `PAID` (Flow 3)
-> `previousStatus` / `newStatus`: trạng thái trước/sau — FE dùng để animate badge transition.  
-> `actor`: người thực hiện action — hiển thị trong toast _"Le Van Minh đã duyệt đơn REQ-IT-2602-001"_.  
-> `rejectReason`: chỉ có khi `newStatus = REJECTED`.  
-> `approvedAmount`: chỉ có khi approve (có thể khác `amount` gốc).  
-> `comment`: ghi chú từ người duyệt. Nullable.
-
-**FE xử lý:**
-1. Nhận message → cập nhật request status trong state/cache.
-2. Nếu đang ở trang request detail (`/requests/101`) → animate badge color transition (vàng → xanh / đỏ).
-3. Nếu đang ở trang request list → cập nhật row tương ứng + update request summary counters.
-4. Hiển thị toast: _"Đơn REQ-IT-2602-001 đã được duyệt bởi Le Van Minh"_.
-5. Cập nhật notification badge (unread +1).
-
----
-
-### Channel 3: `/user/queue/notifications` — Live Notifications
-
-**Mục đích:** Push notification real-time (thay vì polling `GET /notifications`).
-
-**Trigger:** Mỗi khi Backend tạo record mới trong bảng `notifications`.
-
-**Subscribe:** `/user/queue/notifications`
-
-**Message payload:**
-```json
-{
-  "type": "NEW_NOTIFICATION",
-  "data": {
-    "id": 55,
-    "type": "REQUEST_APPROVED",
-    "title": "Request Approved",
-    "message": "Your request REQ-IT-2602-001 has been approved by manager",
-    "isRead": false,
-    "refId": 101,
-    "refType": "REQUEST",
-    "createdAt": "2026-02-25T10:30:00"
-  },
-  "timestamp": "2026-02-25T10:30:00"
-}
-```
-> Payload giống 1 item trong `GET /notifications` response.  
-> FE nhận → prepend vào notification list + tăng `unreadCount` badge.
-
----
-
-### Backend Implementation Notes
-
-**Spring Boot config:**
-```
-// WebSocketConfig.java
-@EnableWebSocketMessageBroker
-- Registry: /ws (SockJS fallback)
-- Application prefix: /app
-- User destination prefix: /user
-- STOMP broker: /queue, /topic
-```
-
-**Publish pattern:**
-```java
-// Khi disbursement thành công:
-messagingTemplate.convertAndSendToUser(
-    userId.toString(),          // username = userId
-    "/queue/wallet",            // destination
-    walletUpdateMessage         // payload
-);
-
-// Khi request status thay đổi:
-messagingTemplate.convertAndSendToUser(
-    requesterId.toString(),
-    "/queue/requests",
-    requestStatusMessage
-);
-
-// Batch payroll (50 người):
-payslips.forEach(payslip -> {
-    messagingTemplate.convertAndSendToUser(
-        payslip.getUserId().toString(),
-        "/queue/wallet",
-        buildWalletMessage(payslip)
-    );
-});
-```
-
-**Authentication:** Intercept STOMP `CONNECT` frame → extract JWT from header → validate → set `Principal.name = userId`. Reject nếu token invalid/expired.
-
-**Reconnection:** FE xử lý auto-reconnect (exponential backoff: 1s → 2s → 4s → 8s → max 30s). Khi reconnect thành công → gọi `GET /wallet` + `GET /notifications` để sync lại state (tránh miss message khi offline).
+Đẩy SSE là best-effort: người dùng offline thì bỏ qua; thông báo vẫn còn trong DB và được lấy lại qua `GET /notifications`
+khi kết nối lại.
 
 ---
 
@@ -4136,3 +4001,27 @@ Request: `{ "conversationId": null, "message": "Có request nào đang chờ tô
 ```
 
 ### POST `/admin/chatbot/reindex` (ADMIN) → `{ "chunksIndexed": 120 }`
+
+---
+
+## 10. Thay đổi hợp đồng API sau audit 12/2026
+
+Chi tiết lỗi gốc ở `backend/docs/audit-report-2026-12.md`.
+
+| Khu vực | Trước | Sau |
+|---|---|---|
+| Sai PIN giao dịch (mọi endpoint cần PIN) | 401 (FE tưởng hết phiên → refresh rồi gửi lại) | **400** `INVALID_PIN` |
+| Truy cập tài nguyên của người khác (request, ví, luồng SSE…) | 401 | **403** `FORBIDDEN` |
+| Đường dẫn không tồn tại | 500 | **404** |
+| Tham số sai kiểu (`/requests/abc`), multipart hỏng | 500 | **400** |
+| `POST /auth/refresh` | refresh token dùng được như access token và ngược lại; lỗi → 500 | token có claim `typ` (access/refresh), dùng sai loại → 401; refresh chạy trong transaction. Refresh token phát hành trước bản vá không có `typ` → phải đăng nhập lại 1 lần |
+| `POST /auth/forgot-password` | mật khẩu mới lưu dạng rõ trong Redis; email không tồn tại → 404 | mật khẩu chờ được băm; **mật khẩu mới ≥ 8 ký tự**; email không tồn tại vẫn trả **200** (chống dò email) |
+| `POST /auth/forgot-password/verify` | OTP nhập sai không giới hạn; thiếu `otp` → 500 | OTP bị huỷ sau `app.auth.otp.max-attempts` (mặc định 5) lần sai; thiếu trường → 400 |
+| PIN | `PIN_MAX_RETRY` / `PIN_LOCK_MINUTES` trong SystemConfig bị bỏ qua | áp dụng từ SystemConfig; nhập sai PIN hiện tại khi đổi PIN cũng bị đếm |
+| `PUT /admin/system-configs/{key}` | nhận mọi giá trị | kiểm tra kiểu/khoảng giá trị → 400 nếu sai |
+| Chế độ bảo trì (`SYSTEM_MAINTENANCE_MODE=true`) | không có tác dụng | **503** cho mọi request nghiệp vụ; Admin và callback cổng thanh toán (VNPay IPN/return) được miễn |
+| VNPay IPN | không đối chiếu số tiền | số tiền lệch → `RspCode=04`, không cộng tiền; khoá dòng deposit khi xử lý |
+| Rút tiền (MockBank) | execute đồng thời trừ ví 2 lần; mã trùng `09` của giao dịch FAILED bị coi là thành công | khoá dòng withdraw; chỉ coi trùng là thành công khi giao dịch gốc thành công |
+| `POST /notifications/test` | ai cũng gửi được thông báo cho người khác | **đã xoá** |
+| `POST /team-leader/projects/{id}/phases` | chấp nhận ngày kết thúc < ngày bắt đầu | 400 |
+| Luồng SSE ví dự án / phòng ban | mọi TL/Manager xem được mọi dự án/phòng ban | chỉ TL của dự án / Manager của phòng ban đó; sai → 403 JSON |
