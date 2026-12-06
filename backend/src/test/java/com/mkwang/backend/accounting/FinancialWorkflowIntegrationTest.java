@@ -145,10 +145,10 @@ class FinancialWorkflowIntegrationTest {
         assertEquals(0,cost().compareTo(money("100")));assertEquals(0,userCash().signum());
         requests.payExpense(id,actorId(),new DisburseRequest(PIN,"Refund employee",List.of()));
         assertEquals(0,cost().compareTo(money("100")));assertEquals(0,userCash().compareTo(money("100")));
-        var reversed=corrections.reverse(journal("EXPENSE_PAID",id),new ReverseAccountingJournalRequest("Invalid evidence confirmed by accountant",PIN,LocalDate.now(),null));
+        var reversed=corrections.reverse(journal("EXPENSE_PAID",id),new ReverseAccountingJournalRequest("Invalid evidence confirmed by accountant",PIN,LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")),null));
         assertEquals(2,reversed.size());assertEquals(0,cost().signum());assertEquals(0,userCash().signum());
         assertEquals(RequestStatus.REVERSED,tx.execute(s->em.find(Request.class,id).getStatus()));
-        assertEquals(1,corrections.reverse(journal("EXPENSE_PAID",id),new ReverseAccountingJournalRequest("Idempotent retry after timeout",PIN,LocalDate.now(),null)).size());
+        assertEquals(1,corrections.reverse(journal("EXPENSE_PAID",id),new ReverseAccountingJournalRequest("Idempotent retry after timeout",PIN,LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")),null)).size());
     }
     @Test void advanceSettlementReturnAndPayrollKeepCostAndCashSeparate() {
         Long req=approved(RequestType.ADVANCE,"1000",null,false);login("ACCOUNTANT");requests.disburse(req,actorId(),new DisburseRequest(PIN,"Advance",List.of()));Long aid=advance(req);
