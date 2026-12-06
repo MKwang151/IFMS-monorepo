@@ -347,6 +347,8 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
             );
         }
 
+        assertDateRange(request.startDate(), request.endDate());
+
         String phaseCode = businessCodeGenerator.generate(BusinessCodeType.PHASE, request.name());
 
         boolean shouldBecomeCurrent = project.getCurrentPhase() == null;
@@ -427,6 +429,7 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
         }
 
         if (request.endDate() != null) {
+            assertDateRange(phase.getStartDate(), request.endDate());
             phase.setEndDate(request.endDate());
         }
 
@@ -680,6 +683,12 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
     private Project getProjectOrThrow(Long projectId) {
         return projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project", "id", projectId));
+    }
+
+    private void assertDateRange(LocalDate startDate, LocalDate endDate) {
+        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+            throw new BadRequestException("Ngày kết thúc giai đoạn (" + endDate + ") không được trước ngày bắt đầu (" + startDate + ")");
+        }
     }
 
     private void assertLeaderOf(Long userId, Long projectId) {
