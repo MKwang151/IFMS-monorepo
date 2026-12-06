@@ -1,6 +1,7 @@
 package com.mkwang.backend.modules.auth.security;
 
 import com.mkwang.backend.common.exception.InternalSystemException;
+import com.mkwang.backend.modules.config.service.SystemConfigService;
 
 import com.mkwang.backend.modules.user.entity.User;
 import com.mkwang.backend.modules.user.repository.UserRepository;
@@ -42,7 +43,9 @@ public class JwtService {
     private final SecretKey signingKey;
     private final JwtParser jwtParser;
     private final long jwtExpiration;
+    /** Fallback (ms) từ application.yml khi SystemConfig JWT_REFRESH_EXPIRY_DAYS chưa có. */
     private final long refreshExpiration;
+    private final SystemConfigService systemConfigService;
 
     private static final String TOKEN_VERSION_PREFIX = "token_ver:";
     private static final String VERSION_CLAIM = "ver";
@@ -53,6 +56,7 @@ public class JwtService {
 
     public JwtService(
             UserRepository userRepository,
+            SystemConfigService systemConfigService,
             StringRedisTemplate redisTemplate,
             @Value("${application.security.jwt.secret-key}") String secretKey,
             @Value("${application.security.jwt.expiration}") long jwtExpiration,
@@ -61,6 +65,7 @@ public class JwtService {
         this.redisTemplate = redisTemplate;
         this.jwtExpiration = jwtExpiration;
         this.refreshExpiration = refreshExpiration;
+        this.systemConfigService = systemConfigService;
 
         if (secretKey == null || secretKey.isBlank()) {
             // No default in application.yml on purpose: the signing key must come from the environment.
@@ -119,7 +124,7 @@ public class JwtService {
     }
 
     public String generateRefreshToken(UserDetails userDetails, int tokenVersion) {
-        return buildToken(userDetails, tokenVersion, refreshExpiration, TYPE_REFRESH);
+        return buildToken(userDetails, tokenVersion, getRefreshExpiration(), TYPE_REFRESH);
     }
 
     private String buildToken(UserDetails userDetails, int tokenVersion, long expiration, String type) {
@@ -199,7 +204,7 @@ public class JwtService {
     public void cacheTokenVersion(Long userId, int version) {
         String key = TOKEN_VERSION_PREFIX + userId;
         redisTemplate.opsForValue().set(key, String.valueOf(version),
-                refreshExpiration, TimeUnit.MILLISECONDS);
+                getRefreshExpiration(), TimeUnit.MILLISECONDS);
         log.debug("Cached token version: userId={}, version={}", userId, version);
     }
 
@@ -240,5 +245,13 @@ public class JwtService {
     // ── Getters ────────────────────────────────────────────────
 
     public long getJwtExpiration() { return jwtExpiration; }
-    public long getRefreshExpiration() { return refreshExpiration; }
+    /**
+     * Hạn refresh token (ms). Admin cấu hình qua SystemConfig JWT_REFRESH_EXPIRY_DAYS (cache Redis);
+     * {@code application.security.jwt.refresh-token.expiration} chỉ là mặc định. Áp dụng cho token phát hành mới.
+     */
+    public long getRefreshExpiration() {
+        long fallbackDays = Math.max(1, TimeUnit.MILLISECONDS.toDays(refreshExpiration));
+        long days = systemConfigService.getAsLong("JWT_REFRESH_EXPIRY_DAYS", fallbackDays);
+        return days > 0 ? TimeUnit.DAYS.toMillis(days) : refreshExpiration;
+    }
 }

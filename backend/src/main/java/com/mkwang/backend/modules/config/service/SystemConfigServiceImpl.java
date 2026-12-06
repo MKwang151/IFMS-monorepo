@@ -49,6 +49,7 @@ public class SystemConfigServiceImpl implements SystemConfigService {
     // ══════════════════════════════════════════════════════════════════
 
     @Override
+    @PreAuthorize("hasAuthority('SYSTEM_CONFIG_MANAGE')")
     @Transactional(readOnly = true)
     public List<SystemConfig> getAll() {
         return systemConfigRepository.findAll();
@@ -146,9 +147,11 @@ public class SystemConfigServiceImpl implements SystemConfigService {
      * @CachePut: luôn ghi vào Redis sau khi lưu DB — bỏ qua cache cũ.
      */
     @Override
+    @PreAuthorize("hasAuthority('SYSTEM_CONFIG_MANAGE')")
     @CachePut(cacheNames = CACHE_NAME, key = "#key")
     @Transactional
     public String set(String key, String value, String description) {
+        validateValue(key, value);
         SystemConfig config = systemConfigRepository.findById(key)
                 .orElse(SystemConfig.builder()
                         .key(key)
@@ -165,6 +168,7 @@ public class SystemConfigServiceImpl implements SystemConfigService {
      * Throw ResourceNotFoundException nếu key không tồn tại.
      */
     @Override
+    @PreAuthorize("hasAuthority('SYSTEM_CONFIG_MANAGE')")
     @CachePut(cacheNames = CACHE_NAME, key = "#key")
     @Transactional
     public String update(String key, String value) {
@@ -182,15 +186,25 @@ public class SystemConfigServiceImpl implements SystemConfigService {
     // ══════════════════════════════════════════════════════════════════
 
     @Override
+    @PreAuthorize("hasAuthority('SYSTEM_CONFIG_MANAGE')")
     @CacheEvict(cacheNames = CACHE_NAME, key = "#key")
     public void evict(String key) {
         log.info("[SystemConfig] Cache evicted for key='{}'", key);
     }
 
     @Override
+    @PreAuthorize("hasAuthority('SYSTEM_CONFIG_MANAGE')")
     @CacheEvict(cacheNames = CACHE_NAME, allEntries = true)
     public void evictAll() {
         log.info("[SystemConfig] Cache cleared — all system_configs entries evicted");
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority('SYSTEM_CONFIG_MANAGE')")
+    @Transactional(readOnly = true)
+    public SystemConfig getForAdmin(String key) {
+        return systemConfigRepository.findById(key)
+                .orElseThrow(() -> new ResourceNotFoundException("SystemConfig", "key", key));
     }
 
     @Override
@@ -221,16 +235,30 @@ public class SystemConfigServiceImpl implements SystemConfigService {
     // VALUE VALIDATION — configs are read by money/security code paths, a typo must not reach them
     // ══════════════════════════════════════════════════════════════════
 
+    /** Khoá chỉ đọc và giá trị duy nhất được chấp nhận. */
+    private static final Map<String, String> READ_ONLY_VALUES = Map.of("DEFAULT_CURRENCY", "VND");
+    private static final Set<String> READ_ONLY_KEYS = READ_ONLY_VALUES.keySet();
     private static final Set<String> BOOLEAN_KEYS = Set.of("PAYROLL_ADVANCE_NETTING", "SYSTEM_MAINTENANCE_MODE");
-    private static final Set<String> POSITIVE_INT_KEYS = Set.of(
-            "MAX_ATTACHMENT_SIZE_MB", "MAX_ATTACHMENT_COUNT", "JWT_REFRESH_EXPIRY_DAYS", "NOTIFICATION_RETAIN_DAYS");
+    /** Miền giá trị khớp với trang Cấu hình hệ thống của FE (admin/settings). */
+    private static final Map<String, int[]> INT_RANGES = Map.of(
+            "MAX_ATTACHMENT_SIZE_MB", new int[]{1, 100},
+            "MAX_ATTACHMENT_COUNT", new int[]{1, 20},
+            "JWT_REFRESH_EXPIRY_DAYS", new int[]{1, 365},
+            "NOTIFICATION_RETAIN_DAYS", new int[]{1, 365});
 
     private void validateValue(String key, String value) {
         if (value == null || value.isBlank()) {
             throw new BadRequestException("Giá trị cấu hình '" + key + "' không được để trống");
         }
         String v = value.trim();
-        if (BOOLEAN_KEYS.contains(key)) {
+        if (READ_ONLY_KEYS.contains(key)) {
+            // Toàn bộ sổ cái, cổng VNPay, MockBank và cột tiền chỉ dùng VND; đổi giá trị này không có tác dụng
+            // mà chỉ gây hiểu nhầm, nên khoá ở đây.
+            if (!v.equals(READ_ONLY_VALUES.get(key))) {
+                throw new BadRequestException("'" + key + "' là cấu hình chỉ đọc: hệ thống chỉ hỗ trợ "
+                        + READ_ONLY_VALUES.get(key));
+            }
+        } else if (BOOLEAN_KEYS.contains(key)) {
             if (!v.equals("true") && !v.equals("false")) {
                 throw new BadRequestException("'" + key + "' chỉ nhận true hoặc false");
             }
@@ -238,8 +266,8 @@ public class SystemConfigServiceImpl implements SystemConfigService {
             requireIntInRange(key, v, 1, 20);
         } else if ("PIN_LOCK_MINUTES".equals(key)) {
             requireIntInRange(key, v, 1, 1440);
-        } else if (POSITIVE_INT_KEYS.contains(key)) {
-            requireIntInRange(key, v, 1, Integer.MAX_VALUE);
+        } else if (INT_RANGES.containsKey(key)) {
+            requireIntInRange(key, v, INT_RANGES.get(key)[0], INT_RANGES.get(key)[1]);
         } else if (key.startsWith("WITHDRAW_LIMIT_") || key.startsWith("FUND_HEALTH_THRESHOLD_")) {
             try {
                 if (new BigDecimal(v).signum() < 0) {

@@ -211,6 +211,11 @@ app:
     # Giữ phase demo PH-IMPL-02 luôn ACTIVE (ngày tính theo hôm nay) để luôn tạo được yêu cầu chi
     keep-active-phase: ${DEMO_KEEP_ACTIVE_PHASE:false}
     active-phase-days-ahead: ${DEMO_ACTIVE_PHASE_DAYS_AHEAD:90}
+  payroll:
+    advance-netting: ${PAYROLL_ADVANCE_NETTING_DEFAULT:true} # mặc định khi SystemConfig PAYROLL_ADVANCE_NETTING chưa có
+  request:
+    max-attachment-count: ${REQUEST_MAX_ATTACHMENT_COUNT:5} # mặc định khi SystemConfig MAX_ATTACHMENT_COUNT chưa có
+    max-attachment-size-mb: ${REQUEST_MAX_ATTACHMENT_SIZE_MB:10} # mặc định khi SystemConfig MAX_ATTACHMENT_SIZE_MB chưa có
   notification:
     cleanup-cron: ${NOTIFICATION_CLEANUP_CRON:0 0 0 * * *} # Lịch dọn notification đã đọc (00:00 mỗi ngày)
     retain-days: ${NOTIFICATION_RETAIN_DAYS_DEFAULT:90} # Mặc định khi SystemConfig NOTIFICATION_RETAIN_DAYS chưa có: chỉ xoá thông báo đã đọc cũ hơn N ngày

@@ -78,6 +78,7 @@ public class PayrollManagementServiceImpl implements PayrollManagementService {
     private final BusinessCodeGenerator businessCodeGenerator;
     private final UserProfileRepository userProfileRepository;
     private final RequestService requestService;
+    private final PayrollNettingPolicy nettingPolicy;
     private final AccountingJournalService accountingJournalService;
     private final WalletService walletService;
     private final NotificationPublisher notificationPublisher;
@@ -241,6 +242,7 @@ public class PayrollManagementServiceImpl implements PayrollManagementService {
 
         List<AutoNettingSummaryEntryResponse> summary = new ArrayList<>();
         BigDecimal totalAdvanceDeducted = BigDecimal.ZERO;
+        boolean nettingEnabled = nettingPolicy.isEnabled();
 
         for (Payslip payslip : period.getPayslips().stream()
                 .sorted(java.util.Comparator.comparing(p -> p.getUser().getId())).toList()) {
@@ -252,17 +254,18 @@ public class PayrollManagementServiceImpl implements PayrollManagementService {
                     .add(safe(payslip.getAllowance()))
                     .subtract(safe(payslip.getDeduction()));
 
-            BigDecimal cap = grossBeforeAdvance
-                    .multiply(BigDecimal.valueOf(0.5))
-                    .setScale(2, RoundingMode.HALF_UP);
-
-            BigDecimal deductedAmount = outstandingDebt.min(cap);
+            // PAYROLL_ADVANCE_NETTING=false → không cấn trừ (deducted = 0), nợ tạm ứng giữ nguyên
+            BigDecimal deductedAmount = nettingEnabled
+                    ? outstandingDebt.min(nettingPolicy.cap(grossBeforeAdvance))
+                    : BigDecimal.ZERO;
             payslip.setAdvanceDeduct(deductedAmount);
             payslip.setFinalNetSalary(grossBeforeAdvance.subtract(deductedAmount));
 
             if (outstandingDebt.compareTo(BigDecimal.ZERO) > 0) {
                 BigDecimal remainingDebt = outstandingDebt.subtract(deductedAmount);
-                String note = deductedAmount.compareTo(outstandingDebt) >= 0
+                String note = !nettingEnabled
+                        ? "Advance netting disabled (PAYROLL_ADVANCE_NETTING=false) — no deduction"
+                        : deductedAmount.compareTo(outstandingDebt) >= 0
                         ? "Full clearance"
                         : "Partial deduction — capped at 50% net salary";
 
@@ -287,7 +290,8 @@ public class PayrollManagementServiceImpl implements PayrollManagementService {
                 period.getId(),
                 period.getPeriodCode(),
                 totalAdvanceDeducted,
-                summary
+                summary,
+                nettingEnabled
         );
     }
 
@@ -324,8 +328,8 @@ public class PayrollManagementServiceImpl implements PayrollManagementService {
             BigDecimal earnings = safe(payslip.getBaseSalary()).add(safe(payslip.getBonus()))
                     .add(safe(payslip.getAllowance())).subtract(safe(payslip.getDeduction()));
             BigDecimal offset = safe(payslip.getAdvanceDeduct());
-            BigDecimal expectedOffset = requestService.getTotalOutstandingDebt(payslip.getUser().getId())
-                    .min(earnings.multiply(new BigDecimal("0.5")).setScale(2,RoundingMode.HALF_UP));
+            BigDecimal expectedOffset = nettingPolicy.offset(
+                    requestService.getTotalOutstandingDebt(payslip.getUser().getId()), earnings);
             if (offset.compareTo(expectedOffset) != 0 || earnings.signum() < 0 || offset.signum() < 0 || offset.compareTo(earnings.multiply(new BigDecimal("0.5")).setScale(2,RoundingMode.HALF_UP)) > 0
                     || offset.compareTo(requestService.getTotalOutstandingDebt(payslip.getUser().getId())) > 0
                     || earnings.subtract(offset).compareTo(safe(payslip.getFinalNetSalary())) != 0) {

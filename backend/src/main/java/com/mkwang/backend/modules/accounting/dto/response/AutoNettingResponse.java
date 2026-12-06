@@ -7,5 +7,7 @@ public record AutoNettingResponse(
         Long periodId,
         String periodCode,
         BigDecimal totalAdvanceDeducted,
-        List<AutoNettingSummaryEntryResponse> summary
+        List<AutoNettingSummaryEntryResponse> summary,
+        /** false khi SystemConfig PAYROLL_ADVANCE_NETTING=false: không cấn trừ nợ tạm ứng trong kỳ này. */
+        boolean nettingEnabled
 ) {}

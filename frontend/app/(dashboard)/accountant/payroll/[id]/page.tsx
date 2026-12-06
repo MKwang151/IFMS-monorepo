@@ -440,6 +440,11 @@ export default function AccountantPayrollDetailPage({ params }: PageProps) {
                   </tbody>
                 </table>
               </div>
+              {nettingResult.nettingEnabled === false && (
+                <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  Cấn trừ tạm ứng qua lương đang tắt (cấu hình PAYROLL_ADVANCE_NETTING). Kỳ lương này không trừ nợ tạm ứng.
+                </p>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <SummaryStat label="Tổng tạm ứng đã trừ" value={formatCurrency(nettingResult.totalAdvanceDeducted)} tone="text-amber-700" />
                 <SummaryStat label="Tổng thực lĩnh" value={formatCurrency(netTotal)} tone="text-emerald-700" />
