@@ -57,5 +57,6 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 - Nghiệm thu với engine thật (DB mới): đọc chứng từ ĐẠT (`out/receipt-acceptance-gemini.md`), Q/A 26/26
   (`out/chatbot-qa-gemini.md`; 3 câu trả lời theo fallback RULE do 429), quét lộ 0 (`out/leak-sweep-gemini.md`).
 - 429: engine trả 429 liên tục cho model chính (≈40 lần/lượt Q/A); model dự phòng gánh phần lớn. Lượt E2E trình
-  duyệt với engine thật rơi đúng lúc mọi model 429 (`out/e2e-report-gemini-429.md`) → dừng gọi thêm theo chỉ dẫn;
+  duyệt với engine thật CHƯA ĐẠT (`out/e2e-report-gemini-429.md`): 429 + timeout 45s ở model dự phòng + proxy Next 30s;
+  đã sửa proxyTimeout, link giả, check xoá hội thoại;
   E2E đầy đủ ĐẠT ở chế độ mock (`out/e2e-report.md`).

@@ -1,4 +1,10 @@
-> Lượt E2E với engine thật (AI_PROVIDER=gemini) lúc ~16:12 UTC, trong lúc engine trả 429 liên tục cho cả model chính và dự phòng. Các bước đọc hoá đơn trên UI rơi vào thông báo trung tính 'IFMS AI đang bận…' (đúng thiết kế fallback). Sau lượt này đã sửa: link giả do engine tự viết, check xoá hội thoại khi có nhiều trang. Theo chỉ dẫn, không chạy lại để tránh gọi thêm khi đang 429.
+> Lượt E2E với engine thật (AI_PROVIDER=gemini) lúc ~16:12 UTC — **CHƯA ĐẠT (5 lỗi)**. Nguyên nhân theo log:
+> - Đọc hoá đơn trên UI: model chính trả 429, model dự phòng hết thời gian đọc (45s). Tổng thời gian vượt timeout 30s
+>   mặc định của proxy Next.js (`/api` rewrite), nên FE nhận lỗi trước khi backend kịp trả "IFMS AI đang bận…".
+>   Đã sửa: `experimental.proxyTimeout = 120000` trong `frontend/next.config.ts`.
+> - Thẻ duyệt của Manager: engine tự viết link giả `[Mở trang Phê duyệt](navigate)` → đã sửa (lọc đầu ra + prompt).
+> - Check xoá hội thoại đếm `<li>` trên danh sách phân trang → đã sửa (đếm tổng qua API).
+> Các bản sửa đã kiểm lại ở chế độ mock; lượt chạy lại với engine thật được ghi ở cuối báo cáo cuối cùng.
 
 # E2E trình duyệt — 2026-12-06T16:14:04.227Z
 FE http://localhost:3000 · API http://localhost:8080/api/v1 · Chrome /usr/bin/google-chrome · qua proxy
