@@ -261,3 +261,26 @@ ba55388 fix(deposit): reject VNPay IPN with a mismatched amount (RspCode 04) and
 - Hai quan sát về ngân sách dự án (cột ngân sách không giảm khi giải ngân tạm ứng; ví dự án ≠ ngân sách đã cấp sau khi trừ
   tạm ứng qua lương) là **theo thiết kế**, xem §5 mục 3–4; harness kiểm bằng công thức tương ứng thay vì so bằng nhau.
 - Engine thật tại HEAD (sau BUG-16..19): đọc chứng từ **ĐẠT** (0 lỗi), Q/A **26/26** (21 AI / 5 FIXED), thẻ hành động **5/5**, quét lộ **0**.
+
+## 9. Đối chiếu Phần 1 của đặc tả với bằng chứng (tại HEAD, DB mới)
+
+| Mục Phần 1 (`goal-ai-audit.md`) | Kiểm bằng | Kết quả |
+|---|---|---|
+| 1. Hạ tầng, MockBank, Flyway sạch, compile, FE build + lint | log khởi động DB mới; `mvn test`; `npm run build` / `npm run lint` | 41 migration, DataSeeder OK; 32/32; exit 0 / exit 0 |
+| 2. Đăng nhập, đăng xuất, quên/đặt lại mật khẩu, PIN | harness §0–1 | 15 + 54 PASS |
+| 2. Flow 1/2/3 + SoD; tạm ứng/hoàn ứng | harness §2–4 (SoD: EMPLOYEE/MANAGER/ACCOUNTANT/TL duyệt sai bước → 403) | 20 + 35 + 69 PASS |
+| 2. Cấp vốn phòng ban/dự án/giai đoạn/danh mục | harness §2–3 | PASS |
+| 2. Bảng lương, phiếu lương | harness §5 | 31 PASS |
+| 2. Nạp VNPay (IPN chữ ký hợp lệ, thất bại, gửi lại, sai chữ ký, sai số tiền) | harness §6 | 15 PASS |
+| 2. Rút qua MockBank SUCCESS / FAILED | harness §7 / `--mode bank-failed` (MockBank FAILED :8092) | 23 PASS / 21 PASS (`out/api_audit_final_8_bank_failed_head.txt`) |
+| 2. Thông báo SSE | harness §8 | 19 PASS |
+| 2. Audit log, system config, dashboard, xuất bảng tính, bảo trì, giới hạn đính kèm | harness §9 | 99 + 2 PASS |
+| 2. Ca âm: sai quyền, vượt ngân sách, số dư không đủ, gửi lại 2 lần, dữ liệu sai | rải trong §1–9 (37 dòng 403, 14 dòng vượt/không đủ, 13 dòng idempotency/gửi lại) | PASS |
+| 3. Bất biến sổ cái sau mỗi luồng tiền; FLOAT_MAIN vs MockBank theo thiết kế | `check-invariants.sh` sau từng phần (13 lần) + §10 | `TONG_VI_PHAM=0`; chênh FLOAT_MAIN ghi ở §5 mục 1 |
+| 3. VNPAY_RETURN_URL | `application.yml` mặc định `http://localhost:3000/payment/vnpay/result` | đã sửa (cổng Next.js) |
+| 4. E2E trình duyệt từng vai trò | `frontend/e2e/ifms-e2e.mjs` | 45/45 (mock), 43/43 (engine thật, trước khi thêm 2 bước đính kèm) |
+| 5. Bug tìm thấy → sửa, chạy lại, ghi báo cáo | §3, §4, §8 | AUD-01..17, O-1..O-11, BUG-05..19: tất cả đã sửa |
+
+Tổng harness tại HEAD: **390 PASS / 0 FAIL** (`out/api_audit_final_7_head.txt`) + bank-failed **21 / 0**.
+
+**Nợ quy ước có sẵn trên `main` (nhánh không thêm):** phân trang đếm từ 0 ở 8 endpoint duyệt/giải ngân/ví (O-6d — giữ vì nhất quán và FE phụ thuộc; CLAUDE.md không quy định số trang bắt đầu); khoảng 25 chỗ service/Excel dataset inject repository domain khác (accounting, dashboard, project, request, auth, audit…). Kiểm chứng nhánh không thêm chỗ nào: `git diff origin/main...HEAD -U0 -- backend/src/main/java | grep '^+import .*\.repository\.'` chỉ ra import cùng domain. Ba chỗ từng ghi ở §4 (UserServiceImpl, WalletMapper, WithdrawMapper) và `NotificationDto` đã sửa (c30e7e0, e8355f9).
