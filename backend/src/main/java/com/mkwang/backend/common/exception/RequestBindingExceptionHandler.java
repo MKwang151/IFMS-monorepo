@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -17,6 +18,10 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 /**
  * Lỗi binding tham số / multipart do client gửi sai — trả 400 ApiResponse thay vì rơi xuống
  * handler generic (500) của {@link GlobalExceptionHandler}.
+ * <p>
+ * Cũng xử lý {@link ForbiddenException} với Content-Type JSON đặt sẵn: endpoint SSE chỉ produce
+ * text/event-stream nên handler BaseException chung không chọn được converter cho ApiResponse
+ * (HttpMediaTypeNotAcceptableException → 500 thay vì 403).
  * <p>
  * Tách file riêng (ưu tiên cao hơn GlobalExceptionHandler) để tránh xung đột merge với nhánh
  * đang sửa GlobalExceptionHandler song song; có thể gộp vào GlobalExceptionHandler sau khi merge.
@@ -64,5 +69,14 @@ public class RequestBindingExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.error("Yêu cầu multipart không hợp lệ"));
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ApiResponse<Void>> handleForbidden(ForbiddenException ex) {
+        log.warn("ForbiddenException: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .contentType(MediaType.APPLICATION_JSON) // preset → no content negotiation (SSE endpoints)
+                .body(ApiResponse.error(ex.getMessage()));
     }
 }
