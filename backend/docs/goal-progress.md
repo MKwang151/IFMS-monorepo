@@ -60,3 +60,15 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
   duyệt với engine thật CHƯA ĐẠT (`out/e2e-report-gemini-429.md`): 429 + timeout 45s ở model dự phòng + proxy Next 30s;
   đã sửa proxyTimeout, link giả, check xoá hội thoại;
   E2E đầy đủ ĐẠT ở chế độ mock (`out/e2e-report.md`).
+
+### Phiên 1 (tiếp 4) — đóng các mục còn mở + nghiệm thu cuối
+- Gộp nhánh sửa O-1..O-11 (seed giai đoạn ACTIVE, đổi mật khẩu thu hồi phiên khác, Excel 400, PageResponse thông báo,
+  quy ước code, bỏ secret mặc định, 5 cấu hình hệ thống nay có hiệu lực, 4 test tích hợp Excel FAIL sẵn trên main đã sửa).
+- Thêm lỗi sửa: BUG-12 lập chỉ mục tri thức thất bại khi embedding 429 → trợ lý không có tài liệu (nay hạ cấp chỉ mục từ
+  khoá); BUG-13 thẻ duyệt/giải ngân phụ thuộc engine gọi tool (nay tất định); BUG-14 proxy Next 30s ngắt đọc chứng từ
+  (nay 120s); BUG-15 prompt đọc chứng từ: ảnh tài liệu mờ bị coi "không phải hoá đơn", engine tự cộng tổng.
+- Nghiệm thu cuối, chế độ mock trên DB mới: E2E 43/43, đọc chứng từ ĐẠT (10/10 mã cảnh báo), Q/A 26/26, audit 388/0,
+  sổ cái 0 vi phạm, quét lộ 0 (mock/static, key hỏng, quota=1), `mvn test` 32/32 (gồm 20 test tích hợp DB riêng).
+- Engine thật trên DB mới: E2E trình duyệt ĐẠT (`out/e2e-report-gemini.md`); đọc chứng từ 30/31, 1 ảnh trả "đang bận"
+  do mọi model 429 (47 lần 429 trong lượt) — ảnh này đạt ở các lượt trước; 4 ảnh vừa sửa prompt đạt khi thử lẻ.
+  Dừng gọi thêm theo chỉ dẫn.

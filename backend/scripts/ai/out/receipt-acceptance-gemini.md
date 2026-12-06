@@ -1,7 +1,7 @@
-# Nghiệm thu IFMS AI đọc chứng từ — 2026-12-06 17:14
+# Nghiệm thu IFMS AI đọc chứng từ — 2026-12-06 17:18
 
 ## 0. Trạng thái và chuẩn bị
-- [PASS] GET /ai/status bật, không có trường nhà cung cấp — {"enabled": true, "maxCallsPerDay": 1000, "remainingToday": 999}
+- [PASS] GET /ai/status bật, không có trường nhà cung cấp — {"enabled": true, "maxCallsPerDay": 1000, "remainingToday": 1000}
 - [PASS] Dự án PRJ-ERP-2026 có giai đoạn ACTIVE — dùng lại giai đoạn #2
 - Giai đoạn #2, hạng mục: {'Equipment & Software': 2, 'Meals & Entertainment': 3, 'Office Supplies': 5, 'Outsourcing & Services': 4, 'Travel & Accommodation': 1}
 
@@ -12,18 +12,18 @@
 - [PASS] PDF 2 trang: tổng 4.400.000, VAT 400.000, MST + số HĐ, ≥2 dòng hàng — HTTP 200; tổng=4400000 VAT=400000 MST=0108123456 số=00001234 dòng=2 cached=False warnings=[]
 
 ## 2. Cảnh báo chất lượng / thời hạn
-- [PASS] INVOICE_DATE_TOO_OLD khi đọc 'hoa-don-old' — HTTP 200; warnings=['INVOICE_DATE_TOO_OLD']
-- [FAIL] IMAGE_BLURRY khi đọc 'anh-blur' — HTTP 502; warnings=[]
-- [FAIL] IMAGE_UNREADABLE khi đọc 'anh-unreadable' — HTTP 200; warnings=['NOT_A_RECEIPT']
+- [FAIL] INVOICE_DATE_TOO_OLD khi đọc 'hoa-don-old' — HTTP 502; warnings=[]
+- [PASS] IMAGE_BLURRY khi đọc 'anh-blur' — HTTP 200; warnings=['IMAGE_BLURRY']
+- [PASS] IMAGE_UNREADABLE khi đọc 'anh-unreadable' — HTTP 200; warnings=['IMAGE_UNREADABLE']
 - [PASS] NOT_A_RECEIPT khi đọc 'selfie-not-invoice' — HTTP 200; warnings=['NOT_A_RECEIPT']
 - [PASS] INVOICE_DATE_IN_FUTURE khi đọc 'hoa-don-future' — HTTP 200; warnings=['INVOICE_DATE_IN_FUTURE']
 - [PASS] CURRENCY_NOT_VND khi đọc 'hoa-don-usd' — HTTP 200; warnings=['CURRENCY_NOT_VND']
-- [FAIL] AMOUNT_UNREADABLE khi đọc 'hoa-don-no-amount' — HTTP 200; warnings=[]
+- [PASS] AMOUNT_UNREADABLE khi đọc 'hoa-don-no-amount' — HTTP 200; warnings=['AMOUNT_UNREADABLE']
 - [PASS] LINE_ITEMS_MISMATCH khi đọc 'hoa-don-items-mismatch' — HTTP 200; warnings=['LINE_ITEMS_MISMATCH']
 - [PASS] File không hỗ trợ (.txt) → 4xx, thông báo trung tính — HTTP 400: Chỉ hỗ trợ ảnh JPG, PNG, WEBP hoặc file PDF
 
 ## 3. Cảnh báo lưu theo request
-- [PASS] Tạo EXPENSE 5.000.000 kèm PDF 4.400.000 — HTTP 201 REQ-IT-1226-042
+- [PASS] Tạo EXPENSE 5.000.000 kèm PDF 4.400.000 — HTTP 201 REQ-IT-1226-031
 - [PASS] RECEIPT_AMOUNT_MISMATCH lưu vào request (người tạo thấy) — receiptChecks warnings=['RECEIPT_AMOUNT_MISMATCH']
 - [PASS] Đọc lại cùng PDF → cache + RECEIPT_REUSED ngay khi đọc — cached=True warnings=['RECEIPT_REUSED']
 - [PASS] RECEIPT_REUSED lưu vào request thứ 2 (trùng MST + số HĐ / cùng file) — HTTP 201; warnings=['RECEIPT_REUSED']
@@ -34,10 +34,10 @@
 ## 4. Quyết toán tạm ứng
 - [PASS] Tạo ADVANCE 2.000.000 — HTTP 201 
 - [PASS] Kế toán giải ngân tạm ứng (PIN) — HTTP 200 Success
-- [PASS] Khoản tạm ứng xuất hiện trong danh sách chưa hoàn ứng — {"id": 5, "requestCode": "REQ-IT-1226-044", "projectName": "Hệ Thống ERP Nội Bộ", "disbursedDate": "2026-12-06", "originalAmount": 2000000.0, "remainingAmount": 2000000.0, "status": "OUTSTANDING", "pr
-- [PASS] Đọc hoá đơn nhà hàng cho quyết toán — tổng=1026000 warnings=['RECEIPT_REUSED']
+- [PASS] Khoản tạm ứng xuất hiện trong danh sách chưa hoàn ứng — {"id": 4, "requestCode": "REQ-IT-1226-033", "projectName": "Hệ Thống ERP Nội Bộ", "disbursedDate": "2026-12-06", "originalAmount": 2000000.0, "remainingAmount": 2000000.0, "status": "OUTSTANDING", "pr
+- [PASS] Đọc hoá đơn nhà hàng cho quyết toán — tổng=1026000 warnings=[]
 - [PASS] Tạo REIMBURSE (quyết toán) liên kết bản đọc — HTTP 201 
-- [PASS] Chi tiết quyết toán có kết quả đọc chứng từ, không lệch số tiền — receiptChecks=[{"extractionId": 12, "fileId": 4, "fileName": "hoa-don-nha-hang-171430.png", "totalAmount": 1026000.0, "vatAmount": 76000.0, "invoiceDate": "2026-10-04", "vendorName": "NHÀ HÀNG SEN VÀNG", "vendorTaxCode": "0315567890", "invoiceNumber": "0002371", "warnings": ["RECEIPT_REUSED"]}]
+- [PASS] Chi tiết quyết toán có kết quả đọc chứng từ, không lệch số tiền — receiptChecks=[{"extractionId": 11, "fileId": 3, "fileName": "hoa-don-nha-hang-171803.png", "totalAmount": 1026000.0, "vatAmount": 76000.0, "invoiceDate": "2026-10-04", "vendorName": "NHÀ HÀNG SEN VÀNG", "vendorTaxCode": "0315567890", "invoiceNumber": "0002371", "warnings": []}]
 - [PASS] Kế toán mở hồ sơ quyết toán thấy kết quả đọc — status=APPROVED_BY_TEAM_LEADER checks=1
 
-**Kết quả: CHƯA ĐẠT** — 3 lỗi: ["IMAGE_BLURRY khi đọc 'anh-blur'", "IMAGE_UNREADABLE khi đọc 'anh-unreadable'", "AMOUNT_UNREADABLE khi đọc 'hoa-don-no-amount'"]
+**Kết quả: CHƯA ĐẠT** — 1 lỗi: ["INVOICE_DATE_TOO_OLD khi đọc 'hoa-don-old'"]
