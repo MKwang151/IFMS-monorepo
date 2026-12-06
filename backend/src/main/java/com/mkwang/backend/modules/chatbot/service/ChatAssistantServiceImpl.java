@@ -259,13 +259,6 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
                 if (text.isBlank()) text = BUSY;
                 text = sanitize(text);
                 List<ChatSourceResponse> sources = citedSources(text, docs);
-                if (sources.isEmpty() && !usedTools && !docs.isEmpty() && !text.startsWith("Mình không biết")
-                        && !text.startsWith("I don't know") && !BUSY.equals(text)) {
-                    // A documentation answer without the requested [n] marker: credit the section it was given.
-                    RetrievedChunk top = docs.get(0);
-                    text = text.stripTrailing() + " [1]";
-                    sources = List.of(new ChatSourceResponse(1, top.documentTitle(), top.heading()));
-                }
                 return new Answer(text, sources, dedupe(actions), "AI");
             }
             usedTools = true;
