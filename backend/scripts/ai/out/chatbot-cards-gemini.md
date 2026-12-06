@@ -6,6 +6,6 @@
 | B. Sai vai trò dùng thẻ APPROVE | Duyệt REQ-IT-1226-022 (thẻ của TL, emp.it2 gọi) | RULE | Mình đã chuẩn bị thẻ duyệt cho **REQ-IT-1226-022** (2.000.000 ₫). Vui lòng kiểm tra và bấm xác nhận trên thẻ. | thẻ APPROVE → HTTP 403 khi emp.it2 gọi | status=PENDING | ✓ |
 | C. SoD: người tạo tự duyệt | Duyệt REQ-IT-1226-003 (manager.it tạo, manager.it hỏi) | RULE | Mình không thấy yêu cầu **REQ-IT-1226-003** trong danh sách đang chờ bạn xử lý, nên không thể tạo thao tác duyệt. Có thể yêu cầu đã được xử lý, không  | không thẻ=True; /cfo/… → HTTP 403; /manager/… → HTTP 404 | status=PENDING | ✓ |
 | C2. Không có quyền duyệt | Duyệt REQ-IT-1226-022 (emp.it1 tạo, emp.it1 hỏi) | FIXED | Xin lỗi, vai trò của bạn không có quyền xem quyền duyệt yêu cầu. Nếu cần, bạn hãy liên hệ người phụ trách hoặc quản trị hệ thống nhé. | không thẻ=True; gọi thẳng endpoint → HTTP 403 | status=PENDING | ✓ |
-| D. Số liệu đơn giản khi engine lỗi | Số dư ví của tôi là bao nhiêu? | AI | Số dư ví cá nhân của bạn hiện tại: - **Số dư khả dụng:** 23.000.000 ₫ - **Số dư bị khóa:** 0 ₫ *(Tổng số dư: 23.000.000 ₫)* |  | 23000000.00 | ✓ |
+| D. Số liệu đơn giản khi engine lỗi | Số dư ví của tôi là bao nhiêu? | AI | Số dư ví cá nhân hiện tại của bạn: - **Số dư khả dụng:** 23.000.000 ₫ - **Số dư đang khóa (tạm giữ):** 0 ₫ - **Tổng số dư:** 23.000.000 ₫ *(Dữ liệu cậ |  | 23000000.00 | ✓ |
 
 **5/5 ca đạt**

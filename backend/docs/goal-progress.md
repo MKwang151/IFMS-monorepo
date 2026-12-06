@@ -88,3 +88,4 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 - Khi quota hồi (giới hạn theo phút), chạy lại tại HEAD với engine thật, giãn nhịp `QA_DELAY=10`: **Q/A 26/26** (21 AI / 5 FIXED, 429 được model dự phòng đỡ), **thẻ 5/5**, **quét lộ 0** (`chatbot-qa-gemini.md`, `chatbot-cards-gemini.md`, `leak-sweep-gemini.md`).
 - Engine thật tại HEAD: E2E trình duyệt **43/43** (`e2e-report-gemini.md`); quét lộ khoá sai + quota=1 chạy lại có bước audit log → 0.
 - O-7 đóng hẳn: người dùng cho phép sửa `backend/.claude/CLAUDE.md` → 2 dòng SSE đổi thành `/users/stream` (a768bce).
+- Engine thật tại HEAD 010c2d8: thẻ hành động **5/5** (`chatbot-cards-gemini.md`).
