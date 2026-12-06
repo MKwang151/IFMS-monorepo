@@ -4014,11 +4014,11 @@ Chi tiết lỗi gốc ở `backend/docs/audit-report-2026-12.md`.
 | Truy cập tài nguyên của người khác (request, ví, luồng SSE…) | 401 | **403** `FORBIDDEN` |
 | Đường dẫn không tồn tại | 500 | **404** |
 | Tham số sai kiểu (`/requests/abc`), multipart hỏng | 500 | **400** |
-| `POST /auth/refresh` | refresh token dùng được như access token và ngược lại; lỗi → 500 | token có claim `typ` (access/refresh), dùng sai loại → 401; refresh chạy trong transaction. Refresh token phát hành trước bản vá không có `typ` → phải đăng nhập lại 1 lần |
+| `POST /auth/refresh-token` | refresh token dùng được như access token và ngược lại; lỗi → 500 | token có claim `typ` (access/refresh), dùng sai loại → 401; refresh chạy trong transaction. Refresh token phát hành trước bản vá không có `typ` → phải đăng nhập lại 1 lần |
 | `POST /auth/forgot-password` | mật khẩu mới lưu dạng rõ trong Redis; email không tồn tại → 404 | mật khẩu chờ được băm; **mật khẩu mới ≥ 8 ký tự**; email không tồn tại vẫn trả **200** (chống dò email) |
-| `POST /auth/forgot-password/verify` | OTP nhập sai không giới hạn; thiếu `otp` → 500 | OTP bị huỷ sau `app.auth.otp.max-attempts` (mặc định 5) lần sai; thiếu trường → 400 |
+| `POST /auth/verify-password-reset` | OTP nhập sai không giới hạn; thiếu `otp` → 500 | OTP bị huỷ sau `app.otp.max-attempts` (mặc định 5) lần sai; thiếu trường → 400 |
 | PIN | `PIN_MAX_RETRY` / `PIN_LOCK_MINUTES` trong SystemConfig bị bỏ qua | áp dụng từ SystemConfig; nhập sai PIN hiện tại khi đổi PIN cũng bị đếm |
-| `PUT /admin/system-configs/{key}` | nhận mọi giá trị | kiểm tra kiểu/khoảng giá trị → 400 nếu sai |
+| `PUT /system-configs/{key}` | nhận mọi giá trị | kiểm tra kiểu/khoảng giá trị → 400 nếu sai |
 | Chế độ bảo trì (`SYSTEM_MAINTENANCE_MODE=true`) | không có tác dụng | **503** cho mọi request nghiệp vụ; Admin và callback cổng thanh toán (VNPay IPN/return) được miễn |
 | VNPay IPN | không đối chiếu số tiền | số tiền lệch → `RspCode=04`, không cộng tiền; khoá dòng deposit khi xử lý |
 | Rút tiền (MockBank) | execute đồng thời trừ ví 2 lần; mã trùng `09` của giao dịch FAILED bị coi là thành công | khoá dòng withdraw; chỉ coi trùng là thành công khi giao dịch gốc thành công |
