@@ -1,0 +1,388 @@
+<title>Trợ Lý Ảo Tự Train</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/*
+  Layout concept: a left-aligned technical document — header band, one large
+  architecture figure, a component grid, then a numbered request-flow list.
+  Color encodes the two lifecycle phases (offline training vs. runtime
+  serving) consistently across the diagram, the cards, and the flow list.
+*/
+:root {
+  --bg: #f7f5f1;
+  --surface: #ffffff;
+  --fg: #1c1a17;
+  --muted: #6b645a;
+  --border: #ddd6cb;
+  --accent: #0f6b66;       /* runtime / serving */
+  --accent-soft: #e4f0ee;
+  --train: #9a5b12;        /* offline / training */
+  --train-soft: #f6ead9;
+  --code-bg: #efe9df;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15130f;
+    --surface: #1d1a15;
+    --fg: #ece7dd;
+    --muted: #a69c8d;
+    --border: #38332a;
+    --accent: #5fd4c8;
+    --accent-soft: #19332f;
+    --train: #e4a15a;
+    --train-soft: #352512;
+    --code-bg: #26221b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15130f;
+  --surface: #1d1a15;
+  --fg: #ece7dd;
+  --muted: #a69c8d;
+  --border: #38332a;
+  --accent: #5fd4c8;
+  --accent-soft: #19332f;
+  --train: #e4a15a;
+  --train-soft: #352512;
+  --code-bg: #26221b;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 64px;
+  line-height: 1.55;
+}
+h1, h2, h3 {
+  font-family: "Manrope", "Segoe UI", Arial, sans-serif;
+  font-weight: 800;
+  text-wrap: balance;
+  letter-spacing: -0.01em;
+}
+code, .mono {
+  font-family: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+
+.page { max-width: 1040px; margin: 0 auto; }
+
+header.hero {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 36px;
+}
+.eyebrow {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+h1 { font-size: clamp(28px, 4.5vw, 40px); margin: 0; }
+.lede { color: var(--muted); font-size: 16px; max-width: 65ch; margin: 0; }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 6px;
+}
+.legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+
+section { margin-bottom: 48px; }
+h2 {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 16px;
+}
+
+figure { margin: 0; }
+.diagram-frame {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  overflow-x: auto;
+}
+.diagram-frame svg { display: block; width: 100%; height: auto; min-width: 640px; }
+figcaption {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+.card .tag {
+  display: inline-block;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}
+.tag.train { background: var(--train-soft); color: var(--train); }
+.tag.runtime { background: var(--accent-soft); color: var(--accent); }
+.card h3 { font-size: 15px; margin: 0 0 6px; }
+.card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border-left: 2px solid var(--border);
+  margin-left: 15px;
+}
+.flow-step {
+  position: relative;
+  padding: 0 0 26px 28px;
+}
+.flow-step:last-child { padding-bottom: 2px; }
+.flow-step::before {
+  content: attr(data-n);
+  position: absolute;
+  left: -15px;
+  top: -2px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.flow-step h3 { font-size: 15px; margin: 0 0 4px; }
+.flow-step p { margin: 0; font-size: 13.5px; color: var(--muted); max-width: 70ch; }
+
+.infra {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px 24px;
+  font-size: 13.5px;
+}
+@media (max-width: 600px) { .infra { grid-template-columns: 1fr; } }
+.infra dt { font-family: "IBM Plex Mono", monospace; color: var(--muted); font-size: 12px; margin-top: 10px; }
+.infra dd { margin: 2px 0 0; }
+
+footer {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+
+<div class="page">
+
+  <header class="hero">
+    <span class="eyebrow">Kiến trúc hệ thống · RAG chatbot</span>
+    <h1>Trợ lý ảo IFMS — phiên bản model tự huấn luyện</h1>
+    <p class="lede">Trả lời câu hỏi về cách dùng hệ thống IFMS bằng tài liệu nội bộ tự soạn, dùng toàn bộ model embedding và sinh câu trả lời tự huấn luyện, chạy nội bộ — không gọi bất kỳ dịch vụ LLM nào qua Internet.</p>
+    <div class="legend">
+      <span class="legend-item"><span class="swatch" style="background:var(--train)"></span>Huấn luyện (offline)</span>
+      <span class="legend-item"><span class="swatch" style="background:var(--accent)"></span>Phục vụ thời gian thực (runtime)</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>Kiến trúc tổng quan</h2>
+    <figure class="diagram-frame">
+      <svg viewBox="0 0 1210 700" role="img" aria-label="Sơ đồ kiến trúc: tài liệu nội bộ nuôi cả một nhánh huấn luyện offline (sinh dữ liệu, fine-tune PhoBERT và bộ phân loại ý định, xuất ONNX) và một nhánh nạp dữ liệu runtime; người dùng hỏi qua khung chat, Backend API kiểm tra quota trong Redis, gọi dịch vụ model để embed và phân loại ý định, so khớp cosine similarity với chunk trong PostgreSQL, rồi chọn câu trả lời mẫu từ ngân hàng câu trả lời.">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <!-- boundaries -->
+        <rect x="325" y="35" width="550" height="94" rx="10" fill="none" stroke="var(--train)" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.8"/>
+        <text x="337" y="28" font-size="11" font-family="IBM Plex Mono, monospace" fill="var(--train)" letter-spacing="0.03em">HUẤN LUYỆN (OFFLINE)</text>
+
+        <rect x="325" y="215" width="840" height="454" rx="10" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.8"/>
+        <text x="337" y="208" font-size="11" font-family="IBM Plex Mono, monospace" fill="var(--accent)" letter-spacing="0.03em">PHỤC VỤ THỜI GIAN THỰC (RUNTIME)</text>
+
+        <!-- connections (drawn first, under nodes) -->
+        <g stroke="currentColor" stroke-width="1.4" fill="none" opacity="0.75">
+          <line x1="200" y1="82" x2="338" y2="82" marker-end="url(#arrow)"/>
+          <line x1="530" y1="82" x2="668" y2="82" marker-end="url(#arrow)"/>
+          <line x1="435" y1="114" x2="435" y2="228" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+          <line x1="765" y1="114" x2="765" y2="228" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+          <polyline points="195,114 210,114 210,530 720,530 720,476" marker-end="url(#arrow)"/>
+          <line x1="200" y1="442" x2="338" y2="442" marker-end="url(#arrow)"/>
+          <line x1="530" y1="442" x2="668" y2="442" marker-end="url(#arrow)"/>
+          <line x1="765" y1="408" x2="765" y2="296" marker-end="url(#arrow)"/>
+          <polyline points="690,408 690,350 490,350 490,296" marker-end="url(#arrow)"/>
+          <line x1="860" y1="442" x2="998" y2="442" marker-end="url(#arrow)"/>
+          <line x1="765" y1="476" x2="765" y2="588" marker-end="url(#arrow)"/>
+        </g>
+
+        <!-- edge labels -->
+        <g font-size="10.5" font-family="IBM Plex Mono, monospace" fill="var(--muted)">
+          <text x="269" y="74" text-anchor="middle">tài liệu nguồn</text>
+          <text x="599" y="74" text-anchor="middle">câu hỏi + nhãn</text>
+          <text x="435" y="176" text-anchor="middle">câu trả lời mẫu</text>
+          <text x="765" y="176" text-anchor="middle">xuất mô hình (ONNX)</text>
+          <text x="465" y="524" text-anchor="middle">nạp &amp; chia nhỏ tài liệu (ingest)</text>
+          <text x="269" y="434" text-anchor="middle">đặt câu hỏi</text>
+          <text x="599" y="434" text-anchor="middle">/chatbot/ask</text>
+          <text x="765" y="356" text-anchor="middle">embed + ý định</text>
+          <text x="590" y="344" text-anchor="middle">chọn câu trả lời</text>
+          <text x="929" y="434" text-anchor="middle">quota / ngày</text>
+          <text x="765" y="536" text-anchor="middle">tìm chunk (cosine)</text>
+        </g>
+
+        <!-- nodes -->
+        <g font-family="IBM Plex Sans, sans-serif">
+          <!-- docs (external) -->
+          <g>
+            <rect x="40" y="50" width="160" height="64" rx="8" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.3"/>
+            <text x="120" y="76" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fg)">Tài liệu nội bộ</text>
+            <text x="120" y="94" text-anchor="middle" font-size="10.5" fill="var(--muted)" class="mono">.md tự soạn</text>
+          </g>
+          <!-- data_gen -->
+          <g>
+            <rect x="340" y="50" width="190" height="64" rx="8" fill="var(--train-soft)" stroke="var(--train)" stroke-width="1.5"/>
+            <text x="435" y="76" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fg)">Sinh dữ liệu huấn luyện</text>
+            <text x="435" y="94" text-anchor="middle" font-size="10.5" fill="var(--muted)">câu hỏi mẫu, nhãn ý định</text>
+          </g>
+          <!-- training -->
+          <g>
+            <rect x="670" y="50" width="190" height="64" rx="8" fill="var(--train-soft)" stroke="var(--train)" stroke-width="1.5"/>
+            <text x="765" y="76" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fg)">Huấn luyện / Fine-tune</text>
+            <text x="765" y="94" text-anchor="middle" font-size="10.5" fill="var(--muted)">PhoBERT · SBERT</text>
+          </g>
+          <!-- answer_bank -->
+          <g>
+            <rect x="340" y="230" width="190" height="64" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+            <text x="435" y="256" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fg)">Ngân hàng câu trả lời</text>
+            <text x="435" y="274" text-anchor="middle" font-size="10.5" fill="var(--muted)">theo nhóm ý định</text>
+          </g>
+          <!-- model_service -->
+          <g>
+            <rect x="670" y="230" width="190" height="64" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+            <text x="765" y="252" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fg)">Dịch vụ phục vụ model</text>
+            <text x="765" y="268" text-anchor="middle" font-size="10" fill="var(--muted)">FastAPI · ONNX Runtime</text>
+            <text x="765" y="282" text-anchor="middle" font-size="9.5" fill="var(--accent)" class="mono">Embedding · Intent Classifier</text>
+          </g>
+          <!-- user (external) -->
+          <g>
+            <rect x="40" y="410" width="160" height="64" rx="8" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.3"/>
+            <text x="120" y="436" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fg)">Người dùng</text>
+            <text x="120" y="454" text-anchor="middle" font-size="10.5" fill="var(--muted)">mọi vai trò</text>
+          </g>
+          <!-- frontend -->
+          <g>
+            <rect x="340" y="410" width="190" height="64" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+            <text x="435" y="436" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fg)">Khung chat</text>
+            <text x="435" y="454" text-anchor="middle" font-size="10.5" fill="var(--muted)">giao diện web</text>
+          </g>
+          <!-- backend_api -->
+          <g>
+            <rect x="670" y="410" width="190" height="64" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+            <text x="765" y="436" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fg)">Backend API</text>
+            <text x="765" y="454" text-anchor="middle" font-size="10.5" fill="var(--muted)">Spring Boot</text>
+          </g>
+          <!-- redis -->
+          <g>
+            <rect x="1000" y="410" width="150" height="64" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+            <text x="1075" y="436" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fg)">Redis</text>
+            <text x="1075" y="454" text-anchor="middle" font-size="10.5" fill="var(--muted)">quota theo ngày</text>
+          </g>
+          <!-- postgres -->
+          <g>
+            <rect x="670" y="590" width="190" height="64" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+            <text x="765" y="616" text-anchor="middle" font-size="13" font-weight="600" fill="var(--fg)">PostgreSQL</text>
+            <text x="765" y="634" text-anchor="middle" font-size="10.5" fill="var(--muted)">chunk + embedding (JSONB)</text>
+          </g>
+        </g>
+      </svg>
+      <figcaption>Nhánh huấn luyện (trên, viền cam) tạo ra model đóng gói ONNX và câu trả lời mẫu, nạp xuống nhánh phục vụ thời gian thực (dưới, viền xanh) — không có đường gọi nào đi ra khỏi hai khối này.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>Thành phần hệ thống</h2>
+    <div class="grid">
+      <div class="card"><span class="tag train">Offline</span><h3>Kho tri thức</h3><p>Tài liệu tiếng Việt tự soạn: giới thiệu hệ thống, quy trình duyệt chi, ví điện tử, vai trò, ngân sách, tạo yêu cầu, tạm ứng, lương, FAQ.</p></div>
+      <div class="card"><span class="tag train">Offline</span><h3>Sinh dữ liệu huấn luyện</h3><p>Từ mỗi chunk tài liệu, sinh ra nhiều câu hỏi mẫu diễn đạt khác nhau, gán nhãn ý định, và viết câu trả lời mẫu theo từng nhóm ý định.</p></div>
+      <div class="card"><span class="tag train">Offline</span><h3>Model Embedding</h3><p>PhoBERT fine-tune kiểu Sentence-BERT (mean pooling + contrastive loss) — biến câu hỏi/chunk thành vector để so khớp ngữ nghĩa.</p></div>
+      <div class="card"><span class="tag train">Offline</span><h3>Intent Classifier</h3><p>PhoBERT + lớp phân loại, hoặc TF-IDF + SVM khi số nhóm ý định nhỏ — đoán câu hỏi thuộc nhóm nào trong ~10-15 nhóm đã định nghĩa.</p></div>
+      <div class="card"><span class="tag runtime">Runtime</span><h3>Dịch vụ phục vụ model</h3><p>Python · FastAPI · ONNX Runtime, expose <code>/embed</code> và <code>/classify-intent</code> — nạp cả hai model đã fine-tune, chạy nội bộ.</p></div>
+      <div class="card"><span class="tag runtime">Runtime</span><h3>Ngân hàng câu trả lời mẫu</h3><p>Câu trả lời viết sẵn theo từng nhóm ý định, có vài biến thể để tránh lặp y hệt, có thể chèn thêm nội dung chunk vừa truy xuất được.</p></div>
+      <div class="card"><span class="tag runtime">Runtime</span><h3>Backend API</h3><p>Spring Boot điều phối: kiểm tra quota, gọi dịch vụ model, so khớp cosine similarity trong bộ nhớ, ghép câu trả lời, trả kết quả.</p></div>
+      <div class="card"><span class="tag runtime">Runtime</span><h3>PostgreSQL</h3><p>Lưu chunk tài liệu và vector embedding dưới dạng cột JSONB — không cần extension vector chuyên biệt ở quy mô này.</p></div>
+      <div class="card"><span class="tag runtime">Runtime</span><h3>Redis</h3><p>Đếm số lượt hỏi của mỗi người dùng theo ngày, giới hạn số lượt để tránh một người chiếm hết tài nguyên suy luận.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Luồng xử lý một câu hỏi</h2>
+    <div class="flow">
+      <div class="flow-step" data-n="1"><h3>Gửi câu hỏi</h3><p>Người dùng gõ câu hỏi vào khung chat; giao diện gửi kèm vài lượt hội thoại gần nhất để giữ ngữ cảnh.</p></div>
+      <div class="flow-step" data-n="2"><h3>Kiểm tra quota</h3><p>Backend API kiểm tra số lượt hỏi còn lại trong ngày của người dùng trong Redis trước khi xử lý tiếp.</p></div>
+      <div class="flow-step" data-n="3"><h3>Phân loại ý định</h3><p>Backend gọi <code>POST /classify-intent</code> tới Dịch vụ phục vụ model để xác định câu hỏi thuộc nhóm ý định nào.</p></div>
+      <div class="flow-step" data-n="4"><h3>Tìm chunk liên quan</h3><p>Song song, Backend gọi <code>POST /embed</code> lấy vector câu hỏi, so khớp cosine similarity với toàn bộ chunk đã cache trong RAM, lấy ra các chunk điểm cao nhất.</p></div>
+      <div class="flow-step" data-n="5"><h3>Ghép câu trả lời</h3><p>Backend chọn câu trả lời mẫu theo nhóm ý định, kết hợp với nội dung chunk liên quan nhất để hoàn thiện câu trả lời.</p></div>
+      <div class="flow-step" data-n="6"><h3>Trả kết quả</h3><p>Kết quả được trả về giao diện và hiển thị trong khung chat.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Hạ tầng triển khai</h2>
+    <dl class="infra">
+      <div>
+        <dt>Backend chính</dt>
+        <dd>Spring Boot — điều phối quyền, quota, retrieval, lưu trữ chunk + embedding.</dd>
+      </div>
+      <div>
+        <dt>Dịch vụ phục vụ model</dt>
+        <dd>Python (FastAPI + ONNX Runtime), container riêng, giao tiếp qua mạng nội bộ.</dd>
+      </div>
+      <div>
+        <dt>Cơ sở dữ liệu</dt>
+        <dd>PostgreSQL — chunk tài liệu và embedding lưu dạng JSONB.</dd>
+      </div>
+      <div>
+        <dt>Giới hạn tốc độ</dt>
+        <dd>Redis — đếm số lượt hỏi mỗi người dùng theo ngày.</dd>
+      </div>
+      <div>
+        <dt>Huấn luyện model</dt>
+        <dd>Thực hiện offline bằng Python (<code>transformers</code> / <code>sentence-transformers</code>), CPU hoặc GPU tùy quy mô dữ liệu.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <footer>Dựa trên <code>docs/chatbot-custom-model-architecture.md</code> — sơ đồ vẽ tay bằng SVG nội tuyến.</footer>
+
+</div>
