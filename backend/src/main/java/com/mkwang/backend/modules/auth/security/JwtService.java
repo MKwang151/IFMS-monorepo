@@ -1,5 +1,7 @@
 package com.mkwang.backend.modules.auth.security;
 
+import com.mkwang.backend.common.exception.InternalSystemException;
+
 import com.mkwang.backend.modules.user.entity.User;
 import com.mkwang.backend.modules.user.repository.UserRepository;
 import io.jsonwebtoken.*;
@@ -60,6 +62,12 @@ public class JwtService {
         this.jwtExpiration = jwtExpiration;
         this.refreshExpiration = refreshExpiration;
 
+        if (secretKey == null || secretKey.isBlank()) {
+            // No default in application.yml on purpose: the signing key must come from the environment.
+            throw new InternalSystemException(
+                    "JWT_SECRET_KEY is not configured (application.security.jwt.secret-key). "
+                            + "Set a Base64-encoded key of at least 256 bits in the environment.");
+        }
         byte[] keyBytes = Decoders.BASE64.decode(secretKey);
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
 

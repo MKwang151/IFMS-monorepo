@@ -154,7 +154,7 @@ cloudinary:
 application:
   security:
     jwt:
-      secret-key: ${JWT_SECRET_KEY:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      secret-key: ${JWT_SECRET_KEY:}
       expiration: ${JWT_EXPIRATION:1800000} # 30 minutes
       refresh-token:
         expiration: ${JWT_REFRESH_EXPIRATION:604800000} # 7 days
@@ -212,7 +212,9 @@ app:
     keep-active-phase: ${DEMO_KEEP_ACTIVE_PHASE:false}
     active-phase-days-ahead: ${DEMO_ACTIVE_PHASE_DAYS_AHEAD:90}
   notification:
-    cleanup-cron: ${NOTIFICATION_CLEANUP_CRON:0 0 0 * * *} # Xóa notification đã đọc lúc 00:00 mỗi ngày
+    cleanup-cron: ${NOTIFICATION_CLEANUP_CRON:0 0 0 * * *} # Lịch dọn notification đã đọc (00:00 mỗi ngày)
+    retain-days: ${NOTIFICATION_RETAIN_DAYS_DEFAULT:90} # Mặc định khi SystemConfig NOTIFICATION_RETAIN_DAYS chưa có: chỉ xoá thông báo đã đọc cũ hơn N ngày
+    max-page-size: ${NOTIFICATION_MAX_PAGE_SIZE:100}
 
   # ── MockBank (Corporate Banking API for Withdrawals) ────────────
   banking:
@@ -270,7 +272,7 @@ app:
   # ── VNPay (Deposit payment gateway) ────────────────────────────
   vnpay:
     tmn-code: ${VNPAY_TMN_CODE:DEMO1234}
-    hash-secret: ${VNPAY_HASH_SECRET:change_me}
+    hash-secret: ${VNPAY_HASH_SECRET:}
     payment-url: https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
     return-url: ${VNPAY_RETURN_URL:http://localhost:3000/payment/vnpay/result} # Next.js FE (cổng 3000)
     ipn-url: ${VNPAY_IPN_URL:http://localhost:8080/api/v1/payments/vnpay/ipn}
