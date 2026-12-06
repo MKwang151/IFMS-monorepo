@@ -15,11 +15,11 @@ export default function SourceRequestPage() {
   const [reload,setReload]=useState(0);
   const [returnTo, setReturnTo] = useState("/accountant/ledger?tab=journal&page=1");
   useEffect(() => {
-    setReturnTo(safeLedgerReturnTo(new URLSearchParams(window.location.search).get("returnTo"), "/accountant/ledger?tab=journal&page=1"));
+    queueMicrotask(() => setReturnTo(safeLedgerReturnTo(new URLSearchParams(window.location.search).get("returnTo"), "/accountant/ledger?tab=journal&page=1")));
   }, []);
   useEffect(() => {
     let active = true;
-    setData(null); setError("");
+    queueMicrotask(() => { if (active) { setData(null); setError(""); } });
     api.get<Source>(`/api/v1/accountant/ledger/sources/requests/${requestId}`)
       .then(res => { if (active) setData(res.data); })
       .catch(err => { if (active) setError(err instanceof ApiError ? err.apiMessage : "Không tải được hồ sơ nguồn."); });

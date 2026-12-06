@@ -7,9 +7,9 @@ const field="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm";
 export function BankCandidatePicker({endpoint,value,onChange,disabled=false,topup=false}:{endpoint:string;value:string;onChange:(id:string)=>void;disabled?:boolean;topup?:boolean}){
  const [search,setSearch]=useState("");const [from,setFrom]=useState("");const [to,setTo]=useState("");const [amount,setAmount]=useState("");const [page,setPage]=useState(1);
  const [result,setResult]=useState<Result|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState("");const [reload,setReload]=useState(0);const [selected,setSelected]=useState("");
- useEffect(()=>{setPage(1);setSelected("");},[endpoint]);
- useEffect(()=>{if(!value)setSelected("");},[value]);
- useEffect(()=>{let active=true;setLoading(true);setError("");setResult(null);const timer=setTimeout(()=>{
+ useEffect(()=>{queueMicrotask(()=>{setPage(1);setSelected("");});},[endpoint]);
+ useEffect(()=>{if(!value)queueMicrotask(()=>setSelected(""));},[value]);
+ useEffect(()=>{let active=true;queueMicrotask(()=>{if(active){setLoading(true);setError("");setResult(null);}});const timer=setTimeout(()=>{
   const q=new URLSearchParams({page:String(page),limit:"20"});if(search.trim())q.set("search",search.trim());if(from)q.set("from",from);if(to)q.set("to",to);if(topup&&amount)q.set("amount",amount);
   api.get<Result>(`${endpoint}?${q}`).then(r=>{if(active)setResult(r.data);}).catch(e=>{if(active)setError(e instanceof ApiError?e.apiMessage:"Không tải được ứng viên đối chiếu.");}).finally(()=>{if(active)setLoading(false);});
  },250);return()=>{active=false;clearTimeout(timer);};},[endpoint,search,from,to,amount,page,reload,topup]);

@@ -262,7 +262,7 @@ app:
     tmn-code: ${VNPAY_TMN_CODE:DEMO1234}
     hash-secret: ${VNPAY_HASH_SECRET:change_me}
     payment-url: https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
-    return-url: ${VNPAY_RETURN_URL:http://localhost:5173/payment/vnpay/result}
+    return-url: ${VNPAY_RETURN_URL:http://localhost:3000/payment/vnpay/result} # Next.js FE (cổng 3000)
     ipn-url: ${VNPAY_IPN_URL:http://localhost:8080/api/v1/payments/vnpay/ipn}
     version: "2.1.0"
     command: pay

@@ -32,14 +32,13 @@ export default function AccountantJournalDetailPage() {
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    setReturnTo(safeLedgerReturnTo(new URLSearchParams(window.location.search).get("returnTo"), "/accountant/ledger?tab=journal&page=1"));
+    // Deferred: reading window.location must wait for the client, and a synchronous setState in an effect cascades renders.
+    queueMicrotask(() => setReturnTo(safeLedgerReturnTo(new URLSearchParams(window.location.search).get("returnTo"), "/accountant/ledger?tab=journal&page=1")));
   }, []);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setJournal(null);
-    setError("");
+    queueMicrotask(() => { if (active) { setLoading(true); setJournal(null); setError(""); } });
     api.get<AccountingJournalDetail>(`/api/v1/accountant/ledger/journals/${journalId}`)
       .then((response) => { if (active) setJournal(response.data); })
       .catch((reason) => { if (active) setError(reason instanceof ApiError && reason.status === 404 ? "Không tìm thấy bút toán." : reason instanceof ApiError ? reason.apiMessage : "Không tải được chi tiết bút toán."); })

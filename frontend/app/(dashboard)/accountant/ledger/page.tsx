@@ -269,11 +269,12 @@ export default function AccountantLedgerPage() {
 
   useEffect(() => {
     if (!ready) return;
+    const epoch = requestEpoch;
     if (tab === "wallet") void loadWallet();
     if (tab === "journal") void loadJournals();
     if (tab === "advances") void loadAdvances();
     if (tab === "budget") void loadBudgetExposure();
-    return () => { requestEpoch.current++; };
+    return () => { epoch.current++; };
   }, [ready, reload, tab, loadWallet, loadJournals, loadAdvances, loadBudgetExposure]);
 
   const setTabAndReset = (next: LedgerTab) => {

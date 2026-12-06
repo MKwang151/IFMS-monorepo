@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { use, useEffect, useMemo, useState } from "react";
-import { ApiError, api, downloadFile } from "@/lib/api-client";
+import { ApiError, api } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { ExcelImportPanel } from "@/components/data-exchange/excel-import-panel";

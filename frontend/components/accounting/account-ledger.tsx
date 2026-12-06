@@ -34,7 +34,7 @@ export default function AccountLedger() {
   useEffect(() => {
     if(!ready)return;
     let active = true;
-    setLoading(true); setError(""); setData(null);
+    queueMicrotask(() => { if (active) { setLoading(true); setError(""); setData(null); } });
     const params = new URLSearchParams({ page: String(page), limit: "20" });
     if (account) params.set("account", account);
     if (from) params.set("from", from);

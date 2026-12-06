@@ -60,7 +60,7 @@ export default function AdminSystemFundPage() {
     } finally {
       setLoading(false);
     }
-  }, [canManageFund, toast]);
+  }, [canManageFund]);
 
   useEffect(() => {
     if (!canManageFund) return;
