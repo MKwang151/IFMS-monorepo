@@ -1,9 +1,10 @@
 package com.mkwang.backend.modules.project.service;
 
+import com.mkwang.backend.common.exception.ForbiddenException;
+
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
-import com.mkwang.backend.common.exception.UnauthorizedException;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeGenerator;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeType;
 import com.mkwang.backend.modules.project.dto.request.AddProjectMemberRequest;
@@ -683,7 +684,7 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
 
     private void assertLeaderOf(Long userId, Long projectId) {
         if (!projectMemberRepository.existsByProject_IdAndUser_IdAndProjectRole(projectId, userId, ProjectRole.LEADER)) {
-            throw new UnauthorizedException("You are not the Team Leader of this project");
+            throw new ForbiddenException("You are not the Team Leader of this project");
         }
     }
 

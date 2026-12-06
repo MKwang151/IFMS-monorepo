@@ -1,4 +1,6 @@
 package com.mkwang.backend.modules.accounting.service;
+
+import com.mkwang.backend.common.exception.InvalidPinException;
 import com.mkwang.backend.common.exception.*;
 import com.mkwang.backend.modules.accounting.dto.request.ReconcileCostCountersRequest;
 import com.mkwang.backend.modules.accounting.dto.response.CostCounterPreviewResponse;
@@ -59,7 +61,7 @@ public class AccountingCostReconciliationService {
     @Transactional @PreAuthorize("hasAuthority('PAYROLL_MANAGE')")
     public CostCounterPreviewResponse apply(ReconcileCostCountersRequest input){
         var actor=((UserDetailsAdapter)SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUser();
-        if(!profiles.verifyMyPin(actor.getId(),new VerifyMyPinRequest(input.pin())).isValid())throw new UnauthorizedException("PIN không đúng");
+        if(!profiles.verifyMyPin(actor.getId(),new VerifyMyPinRequest(input.pin())).isValid())throw new InvalidPinException("PIN không đúng");
         if(!input.evidenceReviewed())throw new BadRequestException("Cần xác nhận đã đối chiếu nguồn và chứng từ");
         em.createNativeQuery("SELECT pg_advisory_xact_lock(89654322)").getSingleResult();
         var preview=inspect(input.projectId());

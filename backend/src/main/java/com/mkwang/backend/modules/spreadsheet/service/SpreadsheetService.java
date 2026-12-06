@@ -1,5 +1,7 @@
 package com.mkwang.backend.modules.spreadsheet.service;
 
+import com.mkwang.backend.common.exception.ForbiddenException;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mkwang.backend.common.exception.*;
@@ -46,7 +48,7 @@ public class SpreadsheetService {
     @PreAuthorize("isAuthenticated()")
     public List<Map<String,Object>> scopes(String code) {
         var dataset=datasets.stream().filter(d->d.code().equals(code)).findFirst().orElseThrow(()->new ResourceNotFoundException("Dataset not found"));
-        if(!allowed(dataset,actor())) throw new UnauthorizedException("Không có quyền với bộ dữ liệu này");
+        if(!allowed(dataset,actor())) throw new ForbiddenException("Không có quyền với bộ dữ liệu này");
         return dataset.scopes(actor());
     }
     @Transactional(readOnly=true)
@@ -160,7 +162,7 @@ public class SpreadsheetService {
     private Long scope(ExcelImportBatch batch) { return "GLOBAL".equals(batch.getScopeKey())?null:Long.valueOf(batch.getScopeKey()); }
     private ExcelDataset dataset(String code,Long scope) {
         var dataset=datasets.stream().filter(d->d.code().equals(code)).findFirst().orElseThrow(()->new ResourceNotFoundException("Excel dataset not found"));
-        if(!allowed(dataset,actor())) throw new UnauthorizedException("Không có quyền nhập/xuất bộ dữ liệu này");
+        if(!allowed(dataset,actor())) throw new ForbiddenException("Không có quyền nhập/xuất bộ dữ liệu này");
         dataset.authorize(actor(),scope);return dataset;
     }
     private boolean allowed(ExcelDataset dataset,User actor) { return dataset.roles().contains(actor.getRole().getName()); }

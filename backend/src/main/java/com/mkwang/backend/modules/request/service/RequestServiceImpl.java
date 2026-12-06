@@ -1,11 +1,12 @@
 package com.mkwang.backend.modules.request.service;
 
+import com.mkwang.backend.common.exception.InvalidPinException;
+
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.common.exception.AdvanceBalanceAlreadySettledException;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.LockedException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
-import com.mkwang.backend.common.exception.UnauthorizedException;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeGenerator;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeType;
 import com.mkwang.backend.modules.ai.dto.request.ExtractionAttachmentLinkRequest;
@@ -990,13 +991,13 @@ public class RequestServiceImpl implements RequestService {
     }
 
     @Override
-    @Transactional(noRollbackFor = {UnauthorizedException.class, LockedException.class})
+    @Transactional(noRollbackFor = {InvalidPinException.class, LockedException.class})
     @PreAuthorize("hasAuthority('REQUEST_PAYOUT')")
     public DisburseResponse disburse(Long id, Long accountantId, DisburseRequest req) {
         lockRequest(id);
         PinVerifyResponse pinResult = profileService.verifyMyPin(accountantId, new VerifyMyPinRequest(req.getPin()));
         if (!pinResult.isValid()) {
-            throw new UnauthorizedException("PIN không đúng");
+            throw new InvalidPinException("PIN không đúng");
         }
 
         Request request = requestRepository.findDetailByIdForAccountant(id)
@@ -1102,12 +1103,12 @@ public class RequestServiceImpl implements RequestService {
     }
 
     @Override
-    @Transactional(noRollbackFor = {UnauthorizedException.class, LockedException.class})
+    @Transactional(noRollbackFor = {InvalidPinException.class, LockedException.class})
     @PreAuthorize("hasAuthority('REQUEST_PAYOUT')")
     public DisburseResponse payExpense(Long id, Long accountantId, DisburseRequest req) {
         lockRequest(id);
         PinVerifyResponse pinResult = profileService.verifyMyPin(accountantId, new VerifyMyPinRequest(req.getPin()));
-        if (!pinResult.isValid()) throw new UnauthorizedException("PIN không đúng");
+        if (!pinResult.isValid()) throw new InvalidPinException("PIN không đúng");
         Request request = requestRepository.findDetailByIdForAccountant(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Request not found"));
         if (request.getType() != RequestType.EXPENSE || request.getStatus() != RequestStatus.ACCOUNTANT_VERIFIED) {

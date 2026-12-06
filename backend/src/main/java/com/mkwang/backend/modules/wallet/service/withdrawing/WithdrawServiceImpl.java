@@ -1,11 +1,14 @@
 package com.mkwang.backend.modules.wallet.service.withdrawing;
 
+import com.mkwang.backend.common.exception.ForbiddenException;
+
+import com.mkwang.backend.common.exception.InvalidPinException;
+
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.InternalSystemException;
 import com.mkwang.backend.common.exception.LockedException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
-import com.mkwang.backend.common.exception.UnauthorizedException;
 import com.mkwang.backend.common.utils.PinValidator;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeGenerator;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeType;
@@ -69,7 +72,7 @@ public class WithdrawServiceImpl implements WithdrawService {
     // ══════════════════════════════════════════════════════════════════
 
     @Override
-    @Transactional(noRollbackFor = {UnauthorizedException.class, LockedException.class})
+    @Transactional(noRollbackFor = {InvalidPinException.class, LockedException.class})
     @PreAuthorize("hasAuthority('WALLET_WITHDRAW')")
     public WithdrawRequestResponse createRequest(Long userId, CreateWithdrawRequest request) {
         if (!pinValidator.isValidFormat(request.pin())) {
@@ -77,7 +80,7 @@ public class WithdrawServiceImpl implements WithdrawService {
         }
         PinVerifyResponse pinResult = profileService.verifyMyPin(userId, VerifyMyPinRequest.builder().pin(request.pin()).build());
         if (!pinResult.isValid()) {
-            throw new UnauthorizedException("PIN không đúng");
+            throw new InvalidPinException("PIN không đúng");
         }
 
         // 1. Read bank info from UserProfile
@@ -122,7 +125,7 @@ public class WithdrawServiceImpl implements WithdrawService {
         WithdrawRequest req = findByIdForUpdate(requestId);
 
         if (!req.getUserId().equals(userId)) {
-            throw new UnauthorizedException("Bạn không có quyền hủy yêu cầu này");
+            throw new ForbiddenException("Bạn không có quyền hủy yêu cầu này");
         }
         if (req.getStatus() != WithdrawStatus.PENDING) {
             throw new BadRequestException("Chỉ có thể hủy yêu cầu ở trạng thái PENDING");

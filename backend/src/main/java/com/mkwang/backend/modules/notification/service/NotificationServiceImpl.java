@@ -1,8 +1,9 @@
 package com.mkwang.backend.modules.notification.service;
 
+import com.mkwang.backend.common.exception.ForbiddenException;
+
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
-import com.mkwang.backend.common.exception.UnauthorizedException;
 import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
 import com.mkwang.backend.modules.notification.dto.response.NotificationListResponse;
 import com.mkwang.backend.modules.notification.entity.Notification;
@@ -108,7 +109,7 @@ public class NotificationServiceImpl implements NotificationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Notification", "id", notificationId));
 
         if (!notification.getUser().getId().equals(userId)) {
-            throw new UnauthorizedException("Cannot mark another user's notification as read");
+            throw new ForbiddenException("Cannot mark another user's notification as read");
         }
 
         notification.markAsRead();

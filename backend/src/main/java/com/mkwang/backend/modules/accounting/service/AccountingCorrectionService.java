@@ -1,4 +1,6 @@
 package com.mkwang.backend.modules.accounting.service;
+
+import com.mkwang.backend.common.exception.InvalidPinException;
 import com.mkwang.backend.common.exception.*;
 import com.mkwang.backend.modules.accounting.dto.request.ReverseAccountingJournalRequest;
 import com.mkwang.backend.modules.accounting.dto.response.AccountingJournalDetailResponse;
@@ -27,11 +29,11 @@ public class AccountingCorrectionService {
     private final com.mkwang.backend.modules.wallet.service.WalletService wallets;
     @PersistenceContext private EntityManager em;
 
-    @Transactional(noRollbackFor={UnauthorizedException.class,LockedException.class})
+    @Transactional(noRollbackFor={InvalidPinException.class,LockedException.class})
     @PreAuthorize("hasAuthority('PAYROLL_MANAGE')")
     public List<AccountingJournalDetailResponse> reverse(Long id,ReverseAccountingJournalRequest input) {
         var actor=((UserDetailsAdapter)SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getUser();
-        if(!profiles.verifyMyPin(actor.getId(),new VerifyMyPinRequest(input.pin())).isValid()) throw new UnauthorizedException("PIN không đúng");
+        if(!profiles.verifyMyPin(actor.getId(),new VerifyMyPinRequest(input.pin())).isValid()) throw new InvalidPinException("PIN không đúng");
         if(input.postingDate().isAfter(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")))) throw new BadRequestException("Không ghi sổ ở tương lai");
         // Corrections may involve two journals and multiple original sources; serialize the orchestrator.
         em.createNativeQuery("SELECT pg_advisory_xact_lock(89654322)").getSingleResult();
