@@ -1,0 +1,38 @@
+# IFMS API audit — run 1206192313 — mode=bank-failed — base=http://localhost:8080/api/v1 — db=IFMSdb
+# 2026-12-06T19:23:13
+
+==============================================================================
+## 0. Khởi tạo & đăng nhập 6 vai trò
+==============================================================================
+[PASS] Backend sống, endpoint bảo vệ trả 401 khi thiếu token  (HTTP 401 {"success":false,"message":"Full authentication is required to access this resource","timestamp":"2026-12-06T19:23:13.313452822"})
+[PASS] Đăng nhập ADMIN (admin@ifms.vn)  (role=ADMIN)
+[PASS] Đăng nhập CFO (cfo@ifms.vn)  (role=CFO)
+[PASS] Đăng nhập ACCOUNTANT (accountant@ifms.vn)  (role=ACCOUNTANT)
+[PASS] Đăng nhập MANAGER (manager.it@ifms.vn)  (role=MANAGER)
+[PASS] Đăng nhập TEAM_LEADER (tl.it@ifms.vn)  (role=TEAM_LEADER)
+[PASS] Đăng nhập EMPLOYEE (emp.it1@ifms.vn)  (role=EMPLOYEE)
+[PASS] Đăng nhập EMPLOYEE2 (emp.it2@ifms.vn)  (role=EMPLOYEE)
+[PASS] Đăng nhập EMPLOYEE_FIN (emp.fin1@ifms.vn)  (role=EMPLOYEE)
+[PASS] GET /auth/me ADMIN  (HTTP 200 {"success":true,"message":"Success","data":{"id":1,"fullName":"Phạm Thị Thanh Hà","email":"admin@ifms.vn","role":"ADMIN")
+[PASS] GET /auth/me CFO  (HTTP 200 {"success":true,"message":"Success","data":{"id":2,"fullName":"Nguyễn Văn Minh","email":"cfo@ifms.vn","role":"CFO","depa)
+[PASS] GET /auth/me ACCOUNTANT  (HTTP 200 {"success":true,"message":"Success","data":{"id":3,"fullName":"Lê Văn Cường","email":"accountant@ifms.vn","role":"ACCOUN)
+[PASS] GET /auth/me MANAGER  (HTTP 200 {"success":true,"message":"Success","data":{"id":4,"fullName":"Trần Thị Bích","email":"manager.it@ifms.vn","role":"MANAG)
+[PASS] GET /auth/me TEAM_LEADER  (HTTP 200 {"success":true,"message":"Success","data":{"id":5,"fullName":"Hoàng Minh Tuấn","email":"tl.it@ifms.vn","role":"TEAM_LEA)
+[PASS] GET /auth/me EMPLOYEE  (HTTP 200 {"success":true,"message":"Success","data":{"id":6,"fullName":"Đỗ Quốc Bảo","email":"emp.it1@ifms.vn","role":"EMPLOYEE",)
+
+==============================================================================
+## 7b. Rút tiền khi MockBank trả FAILED (backend trỏ MockBank :8092)
+==============================================================================
+[PASS] Rút tự động khi ngân hàng lỗi → FAILED, có lý do  (HTTP 201 {"success":true,"message":"Yêu cầu rút tiền đã được tạo","data":{"id":6,"withdrawCode":"WD-2026-000006","userId":6,"requesterFullName":"Đỗ Quốc Bảo",")
+[PASS] FAILED: ví không bị trừ, nhả khóa, FLOAT_MAIN & MockBank không đổi  (user (23000000.0, 0.0)->(23000000.0, 0.0))
+[PASS] Kế toán duyệt chi khi ngân hàng lỗi → FAILED, nhả khóa  (HTTP 200 {"success":true,"message":"Success","data":{"id":7,"withdrawCode":"WD-2026-000007","userId":6,"requesterFullName":"Đỗ Quốc Bảo","amount":6000000.00,"c)
+[PASS] Duyệt lại yêu cầu FAILED → 400  (HTTP 400 {"success":false,"message":"Chỉ có thể execute yêu cầu ở trạng thái PENDING","timestamp":"2026-12-06)
+      · Gửi trước giao dịch WD-2026-000008 vào MockBank FAILED: HTTP 200 code=96
+[PASS] Ngân hàng trả '09 duplicate' với status FAILED → IFMS không được ghi COMPLETED/trừ tiền  (status=FAILED, user (23000000.0, 0.0)->(23000000.0, 0.0))
+[PASS] Bất biến sổ cái sau [Rút tiền FAILED]  (TONG_VI_PHAM=0)
+
+==============================================================================
+TỔNG KẾT THEO PHẦN
+  PASS  0. Khởi tạo & đăng nhập 6 vai trò: 15 pass / 0 fail
+  PASS  7b. Rút tiền khi MockBank trả FAILED (backend trỏ MockBank :8092): 6 pass / 0 fail
+TỔNG: 21 PASS / 0 FAIL

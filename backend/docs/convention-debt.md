@@ -37,6 +37,6 @@ Phần bắt buộc của CLAUDE.md (mục Pagination) là trả `PageResponse<X
 ## 3. Bằng chứng sau khi sửa (DB mới)
 
 - `mvn test` 32/32 (`scripts/audit/out/mvn_test_head.md`)
-- harness 390/0, 13 × TONG_VI_PHAM=0 (`api_audit_final_11_head.txt`); bank-failed 21/0 (`api_audit_final_10_bank_failed_refactor.txt`)
+- harness 390/0, 13 × TONG_VI_PHAM=0 (`api_audit_final_11_head.txt`); bank-failed 21/0 (`api_audit_final_12_bank_failed_head.txt`, đo tại HEAD)
 - E2E 45/45 (`scripts/ai/out/e2e-report.md`)
 - Engine thật: Q/A 26/26, thẻ 5/5, đọc chứng từ ĐẠT, quét lộ 0 (`scripts/ai/out/*-gemini.md`)
