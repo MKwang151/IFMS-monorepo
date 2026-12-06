@@ -44,6 +44,10 @@ public class JwtService {
 
     private static final String TOKEN_VERSION_PREFIX = "token_ver:";
     private static final String VERSION_CLAIM = "ver";
+    /** Token type claim — access and refresh tokens must not be interchangeable. */
+    private static final String TYPE_CLAIM = "typ";
+    private static final String TYPE_ACCESS = "access";
+    private static final String TYPE_REFRESH = "refresh";
 
     public JwtService(
             UserRepository userRepository,
@@ -103,14 +107,14 @@ public class JwtService {
     // ── Generate Tokens (Stateless — không lưu DB) ─────────────
 
     public String generateToken(UserDetails userDetails, int tokenVersion) {
-        return buildToken(userDetails, tokenVersion, jwtExpiration);
+        return buildToken(userDetails, tokenVersion, jwtExpiration, TYPE_ACCESS);
     }
 
     public String generateRefreshToken(UserDetails userDetails, int tokenVersion) {
-        return buildToken(userDetails, tokenVersion, refreshExpiration);
+        return buildToken(userDetails, tokenVersion, refreshExpiration, TYPE_REFRESH);
     }
 
-    private String buildToken(UserDetails userDetails, int tokenVersion, long expiration) {
+    private String buildToken(UserDetails userDetails, int tokenVersion, long expiration, String type) {
         long now = System.currentTimeMillis();
 
         Collection<? extends GrantedAuthority> authorities = userDetails.getAuthorities();
@@ -125,6 +129,7 @@ public class JwtService {
 
         Map<String, Object> claims = new HashMap<>();
         claims.put(VERSION_CLAIM, tokenVersion);
+        claims.put(TYPE_CLAIM, type);
         claims.put("roles", roles);
         claims.put("permissions", permissions);
 
@@ -147,7 +152,9 @@ public class JwtService {
     public boolean isTokenValid(String token, UserDetails userDetails) {
         try {
             final String username = extractUsername(token);
-            return username.equals(userDetails.getUsername()) && !isTokenExpired(token);
+            // A refresh token (7 days) must never authenticate API calls as if it were an access token
+            return username.equals(userDetails.getUsername()) && !isTokenExpired(token)
+                    && !TYPE_REFRESH.equals(extractTokenType(token));
         } catch (JwtException e) {
             return false;
         }
@@ -158,7 +165,17 @@ public class JwtService {
      * Stateless — không check DB revoked nữa, version check thay thế.
      */
     public boolean isRefreshTokenValid(String token, UserDetails userDetails) {
-        return isTokenValid(token, userDetails);
+        try {
+            final String username = extractUsername(token);
+            return username.equals(userDetails.getUsername()) && !isTokenExpired(token)
+                    && TYPE_REFRESH.equals(extractTokenType(token));
+        } catch (JwtException e) {
+            return false;
+        }
+    }
+
+    private String extractTokenType(String token) {
+        return extractClaim(token, claims -> claims.get(TYPE_CLAIM, String.class));
     }
 
     private boolean isTokenExpired(String token) {

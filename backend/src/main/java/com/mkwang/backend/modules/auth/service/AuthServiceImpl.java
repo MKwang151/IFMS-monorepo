@@ -111,6 +111,7 @@ public class AuthServiceImpl implements AuthService {
     // ── POST /auth/refresh-token ─────────────────────────────────
 
     @Override
+    @Transactional(readOnly = true) // buildUserInfo reads lazy associations (department, role)
     public AuthenticationResponse refreshToken(String refreshToken) {
         String userEmail;
         try {
