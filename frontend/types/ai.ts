@@ -4,7 +4,6 @@
 
 export interface AiStatusResponse {
   enabled: boolean;
-  provider: string | null;
   maxCallsPerDay: number;
   remainingToday: number;
 }
@@ -46,4 +45,18 @@ export interface ReceiptExtractionResponse {
 
 export interface CategorySuggestionResponse {
   category: AiCategory | null;
+}
+
+/** Kết quả IFMS AI đã đọc cho một chứng từ đính kèm request + cảnh báo đã lưu (người duyệt / kế toán xem) */
+export interface ReceiptCheckResponse {
+  extractionId: number;
+  fileId: number | null;
+  fileName: string | null;
+  totalAmount: number | null;
+  vatAmount: number | null;
+  invoiceDate: string | null;
+  vendorName: string | null;
+  vendorTaxCode: string | null;
+  invoiceNumber: string | null;
+  warnings: string[];
 }

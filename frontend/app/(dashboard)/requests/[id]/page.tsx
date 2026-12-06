@@ -17,6 +17,7 @@ import {
   RequestStatus,
   UpdateRequestBody,
 } from "@/types";
+import { ReceiptChecksPanel } from "@/components/request/receipt-checks-panel";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -545,6 +546,8 @@ export default function RequestDetailPage({ params }: PageProps) {
               </p>
             </div>
           </section>
+
+          <ReceiptChecksPanel checks={request.receiptChecks} />
 
           <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">

@@ -52,6 +52,8 @@ export interface DisbursementListItem {
 
 /** GET /accountant/disbursements/:id — response (chi tiết) */
 export interface DisbursementDetailResponse {
+  /** Kết quả IFMS AI kiểm tra chứng từ + cảnh báo đã lưu */
+  receiptChecks?: import("./ai").ReceiptCheckResponse[];
   id: number;
   requestCode: string;
   type: RequestType;

@@ -206,6 +206,9 @@ export function normalizeTLApprovalDetail(
         : asNumber(raw.categoryId, 0),
     categoryName: asNullableString(raw.categoryName),
     attachments: mapAttachments(raw.attachments),
+    receiptChecks: Array.isArray(raw.receiptChecks)
+      ? (raw.receiptChecks as TLApprovalDetailResponse["receiptChecks"])
+      : [],
     timeline: mapTimeline(raw.timeline),
     createdAt: asString(raw.createdAt, new Date().toISOString()),
     updatedAt: asString(

@@ -16,7 +16,7 @@ export function AiFilledBadge({ kind }: AiFilledBadgeProps) {
   }
   return (
     <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-200">
-      ✨ AI gợi ý
+      ✨ IFMS AI
     </span>
   );
 }

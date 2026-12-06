@@ -19,6 +19,7 @@ import { formatCurrency, formatDateTime, parseApiDate } from "@/lib/format";
 import { normalizeTLApprovalDetail } from "@/lib/adapters/team-leader";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { useAuth } from "@/contexts/auth-context";
+import { ReceiptChecksPanel } from "@/components/request/receipt-checks-panel";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -50,6 +51,7 @@ interface TLApprovalDetailView {
   phaseBudgetLimit?: number;
   phaseCurrentSpent?: number;
   attachments: TLApprovalDetailResponse["attachments"];
+  receiptChecks: TLApprovalDetailResponse["receiptChecks"];
   timeline: NonNullable<TLApprovalDetailResponse["timeline"]>;
 }
 
@@ -83,6 +85,7 @@ function toTLApprovalDetailView(
     phaseBudgetLimit: detail.phase.budgetLimit,
     phaseCurrentSpent: detail.phase.currentSpent,
     attachments: detail.attachments,
+    receiptChecks: detail.receiptChecks,
     timeline: detail.timeline ?? [],
   };
 }
@@ -751,6 +754,8 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
               )}
             </div>
           )}
+
+          <ReceiptChecksPanel checks={request.receiptChecks} />
 
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-4">

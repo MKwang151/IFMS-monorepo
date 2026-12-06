@@ -2,19 +2,13 @@
 
 import { formatCurrency } from "@/lib/format";
 import type { ReceiptExtractionResponse } from "@/types";
+import { receiptWarningLabel } from "@/lib/receipt-warnings";
 
 export type ReceiptScanState =
   | { state: "scanning" }
   | { state: "done"; result: ReceiptExtractionResponse; ignored: boolean }
   | { state: "error"; message: string };
 
-const WARNING_LABELS: Record<string, string> = {
-  AMOUNT_UNREADABLE: "Không đọc được số tiền",
-  LINE_ITEMS_MISMATCH: "Tổng các dòng hàng không khớp tổng tiền",
-  INVOICE_DATE_IN_FUTURE: "Ngày hoá đơn ở tương lai",
-  INVOICE_DATE_TOO_OLD: "Hoá đơn đã cũ",
-  CURRENCY_NOT_VND: "Hoá đơn không dùng VND",
-};
 
 function formatDate(iso: string): string {
   const [y, m, d] = iso.split("-");
@@ -73,7 +67,7 @@ export function ReceiptScanStatus({ scan, onToggleIgnore, onRetry }: ReceiptScan
       </p>
       {!scan.ignored && warnings.length > 0 && (
         <p className="text-xs text-amber-700">
-          ⚠ {warnings.map((w) => WARNING_LABELS[w] ?? w).join(" · ")}
+          ⚠ {warnings.map(receiptWarningLabel).join(" · ")}
         </p>
       )}
     </div>

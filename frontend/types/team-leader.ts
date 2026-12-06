@@ -85,6 +85,8 @@ export interface TLApprovalListItem {
 
 /** GET /team-leader/approvals/:id — response (chi tiết) */
 export interface TLApprovalDetailResponse {
+  /** Kết quả IFMS AI kiểm tra chứng từ + cảnh báo đã lưu */
+  receiptChecks?: import("./ai").ReceiptCheckResponse[];
   id: number;
   requestCode: string;
   type: RequestType;

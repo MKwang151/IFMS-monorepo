@@ -654,6 +654,37 @@ export default function NewRequestPage() {
     advancePrefillRef.current = null;
   }, [categoryOptions]);
 
+  // Bản nháp do Trợ lý IFMS soạn: /requests/new?source=assistant&type=..&amount=..&description=..&projectId=..&phaseId=..
+  // Chỉ điền sẵn form — người dùng tự kiểm tra và tự bấm gửi.
+  const assistantPhaseRef = useRef<number | null>(null);
+  const [assistantDraft, setAssistantDraft] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("source") !== "assistant") return;
+    const type = params.get("type");
+    const amount = Number(params.get("amount"));
+    const projectId = Number(params.get("projectId"));
+    const phaseId = Number(params.get("phaseId"));
+    const description = params.get("description");
+    assistantPhaseRef.current = Number.isFinite(phaseId) && phaseId > 0 ? phaseId : null;
+    queueMicrotask(() => {
+      setAssistantDraft(true);
+      setForm((p) => ({
+        ...p,
+        type: type && (Object.values(RequestType) as string[]).includes(type) ? (type as RequestType) : p.type,
+        amount: Number.isFinite(amount) && amount > 0 ? amount : p.amount,
+        projectId: Number.isFinite(projectId) && projectId > 0 ? projectId : p.projectId,
+        description: description ?? p.description,
+      }));
+    });
+  }, []);
+  useEffect(() => {
+    const phaseId = assistantPhaseRef.current;
+    if (!phaseId || !phases?.phases.some((p) => p.id === phaseId)) return;
+    assistantPhaseRef.current = null;
+    queueMicrotask(() => setForm((p) => ({ ...p, phaseId })));
+  }, [phases]);
+
   const handleAdvanceChange = (id: number | undefined) => {
     setAdvanceBalanceId(id);
     setFieldErrors((p) => ({ ...p, advanceBalanceId: undefined, projectId: undefined, phaseId: undefined, categoryId: undefined }));
@@ -972,6 +1003,11 @@ export default function NewRequestPage() {
       </section>
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        {assistantDraft && (
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800" data-testid="assistant-draft-banner">
+            ✨ Bản nháp do <b>Trợ lý IFMS</b> soạn sẵn — hãy kiểm tra, bổ sung chứng từ nếu cần rồi tự bấm gửi.
+          </div>
+        )}
         {/* ── 1. Loại yêu cầu + nơi chi tiêu ── */}
         <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">

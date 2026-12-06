@@ -119,6 +119,8 @@ export interface RequestListItem {
  * GET /requests/:id — response (chi tiết request)
  */
 export interface RequestDetailResponse extends RequestListItem {
+  /** Kết quả IFMS AI kiểm tra chứng từ + cảnh báo đã lưu */
+  receiptChecks?: import("./ai").ReceiptCheckResponse[];
   projectCode: string | null;
   phaseCode: string | null;
   requesterId: number;

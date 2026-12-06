@@ -18,6 +18,7 @@ import {
 } from "@/types";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { isAccountantQueueStatus } from "@/lib/adapters/request-status";
+import { ReceiptChecksPanel } from "@/components/request/receipt-checks-panel";
 
 interface DisbursementBudgetScope {
   budgetLimit: number;
@@ -561,6 +562,8 @@ export default function AccountantDisbursementDetailPage({
           <section className="order-2 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
             <SectionHeading number="4" title={detail.type === RequestType.ADVANCE ? "Căn cứ dự toán đính kèm" : "Hóa đơn / chứng từ đính kèm"} description="Tài liệu dùng để đối chiếu trước khi xác nhận." />
             <div className="space-y-4 p-5">
+            <ReceiptChecksPanel checks={detail.receiptChecks} />
+
 
             <p className="text-xs leading-5 text-slate-500">
               {detail.type === RequestType.ADVANCE
