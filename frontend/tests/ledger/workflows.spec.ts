@@ -8,7 +8,7 @@ async function setup(page:Page,role="ACCOUNTANT",historyError=false){
  const seen:URL[]=[];
  await page.route("**/api/**",async route=>{
   const u=new URL(route.request().url());seen.push(u);let data:unknown={};
-  if(u.pathname.endsWith("/notifications/stream"))return route.fulfill({contentType:"text/event-stream",body:": fixture\n\n"});
+  if(u.pathname.endsWith("/stream"))return route.fulfill({contentType:"text/event-stream",body:": fixture\n\n"});
   if(u.pathname==="/api/v1/spreadsheets")data=[{code:"journals",label:"Nhật ký",importEnabled:false,supportsDateFilter:true,scopeLabel:null,columns:[]},{code:"bank-statements",label:"Sao kê",importEnabled:true,supportsDateFilter:true,scopeLabel:null,columns:[]},{code:"category-budgets",label:"Hạn mức",importEnabled:true,supportsDateFilter:false,scopeLabel:"Dự án",columns:[]}];
   else if(u.pathname.endsWith("/scopes"))data=u.pathname.includes("category-budgets")?[{id:7,label:"PRJ-7 · Dự án"}]:[];
   else if(u.pathname.endsWith("/exports/history")){if(historyError)return route.fulfill({status:500,json:{success:false,message:"Không tải được lịch sử xuất."}});data=[];}
