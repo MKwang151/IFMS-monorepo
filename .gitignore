@@ -11,3 +11,4 @@ target/
 # máy cục bộ / agent — không commit
 .claude/
 dump.rdb
+__pycache__/
