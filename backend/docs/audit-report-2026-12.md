@@ -205,3 +205,25 @@ ba55388 fix(deposit): reject VNPay IPN with a mismatched amount (RspCode 04) and
 2a0aaf4 fix(fe): clear lint errors and add VNPay return page on the Next.js port
 120e727 fix(seed): keep FLOAT_MAIN and project wallet consistent on a fresh database
 ```
+
+## 8. Sau khi gộp vào `feat/ai-complete-audit` (bổ sung)
+
+- Harness chạy lại trên nhánh đã gộp, DB mới, backend :8080 + MockBank :8081:
+  **359 PASS / 0 FAIL** (`backend/scripts/audit/out/api_audit_final_4_merged_branch.txt`), `check-invariants.sh` → `TONG_VI_PHAM=0`.
+- **O-1 / BUG-05 đã đóng**: đường dẫn lạ → 404, `/notifications/test` → 404, `/requests/abc` → 400 (đã kiểm bằng token thật).
+  Handler `MethodArgumentTypeMismatchException` trùng trong `GlobalExceptionHandler` đã bỏ, chỉ giữ ở `RequestBindingExceptionHandler`.
+- Lỗi tìm thấy ở phần IFMS AI / Trợ lý (chi tiết trong `goal-progress.md`):
+
+| Mã | Mô tả | Trạng thái |
+|---|---|---|
+| BUG-06 | Đọc lại hoá đơn đã gắn request khác: cache trả về chính bản đọc cũ → request mới "cướp" bản đọc, mất cảnh báo trùng | Đã sửa (bản đọc riêng + RECEIPT_REUSED, chặn relink) |
+| BUG-07 | Tham số path sai kiểu trả 500 | Đã sửa → 400 (trùng AUD-04) |
+| BUG-08 | Engine đọc chứng từ timeout giữa lúc đọc body → 500 | Đã sửa → thử model kế tiếp, rồi thông báo trung tính |
+| BUG-09 | Trích nguồn dạng `[1, 2]` không được nhận → mất nguồn | Đã sửa (BE + FE) |
+| BUG-10 | Engine tự viết link giả `[Mở trang…](navigate)` | Đã sửa (lọc đầu ra + prompt) |
+| BUG-11 | Engine bận → câu hỏi quy trình chỉ nhận "đang bận" | Đã sửa (fallback trích tài liệu kèm nguồn) |
+
+- Ghi nhận thêm (chưa sửa, từ rà soát tài liệu tri thức): thời gian khoá PIN mặc định lệch giữa `application.yml` (5 phút)
+  và seed SystemConfig (30 phút) — sau AUD-05 giá trị SystemConfig là giá trị có hiệu lực; độ dài mật khẩu tối thiểu
+  lệch giữa đổi mật khẩu (6) và quên mật khẩu (8); `financial-architecture.md` mô tả Flow 2/3 chi tiền qua scheduler
+  trong khi code chi ngay khi duyệt (đã ghi ở §5).
