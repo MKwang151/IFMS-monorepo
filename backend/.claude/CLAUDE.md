@@ -363,7 +363,7 @@ For permission naming convention, see **[docs/rbac-model.md](../docs/rbac-model.
 **Infrastructure:**
 - `common/sse/SseService.java` — quản lý tất cả `SseEmitter` connections theo `userId`
 - `common/dto/SseEvent.java` — wrapper cho SSE payload (`event`, `data`)
-- Client subscribe tại `GET /notifications/stream` (produces `text/event-stream`)
+- Client subscribe tại `GET /users/stream` (produces `text/event-stream`); luồng theo phạm vi: `/users/project/{id}/stream`, `/users/department/{id}/stream`, `/users/company-fund/stream`
 
 **Flow chuẩn (notification làm ví dụ):**
 1. Publisher publish `NotificationEvent` lên RabbitMQ queue
@@ -467,7 +467,7 @@ For domain-specific architecture and conventions, refer to:
 11. **[docs/notification.md](../docs/notification.md)**
    - Notification event flow (publish → RabbitMQ → consumer)
    - Persistence (DB) + SSE realtime push (`SseService`) + read/unread APIs
-   - SSE endpoint: `GET /notifications/stream` (produces `text/event-stream`)
+   - SSE endpoint: `GET /users/stream` (produces `text/event-stream`)
    - Consumer pattern: persist TRƯỚC → SSE push SAU (best-effort, user có thể offline)
 
 ---
