@@ -29,6 +29,7 @@ public class DeleteAuditStrategy implements AuditExtractionStrategy {
         for (int i = 0; i < propertyNames.length; i++) {
             String propName = propertyNames[i];
             Object value = oldState != null ? oldState[i] : null;
+            if (AuditExtractionStrategy.isHidden(entityName, propName)) continue;
             oldMap.put(propName, maskIfSensitive(propName, value));
         }
 

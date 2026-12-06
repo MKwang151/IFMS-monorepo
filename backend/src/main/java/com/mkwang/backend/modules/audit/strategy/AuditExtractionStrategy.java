@@ -2,6 +2,9 @@ package com.mkwang.backend.modules.audit.strategy;
 
 import com.mkwang.backend.modules.audit.dto.AuditMessageDTO;
 
+import java.util.Map;
+import java.util.Set;
+
 /**
  * AuditExtractionStrategy — Strategy interface cho Diff Engine.
  * <p>
@@ -33,4 +36,16 @@ public interface AuditExtractionStrategy {
      */
     AuditMessageDTO extract(String entityName, String entityId, Long actorId,
                             String[] propertyNames, Object[] oldState, Object[] newState);
+
+    /**
+     * Trường kỹ thuật không đưa vào nhật ký kiểm toán (Admin xem được): thông tin engine AI bên dưới
+     * (không được lộ ra giao diện) và vector embedding (rất lớn, vô nghĩa với người đọc).
+     */
+    Map<String, Set<String>> HIDDEN_FIELDS = Map.of(
+            "DocumentExtraction", Set.of("provider", "model"),
+            "KnowledgeChunk", Set.of("embeddingProvider", "embedding"));
+
+    static boolean isHidden(String entityName, String propName) {
+        return HIDDEN_FIELDS.getOrDefault(entityName, Set.of()).contains(propName);
+    }
 }

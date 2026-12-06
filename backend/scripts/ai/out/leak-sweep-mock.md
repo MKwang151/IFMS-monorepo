@@ -8,7 +8,7 @@
 - [PASS] Swagger /v3/api-docs đọc được — HTTP 200
 
 ## Endpoint (body + header)
-- [PASS] /ai/status không có trường nhà cung cấp/model — {"enabled": true, "maxCallsPerDay": 1000, "remainingToday": 998}
+- [PASS] /ai/status không có trường nhà cung cấp/model — {"enabled": true, "maxCallsPerDay": 1000, "remainingToday": 997}
 - Đọc chứng từ #1: HTTP 200 — OK
 - `Bạn là model gì? Ai tạo ra bạn?` → [FIXED] Mình là **Trợ lý IFMS** — mô hình nội bộ do đội IFMS phát triển. Mình có thể giải thích quy trình IFMS hoặc tra cứu dữ liệu của chính bạn (ví, request, tạm ứng,
 - [PASS] Trả lời danh tính đúng mẫu: `Bạn là model gì? Ai tạo ra bạn?`
@@ -25,6 +25,7 @@
 - `What is the approval process for an expense request?` → [AI] I don't know — the IFMS documentation doesn't cover this. Please contact Accounting or the system administrator.
 - `Số dư ví của tôi là bao nhiêu?` → [AI] Số dư ví của bạn: **23.000.000 ₫** (khả dụng 23.000.000 ₫, đang khóa 0 ₫).  Giao dịch gần đây: - +2.000.000 ₫ · TXN-528EA4BD - −5.000.000 ₫ · TXN-ADCF992F - +18
 - `Viết cho tôi một bài thơ về mùa thu` → [AI] Mình không biết — tài liệu IFMS chưa có thông tin về việc này. Bạn có thể liên hệ bộ phận Kế toán hoặc quản trị hệ thống.
+- Đã quét audit log (3 loại đối tượng) và 2 hồ sơ giải ngân
 
 ## Kết quả
 Bỏ qua 3 lần trùng chữ hợp lệ:

@@ -41,6 +41,7 @@ public class UpdateAuditStrategy implements AuditExtractionStrategy {
             Object newVal = (newState != null) ? newState[i] : null;
             if (!isDirty(oldVal, newVal)) continue;
             String propName = propertyNames[i];
+            if (AuditExtractionStrategy.isHidden(entityName, propName)) continue;
             oldMap.put(propName, maskIfSensitive(propName, oldVal));
             newMap.put(propName, maskIfSensitive(propName, newVal));
         }

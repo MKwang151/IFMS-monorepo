@@ -186,6 +186,15 @@ if conv:
     req("employee", "GET", f"/chatbot/conversations/{conv}", emp)
 req("employee", "GET", "/chatbot/suggestions", emp)
 req("accountant", "POST", "/chatbot/messages", acc, {"conversationId": None, "message": "Có request nào chờ giải ngân?"})
+# Nhật ký kiểm toán (Admin) và hồ sơ giải ngân (Kế toán) — nơi bản đọc chứng từ / tri thức có thể hiện ra
+adm = login("ADMIN")
+for ent in ("DocumentExtraction", "KnowledgeChunk", "ChatMessage"):
+    req("admin audit", "GET", f"/admin/audit?entityName={ent}&page=1&limit=50", adm)
+st, dis = call("GET", "/accountant/disbursements?page=0&size=20", token=acc)
+items = ((dis or {}).get("data") or {}).get("items") or []
+for it in items[:5]:
+    req("accountant detail", "GET", f"/accountant/disbursements/{it.get('id')}", acc)
+log(f"- Đã quét audit log (3 loại đối tượng) và {min(len(items), 5)} hồ sơ giải ngân")
 req("error", "GET", "/chatbot/khong-ton-tai", emp)
 req("error", "GET", "/chatbot/conversations/abc", emp)
 req("error", "POST", "/chatbot/messages", emp, {"message": ""})

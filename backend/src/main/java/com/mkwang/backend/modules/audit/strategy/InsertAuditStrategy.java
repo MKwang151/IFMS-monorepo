@@ -29,6 +29,7 @@ public class InsertAuditStrategy implements AuditExtractionStrategy {
         for (int i = 0; i < propertyNames.length; i++) {
             String propName = propertyNames[i];
             Object value = newState != null ? newState[i] : null;
+            if (AuditExtractionStrategy.isHidden(entityName, propName)) continue;
             newMap.put(propName, maskIfSensitive(propName, value));
         }
 
