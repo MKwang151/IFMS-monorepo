@@ -39,4 +39,7 @@ public interface DepartmentService {
 
     /** Tìm phòng ban theo id, không ném lỗi (dùng để hiển thị tên). */
     Optional<Department> findDepartmentEntity(Long id);
+
+    /** Toàn bộ phòng ban (entity) — dùng cho thống kê nội bộ của domain khác. */
+    java.util.List<Department> findAllDepartmentEntities();
 }

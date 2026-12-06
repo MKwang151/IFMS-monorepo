@@ -2,7 +2,7 @@ package com.mkwang.backend.config;
 
 import com.mkwang.backend.modules.auth.security.UserDetailsAdapter;
 import com.mkwang.backend.modules.user.entity.User;
-import com.mkwang.backend.modules.user.repository.UserRepository;
+import com.mkwang.backend.modules.user.service.UserQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,7 +20,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class JpaAuditingConfig {
 
-    private final UserRepository userRepository;
+    private final UserQueryService userQueryService;
 
     @Bean
     public AuditorAware<Long> auditorProvider() {
@@ -50,7 +50,7 @@ public class JpaAuditingConfig {
                     String email = oauth2User.getAttribute("email");
 
                     if (email != null) {
-                        return userRepository.findByEmail(email)
+                        return userQueryService.findByEmail(email)
                                 .map(User::getId);
                     }
                 }
@@ -58,7 +58,7 @@ public class JpaAuditingConfig {
                 // 3. Fallback - try to get from username (email)
                 String username = authentication.getName();
                 if (username != null && !"anonymousUser".equals(username)) {
-                    return userRepository.findByEmail(username)
+                    return userQueryService.findByEmail(username)
                             .map(User::getId);
                 }
 

@@ -9,7 +9,7 @@ import com.mkwang.backend.modules.accounting.dto.response.AdvanceEmployeeSummary
 import com.mkwang.backend.modules.accounting.dto.response.LedgerProjectBudgetResponse;
 import com.mkwang.backend.modules.accounting.entity.AccountingJournal;
 import com.mkwang.backend.modules.accounting.entity.AccountingJournalEvent;
-import com.mkwang.backend.modules.accounting.repository.AccountingJournalRepository;
+import com.mkwang.backend.modules.accounting.service.AccountingJournalQueryService;
 import com.mkwang.backend.modules.accounting.service.AccountingJournalService;
 import com.mkwang.backend.modules.wallet.dto.response.AccountantLedgerEntryResponse;
 import com.mkwang.backend.modules.wallet.dto.response.AccountantLedgerItemResponse;
@@ -60,7 +60,7 @@ public class AccountantLedgerServiceImpl implements AccountantLedgerService {
     private final LedgerEntryRepository ledgerEntryRepository;
     private final WalletRepository walletRepository;
     private final WalletMapper walletMapper;
-    private final AccountingJournalRepository accountingJournalRepository;
+    private final AccountingJournalQueryService accountingJournalQueryService;
     private final AccountingJournalService accountingJournalService;
 
     // ─────────────────────────────────────────────────────────────────
@@ -224,14 +224,14 @@ public class AccountantLedgerServiceImpl implements AccountantLedgerService {
         String ownerName = walletMapper.resolveWalletOwnerName(ownerType, ownerId);
 
         LinkedHashSet<Long> journalIds = new LinkedHashSet<>();
-        accountingJournalRepository.findByWalletTransactionIdOrderByIdAsc(txn.getId())
+        accountingJournalQueryService.findByWalletTransactionIdOrderByIdAsc(txn.getId())
                 .forEach(journal -> journalIds.add(journal.getId()));
         if (txn.getReferenceType() == ReferenceType.REQUEST && txn.getReferenceId() != null) {
-            accountingJournalRepository.findByRequestIdOrderByIdAsc(txn.getReferenceId())
+            accountingJournalQueryService.findByRequestIdOrderByIdAsc(txn.getReferenceId())
                     .forEach(journal -> journalIds.add(journal.getId()));
         }
         if (txn.getReferenceType() == ReferenceType.ADVANCE_BALANCE && txn.getReferenceId() != null) {
-            accountingJournalRepository.findActivitiesForAdvance(txn.getReferenceId())
+            accountingJournalQueryService.findActivitiesForAdvance(txn.getReferenceId())
                     .forEach(journal -> journalIds.add(journal.getId()));
         }
 

@@ -13,7 +13,7 @@ import com.mkwang.backend.modules.mail.publisher.MailPublisher;
 import com.mkwang.backend.modules.mail.publisher.MailType;
 import com.mkwang.backend.modules.profile.service.ProfileService;
 import com.mkwang.backend.modules.user.entity.User;
-import com.mkwang.backend.modules.user.repository.UserRepository;
+import com.mkwang.backend.modules.user.service.UserQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import lombok.extern.slf4j.Slf4j;
@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
-    private final UserRepository userRepository;
+    private final UserQueryService userQueryService;
     private final ProfileService profileService;
     private final FileStorageService fileStorageService;
     private final PasswordEncoder passwordEncoder;
@@ -73,7 +73,7 @@ public class AuthServiceImpl implements AuthService {
                         request.getEmail(),
                         request.getPassword()));
 
-        var user = userRepository.findByEmail(request.getEmail())
+        var user = userQueryService.findByEmail(request.getEmail())
                 .orElseThrow(() -> new UnauthorizedException("Invalid credentials"));
 
         // Cập nhật actorId vào AuditContext — vì đây là public endpoint,
@@ -99,7 +99,7 @@ public class AuthServiceImpl implements AuthService {
 
         // Single-session: tăng tokenVersion → invalidate mọi token cũ
         user.setTokenVersion(user.getTokenVersion() + 1);
-        userRepository.save(user);
+        userQueryService.save(user);
 
         // Cache version mới vào Redis
         jwtService.cacheTokenVersion(user.getId(), user.getTokenVersion());
@@ -125,7 +125,7 @@ public class AuthServiceImpl implements AuthService {
             throw new UnauthorizedException("Invalid refresh token");
         }
 
-        var user = userRepository.findByEmail(userEmail)
+        var user = userQueryService.findByEmail(userEmail)
                 .orElseThrow(() -> new UnauthorizedException("User not found"));
 
         UserDetailsAdapter userDetails = new UserDetailsAdapter(user);
@@ -150,7 +150,7 @@ public class AuthServiceImpl implements AuthService {
     public void logout(String accessToken) {
         try {
             String userEmail = jwtService.extractUsername(accessToken);
-            var user = userRepository.findByEmail(userEmail)
+            var user = userQueryService.findByEmail(userEmail)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
 
             // Cập nhật actorId — logout có JWT nhưng không qua JwtFilter bình thường
@@ -158,7 +158,7 @@ public class AuthServiceImpl implements AuthService {
 
             // Stateless logout: tăng tokenVersion → mọi token hiện tại đều bị invalidate
             user.setTokenVersion(user.getTokenVersion() + 1);
-            userRepository.save(user);
+            userQueryService.save(user);
             jwtService.cacheTokenVersion(user.getId(), user.getTokenVersion());
 
             log.info("User logged out: {}", userEmail);
@@ -177,7 +177,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // Same response whether or not the email exists — do not leak which emails have accounts
-        if (!userRepository.existsByEmail(request.getEmail())) {
+        if (!userQueryService.existsByEmail(request.getEmail())) {
             log.info("[Auth] forgot-password for unknown email ignored");
             return;
         }
@@ -201,7 +201,7 @@ public class AuthServiceImpl implements AuthService {
 // ── POST /auth/verify-password-reset-otp ─────────────────────
 
     @Override
-    @Transactional // Nên có Transactional vì hàm này có gọi userRepository.save()
+    @Transactional // Nên có Transactional vì hàm này có gọi userQueryService.save()
     public void verifyPasswordResetOtp(VerifyOtpPasswordResetRequest request) {
         String key = PASSWORD_RESET_PREFIX + request.email();
         ForgotPasswordOtpData data = (ForgotPasswordOtpData) redisTemplate.opsForValue().get(key);
@@ -226,7 +226,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 3. Tiến hành đổi mật khẩu
-        var user = userRepository.findByEmail(data.getEmail())
+        var user = userQueryService.findByEmail(data.getEmail())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         user.setPassword(data.getNewPasswordHash());
@@ -234,7 +234,7 @@ public class AuthServiceImpl implements AuthService {
         // Đổi mật khẩu thì nên tăng tokenVersion để kick user ra khỏi các thiết bị khác (Single-session)
         user.setTokenVersion(user.getTokenVersion() + 1);
 
-        userRepository.save(user);
+        userQueryService.save(user);
 
         // Cập nhật lại tokenVersion lên Redis
         jwtService.cacheTokenVersion(user.getId(), user.getTokenVersion());
@@ -249,7 +249,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthenticationResponse changePassword(ChangePasswordRequest request, String username) {
-        var user = userRepository.findByEmail(username)
+        var user = userQueryService.findByEmail(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         log.info("Changing password for user: {}", username);
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
@@ -263,7 +263,7 @@ public class AuthServiceImpl implements AuthService {
         // Bump tokenVersion: every other session (other devices, stolen tokens) is revoked.
         // The caller's own session continues with the fresh token pair returned below.
         user.setTokenVersion(user.getTokenVersion() + 1);
-        userRepository.save(user);
+        userQueryService.save(user);
         jwtService.cacheTokenVersion(user.getId(), user.getTokenVersion());
 
         log.info("Password changed, other sessions revoked for user: {}", username);
@@ -290,7 +290,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 2. Load user
-        User user = userRepository.findById(userId)
+        User user = userQueryService.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         if (!Boolean.TRUE.equals(user.getIsFirstLogin())) {
@@ -311,7 +311,7 @@ public class AuthServiceImpl implements AuthService {
         // 6. Mark first-login complete + bump tokenVersion (single-session)
         user.setIsFirstLogin(false);
         user.setTokenVersion(user.getTokenVersion() + 1);
-        userRepository.save(user);
+        userQueryService.save(user);
 
         // 7. Invalidate setup token — one-time use
         stringRedisTemplate.delete(redisKey);
@@ -329,7 +329,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(readOnly = true)
     public UserInfoResponse getCurrentUser(String username) {
-        var user = userRepository.findByEmail(username)
+        var user = userQueryService.findByEmail(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         return buildUserInfo(user);
     }

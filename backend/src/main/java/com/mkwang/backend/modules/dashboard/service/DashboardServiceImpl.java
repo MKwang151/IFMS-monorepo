@@ -12,17 +12,16 @@ import com.mkwang.backend.modules.dashboard.dto.response.CfoDashboardResponse;
 import com.mkwang.backend.modules.dashboard.dto.response.EmployeeSpendingAnalyticsResponse;
 import com.mkwang.backend.modules.dashboard.dto.response.ManagerDashboardResponse;
 import com.mkwang.backend.modules.organization.entity.Department;
-import com.mkwang.backend.modules.organization.repository.DepartmentRepository;
 import com.mkwang.backend.modules.organization.service.DepartmentService;
 import com.mkwang.backend.modules.project.entity.ProjectStatus;
 import com.mkwang.backend.modules.project.service.ManagerProjectService;
 import com.mkwang.backend.modules.request.dto.response.CfoDeptTopupItemResponse;
-import com.mkwang.backend.modules.request.repository.AdvanceBalanceRepository;
+import com.mkwang.backend.modules.request.service.RequestQueryService;
 import com.mkwang.backend.modules.request.service.RequestService;
 import com.mkwang.backend.modules.user.entity.User;
 import com.mkwang.backend.modules.user.service.UserService;
 import com.mkwang.backend.modules.wallet.entity.WalletOwnerType;
-import com.mkwang.backend.modules.wallet.repository.LedgerEntryRepository;
+import com.mkwang.backend.modules.wallet.service.WalletLookupService;
 import com.mkwang.backend.modules.wallet.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -55,10 +54,8 @@ public class DashboardServiceImpl implements DashboardService {
     private final PayrollManagementService payrollManagementService;
     private final AuditLogService auditLogService;
     private final DepartmentService departmentService;
-    private final DepartmentRepository departmentRepository;
-    private final LedgerEntryRepository ledgerEntryRepository;
-    private final AdvanceBalanceRepository advanceBalanceRepository;
-    private final com.mkwang.backend.modules.request.repository.RequestRepository requestRepository;
+    private final WalletLookupService walletLookupService;
+    private final RequestQueryService requestQueryService;
     private final com.mkwang.backend.modules.accounting.service.CompanyFundService companyFundService;
 
     @Override
@@ -246,7 +243,7 @@ public class DashboardServiceImpl implements DashboardService {
         LocalDateTime to   = now.atTime(LocalTime.MAX);
 
         // ── Dept spending (MTD DEBIT on DEPARTMENT wallets) ─────────
-        List<Object[]> rawSpending = ledgerEntryRepository
+        List<Object[]> rawSpending = walletLookupService
                 .sumDebitGroupedByOwnerAndRange(WalletOwnerType.DEPARTMENT, from, to);
 
         Map<Long, BigDecimal> spendByDeptId = rawSpending.stream()
@@ -254,7 +251,7 @@ public class DashboardServiceImpl implements DashboardService {
                         row -> (Long) row[0],
                         row -> (BigDecimal) row[1]));
 
-        List<Department> allDepts = departmentRepository.findAll();
+        List<Department> allDepts = departmentService.findAllDepartmentEntities();
         List<AdminAnalyticsResponse.DeptSpendingItem> deptSpending = allDepts.stream()
                 .filter(d -> spendByDeptId.containsKey(d.getId()))
                 .sorted((a, b) -> spendByDeptId.get(b.getId()).compareTo(spendByDeptId.get(a.getId())))
@@ -266,7 +263,7 @@ public class DashboardServiceImpl implements DashboardService {
                 .collect(Collectors.toList());
 
         // ── Top debtors (system-wide outstanding advance balance) ────
-        List<Object[]> rawDebtors = advanceBalanceRepository
+        List<Object[]> rawDebtors = requestQueryService
                 .findTopDebtorsSystemWide(PageRequest.of(0, 10));
 
         LocalDateTime nowDt = LocalDateTime.now();
@@ -315,7 +312,7 @@ public class DashboardServiceImpl implements DashboardService {
                 com.mkwang.backend.modules.request.entity.RequestType.REIMBURSE
         );
 
-        List<Object[]> rows = requestRepository.sumPaidByMonthAndType(
+        List<Object[]> rows = requestQueryService.sumPaidByMonthAndType(
                 userId, com.mkwang.backend.modules.request.entity.RequestStatus.PAID, types, from, to);
 
         // Map (year_month_type) -> BigDecimal

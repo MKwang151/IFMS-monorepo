@@ -27,7 +27,6 @@ import com.mkwang.backend.modules.accounting.repository.PayrollPeriodRepository;
 import com.mkwang.backend.modules.accounting.repository.PayrollPeriodSpecification;
 import com.mkwang.backend.modules.accounting.repository.PayslipRepository;
 import com.mkwang.backend.modules.profile.entity.UserProfile;
-import com.mkwang.backend.modules.profile.repository.UserProfileRepository;
 import com.mkwang.backend.modules.notification.publisher.NotificationEvent;
 import com.mkwang.backend.modules.notification.publisher.NotificationPublisher;
 import com.mkwang.backend.modules.request.service.RequestService;
@@ -76,7 +75,6 @@ public class PayrollManagementServiceImpl implements PayrollManagementService {
     private final PayslipRepository payslipRepository;
     private final PayrollManagementMapper payrollManagementMapper;
     private final BusinessCodeGenerator businessCodeGenerator;
-    private final UserProfileRepository userProfileRepository;
     private final RequestService requestService;
     private final PayrollNettingPolicy nettingPolicy;
     private final AccountingJournalService accountingJournalService;

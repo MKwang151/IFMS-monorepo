@@ -4,7 +4,7 @@ import com.mkwang.backend.common.exception.InternalSystemException;
 import com.mkwang.backend.modules.config.service.SystemConfigService;
 
 import com.mkwang.backend.modules.user.entity.User;
-import com.mkwang.backend.modules.user.repository.UserRepository;
+import com.mkwang.backend.modules.user.service.UserQueryService;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 @Service
 public class JwtService {
 
-    private final UserRepository userRepository;
+    private final UserQueryService userQueryService;
     private final StringRedisTemplate redisTemplate;
 
     private final SecretKey signingKey;
@@ -55,13 +55,13 @@ public class JwtService {
     private static final String TYPE_REFRESH = "refresh";
 
     public JwtService(
-            UserRepository userRepository,
+            UserQueryService userQueryService,
             SystemConfigService systemConfigService,
             StringRedisTemplate redisTemplate,
             @Value("${application.security.jwt.secret-key}") String secretKey,
             @Value("${application.security.jwt.expiration}") long jwtExpiration,
             @Value("${application.security.jwt.refresh-token.expiration}") long refreshExpiration) {
-        this.userRepository = userRepository;
+        this.userQueryService = userQueryService;
         this.redisTemplate = redisTemplate;
         this.jwtExpiration = jwtExpiration;
         this.refreshExpiration = refreshExpiration;
@@ -225,7 +225,7 @@ public class JwtService {
             return Integer.parseInt(cached);
         }
         // Fallback: query DB + re-cache
-        int dbVersion = userRepository.findById(userId)
+        int dbVersion = userQueryService.findById(userId)
                 .map(User::getTokenVersion)
                 .orElse(0);
         cacheTokenVersion(userId, dbVersion);

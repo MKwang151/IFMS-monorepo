@@ -1,7 +1,7 @@
 package com.mkwang.backend.config;
 
 import com.mkwang.backend.modules.auth.security.UserDetailsAdapter;
-import com.mkwang.backend.modules.user.repository.UserRepository;
+import com.mkwang.backend.modules.user.service.UserQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,11 +18,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @RequiredArgsConstructor
 public class ApplicationConfig {
 
-    private final UserRepository userRepository;
+    private final UserQueryService userQueryService;
 
     @Bean
     public UserDetailsService userDetailsService() {
-        return username -> userRepository.findByEmail(username)
+        return username -> userQueryService.findByEmail(username)
                 .map(UserDetailsAdapter::new) // Use Adapter Pattern
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + username));
     }

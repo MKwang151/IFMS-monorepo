@@ -12,17 +12,13 @@ import com.mkwang.backend.modules.accounting.repository.AccountingJournalSpecifi
 import com.mkwang.backend.modules.accounting.entity.Payslip;
 import com.mkwang.backend.modules.request.entity.AdvanceBalance;
 import com.mkwang.backend.modules.request.entity.Request;
-import com.mkwang.backend.modules.request.repository.AdvanceBalanceRepository;
-import com.mkwang.backend.modules.request.repository.RequestRepository;
+import com.mkwang.backend.modules.request.service.RequestQueryService;
 import com.mkwang.backend.modules.request.dto.response.AdvanceSettlementAllocationResponse;
 import com.mkwang.backend.modules.project.entity.ExpenseCategory;
 import com.mkwang.backend.modules.project.entity.PhaseCategoryBudget;
 import com.mkwang.backend.modules.project.entity.Project;
 import com.mkwang.backend.modules.project.entity.ProjectPhase;
-import com.mkwang.backend.modules.project.repository.ExpenseCategoryRepository;
-import com.mkwang.backend.modules.project.repository.PhaseCategoryBudgetRepository;
-import com.mkwang.backend.modules.project.repository.ProjectPhaseRepository;
-import com.mkwang.backend.modules.project.repository.ProjectRepository;
+import com.mkwang.backend.modules.project.service.ProjectLookupService;
 import com.mkwang.backend.modules.wallet.entity.Transaction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -70,13 +66,9 @@ public class AccountingJournalServiceImpl implements AccountingJournalService {
     private final com.mkwang.backend.modules.request.service.RequestAccountingContextService contextService;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     private final com.mkwang.backend.modules.wallet.service.WalletService walletService;
-    private final AdvanceBalanceRepository advanceBalanceRepository;
-    private final RequestRepository requestRepository;
-    private final ProjectRepository projectRepository;
-    private final ProjectPhaseRepository projectPhaseRepository;
-    private final PhaseCategoryBudgetRepository phaseCategoryBudgetRepository;
-    private final ExpenseCategoryRepository expenseCategoryRepository;
-    private final com.mkwang.backend.modules.wallet.repository.WalletRepository walletRepository;
+    private final RequestQueryService requestQueryService;
+    private final ProjectLookupService projectLookupService;
+    private final com.mkwang.backend.modules.wallet.service.WalletLookupService walletLookupService;
 
     @Override
     @Transactional
@@ -282,7 +274,7 @@ public class AccountingJournalServiceImpl implements AccountingJournalService {
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('COMPANY_FUND_VIEW')")
     public List<AdvanceEmployeeSummaryResponse> getOutstandingAdvancesByEmployee() {
-        List<AdvanceBalance> openBalances = advanceBalanceRepository.findByStatusNotOrderByCreatedAtAscIdAsc(
+        List<AdvanceBalance> openBalances = requestQueryService.findByStatusNotOrderByCreatedAtAscIdAsc(
                         com.mkwang.backend.modules.request.entity.AdvanceBalanceStatus.SETTLED)
                 .stream().filter(balance -> balance.getRemainingAmount().signum() > 0).toList();
         return advanceSummaries(openBalances);
@@ -290,8 +282,8 @@ public class AccountingJournalServiceImpl implements AccountingJournalService {
     @Override @Transactional(readOnly=true) @PreAuthorize("hasAuthority('COMPANY_FUND_VIEW')")
     public PageResponse<AdvanceEmployeeSummaryResponse> getOutstandingPage(String search,int page,int limit) {
         checkPage(page,limit);
-        var users=advanceBalanceRepository.findOutstandingEmployeeIds("%"+(search==null?"":search.trim().toLowerCase(java.util.Locale.ROOT))+"%",org.springframework.data.domain.PageRequest.of(page-1,limit));
-        var balances=users.isEmpty()?List.<AdvanceBalance>of():advanceBalanceRepository.findByUser_IdInAndRemainingAmountGreaterThanAndStatusNotOrderByCreatedAtAscIdAsc(users.getContent(),BigDecimal.ZERO,com.mkwang.backend.modules.request.entity.AdvanceBalanceStatus.SETTLED);
+        var users=requestQueryService.findOutstandingEmployeeIds("%"+(search==null?"":search.trim().toLowerCase(java.util.Locale.ROOT))+"%",org.springframework.data.domain.PageRequest.of(page-1,limit));
+        var balances=users.isEmpty()?List.<AdvanceBalance>of():requestQueryService.findByUser_IdInAndRemainingAmountGreaterThanAndStatusNotOrderByCreatedAtAscIdAsc(users.getContent(),BigDecimal.ZERO,com.mkwang.backend.modules.request.entity.AdvanceBalanceStatus.SETTLED);
         return PageResponse.<AdvanceEmployeeSummaryResponse>builder().items(advanceSummaries(balances)).total(users.getTotalElements()).page(page).size(limit).totalPages(users.getTotalPages()).build();
     }
     private void checkPage(int page,int limit){if(page<1||limit<1||limit>100)throw new BadRequestException("Phân trang không hợp lệ");}
@@ -330,13 +322,13 @@ public class AccountingJournalServiceImpl implements AccountingJournalService {
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('COMPANY_FUND_VIEW')")
     public List<LedgerProjectBudgetResponse> getBudgetExposure() {
-        return budgetDetails(projectRepository.findAllByOrderByCreatedAtDesc());
+        return budgetDetails(projectLookupService.findAllByOrderByCreatedAtDesc());
     }
 
     @Override
     @Transactional(readOnly = true)
     public LedgerProjectBudgetResponse getBudgetExposureForProject(Long projectId) {
-        var project = projectRepository.findById(projectId)
+        var project = projectLookupService.findProjectById(projectId)
                 .orElseThrow(() -> new com.mkwang.backend.common.exception.ResourceNotFoundException("Project", "id", projectId));
         return budgetDetails(List.of(project)).get(0);
     }
@@ -344,14 +336,14 @@ public class AccountingJournalServiceImpl implements AccountingJournalService {
     public PageResponse<LedgerProjectBudgetResponse> getBudgetPage(String search,int page,int limit) {
         checkPage(page,limit);
         var spec=com.mkwang.backend.modules.accounting.repository.AccountingProjectSpecification.filter(search);
-        var projects=projectRepository.findAll(spec,org.springframework.data.domain.PageRequest.of(page-1,limit,org.springframework.data.domain.Sort.by("createdAt").descending().and(org.springframework.data.domain.Sort.by("id"))));
+        var projects=projectLookupService.findProjects(spec,org.springframework.data.domain.PageRequest.of(page-1,limit,org.springframework.data.domain.Sort.by("createdAt").descending().and(org.springframework.data.domain.Sort.by("id"))));
         return PageResponse.<LedgerProjectBudgetResponse>builder().items(budgetDetails(projects.getContent())).total(projects.getTotalElements()).page(page).size(limit).totalPages(projects.getTotalPages()).build();
     }
     private List<LedgerProjectBudgetResponse> budgetDetails(List<Project> projectList) {
         if (projectList.isEmpty()) return List.of();
         List<Long> projectIds = projectList.stream().map(Project::getId).toList();
         Map<ScopeKey, BigDecimal> lockedByScope = new LinkedHashMap<>();
-        for (Object[] row : requestRepository.sumActiveReservationsForLedgerProjects(projectIds)) {
+        for (Object[] row : requestQueryService.sumActiveReservationsForLedgerProjects(projectIds)) {
             ScopeKey key = new ScopeKey(((Number) row[0]).longValue(),
                     row[1] == null ? null : ((Number) row[1]).longValue(),
                     row[2] == null ? null : ((Number) row[2]).longValue());
@@ -359,17 +351,17 @@ public class AccountingJournalServiceImpl implements AccountingJournalService {
         }
 
         Map<ScopeKey, BigDecimal> advancesByScope = new LinkedHashMap<>();
-        for (Object[] row : advanceBalanceRepository.sumOutstandingByProjectPhaseCategoryForProjects(projectIds)) {
+        for (Object[] row : requestQueryService.sumOutstandingByProjectPhaseCategoryForProjects(projectIds)) {
             ScopeKey key = new ScopeKey(((Number)row[0]).longValue(),
                     row[1]==null?null:((Number)row[1]).longValue(),
                     row[2]==null?null:((Number)row[2]).longValue());
             advancesByScope.put(key,nz((BigDecimal)row[3]));
         }
 
-        List<ProjectPhase> allPhases=projectIds.isEmpty()?List.of():projectPhaseRepository.findByProject_IdInOrderByProject_IdAscCreatedAtAsc(projectIds);
+        List<ProjectPhase> allPhases=projectIds.isEmpty()?List.of():projectLookupService.findByProject_IdInOrderByProject_IdAscCreatedAtAsc(projectIds);
         Map<Long,List<ProjectPhase>> phasesByProject=new LinkedHashMap<>();
         allPhases.forEach(phase->phasesByProject.computeIfAbsent(phase.getProject().getId(),ignored->new ArrayList<>()).add(phase));
-        List<PhaseCategoryBudget> allBudgets=projectIds.isEmpty()?List.of():phaseCategoryBudgetRepository.findByPhase_Project_IdIn(projectIds);
+        List<PhaseCategoryBudget> allBudgets=projectIds.isEmpty()?List.of():projectLookupService.findByPhase_Project_IdIn(projectIds);
         Map<Long,Map<Long,PhaseCategoryBudget>> budgetsByPhase=new LinkedHashMap<>();
         Set<Long> allCategoryIds=new LinkedHashSet<>();
         allBudgets.forEach(budget->{budgetsByPhase.computeIfAbsent(budget.getPhase().getId(),ignored->new LinkedHashMap<>())
@@ -377,10 +369,10 @@ public class AccountingJournalServiceImpl implements AccountingJournalService {
         lockedByScope.keySet().stream().map(ScopeKey::categoryId).filter(Objects::nonNull).forEach(allCategoryIds::add);
         advancesByScope.keySet().stream().map(ScopeKey::categoryId).filter(Objects::nonNull).forEach(allCategoryIds::add);
         Map<Long,ExpenseCategory> categoriesById=new LinkedHashMap<>();
-        if(!allCategoryIds.isEmpty())expenseCategoryRepository.findAllById(allCategoryIds)
+        if(!allCategoryIds.isEmpty())projectLookupService.findExpenseCategoriesByIds(allCategoryIds)
                 .forEach(category->categoriesById.put(category.getId(),category));
         Map<Long,BigDecimal> walletBalances=new HashMap<>();
-        if(!projectIds.isEmpty())walletRepository.findBalancesByOwnerTypeAndOwnerIds(
+        if(!projectIds.isEmpty())walletLookupService.findBalancesByOwnerTypeAndOwnerIds(
                 com.mkwang.backend.modules.wallet.entity.WalletOwnerType.PROJECT,projectIds)
                 .forEach(row->walletBalances.put(((Number)row[0]).longValue(),nz((BigDecimal)row[1])));
 

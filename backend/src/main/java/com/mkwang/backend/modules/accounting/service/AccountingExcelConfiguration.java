@@ -5,8 +5,8 @@ import com.mkwang.backend.modules.accounting.repository.*;
 import com.mkwang.backend.modules.accounting.entity.*;
 import com.mkwang.backend.modules.request.entity.AdvanceBalance;
 import com.mkwang.backend.modules.request.entity.AdvanceBalanceStatus;
-import com.mkwang.backend.modules.request.repository.AdvanceBalanceRepository;
-import com.mkwang.backend.modules.project.repository.ProjectMemberRepository;
+import com.mkwang.backend.modules.request.service.RequestQueryService;
+import com.mkwang.backend.modules.project.service.ProjectLookupService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.*;
 import org.springframework.data.domain.*;
@@ -15,7 +15,7 @@ import static com.mkwang.backend.modules.spreadsheet.service.ExcelValues.*;
 @Configuration @RequiredArgsConstructor
 public class AccountingExcelConfiguration {
     private final AccountingJournalLineRepository lines;private final AccountingReportService reports;private final PayslipRepository payslips;
-    private final AdvanceBalanceRepository advances;private final ProjectMemberRepository projectMembers;
+    private final RequestQueryService requestQuery;private final ProjectLookupService projectLookup;
     @Bean ExcelDataset journalsExcel(){
         var columns=List.of(column("journal","Bút toán","TEXT",false),column("date","Ngày ghi sổ","TEXT",false),column("event","Sự kiện","TEXT",false),column("source","Nguồn","TEXT",false),
                 column("employeeId","Nhân viên","TEXT",false),column("project","Dự án","TEXT",false),column("phase","Giai đoạn","TEXT",false),column("category","Danh mục","TEXT",false),
@@ -70,7 +70,7 @@ public class AccountingExcelConfiguration {
             switch(actor.getRole().getName()){
                 case "EMPLOYEE"->dimensions.put("user.id",actor.getId());
                 case "MANAGER"->{if(actor.getDepartment()==null)return List.of();dimensions.put("user.department.id",actor.getDepartment().getId());}
-                case "TEAM_LEADER"->{List<Long> projectIds=projectMembers.findProjectIdsByLeader(actor.getId());if(projectIds.isEmpty())return List.of();dimensions.put("advanceRequest.project.id",projectIds);}
+                case "TEAM_LEADER"->{List<Long> projectIds=projectLookup.findProjectIdsByLeader(actor.getId());if(projectIds.isEmpty())return List.of();dimensions.put("advanceRequest.project.id",projectIds);}
                 default->{}
             }
             Long employeeId=id(filters,"employeeId");Long projectId=id(filters,"projectId");
@@ -84,7 +84,7 @@ public class AccountingExcelConfiguration {
             var spec=ExcelExportSpecification.<AdvanceBalance>filter(Map.of(),dimensions)
                     .and(ExcelExportSpecification.filter(Map.of(),requestedDimensions))
                     .and((root,query,cb)->cb.and(cb.greaterThan(root.get("remainingAmount"),java.math.BigDecimal.ZERO),cb.notEqual(root.get("status"),AdvanceBalanceStatus.SETTLED)));
-            return advances.findAll(spec,PageRequest.of(0,max+1,Sort.by("createdAt").and(Sort.by("id")))).stream().map(balance->{
+            return requestQuery.findAdvanceBalances(spec,PageRequest.of(0,max+1,Sort.by("createdAt").and(Sort.by("id")))).stream().map(balance->{
                 var request=balance.getAdvanceRequest();var project=request.getProject();
                 return values("request",request.getRequestCode(),"employee",balance.getUser().getFullName(),
                         "department",balance.getUser().getDepartment()==null?null:balance.getUser().getDepartment().getName(),

@@ -242,6 +242,11 @@ public class DepartmentServiceImpl implements DepartmentService {
     }
 
     @Override
+    public java.util.List<Department> findAllDepartmentEntities() {
+        return departmentRepository.findAll();
+    }
+
+    @Override
     public Optional<Department> findDepartmentEntity(Long id) {
         return departmentRepository.findById(id);
     }

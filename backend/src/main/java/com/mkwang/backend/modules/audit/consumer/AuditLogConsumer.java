@@ -5,7 +5,7 @@ import com.mkwang.backend.modules.audit.entity.AuditAction;
 import com.mkwang.backend.modules.audit.entity.AuditLog;
 import com.mkwang.backend.modules.audit.repository.AuditLogRepository;
 import com.mkwang.backend.modules.user.entity.User;
-import com.mkwang.backend.modules.user.repository.UserRepository;
+import com.mkwang.backend.modules.user.service.UserQueryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * AuditLogConsumer — nhận AuditMessageDTO và persist vào audit_logs.
  * <p>
- * Performance: dùng {@code userRepository.getReferenceById(actorId)}
- * thay vì {@code userRepository.findById(actorId)}.
+ * Performance: dùng {@code userQueryService.getReferenceById(actorId)}
+ * thay vì {@code userQueryService.findById(actorId)}.
  * <p>
  * Lý do:
  * <ul>
@@ -35,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditLogConsumer {
 
     private final AuditLogRepository auditLogRepository;
-    private final UserRepository userRepository;
+    private final UserQueryService userQueryService;
 
     // ── Main listener ────────────────────────────────────────────
 
@@ -45,7 +45,7 @@ public class AuditLogConsumer {
         // getReferenceById() = Hibernate proxy — KHÔNG SELECT users table,
         // chỉ dùng ID để set FK actor_id trong câu INSERT audit_logs
         User actor = dto.actorId() != null
-                ? userRepository.getReferenceById(dto.actorId())
+                ? userQueryService.getReferenceById(dto.actorId())
                 : null;
 
         AuditLog auditLog = AuditLog.builder()

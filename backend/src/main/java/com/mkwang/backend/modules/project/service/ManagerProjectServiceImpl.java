@@ -26,8 +26,7 @@ import com.mkwang.backend.modules.project.repository.PhaseCategoryBudgetReposito
 import com.mkwang.backend.modules.project.repository.ProjectPhaseRepository;
 import com.mkwang.backend.modules.project.repository.ProjectRepository;
 import com.mkwang.backend.modules.project.repository.ProjectSpecification;
-import com.mkwang.backend.modules.request.repository.RequestRepository;
-import com.mkwang.backend.modules.request.repository.AdvanceBalanceRepository;
+import com.mkwang.backend.modules.request.service.RequestQueryService;
 import com.mkwang.backend.modules.user.entity.User;
 import com.mkwang.backend.modules.user.service.UserService;
 import com.mkwang.backend.modules.wallet.entity.WalletOwnerType;
@@ -59,8 +58,7 @@ public class ManagerProjectServiceImpl implements ManagerProjectService {
     private final ProjectPhaseRepository projectPhaseRepository;
     private final PhaseCategoryBudgetRepository phaseCategoryBudgetRepository;
     private final ProjectMemberRepository projectMemberRepository;
-    private final RequestRepository requestRepository;
-    private final AdvanceBalanceRepository advanceBalanceRepository;
+    private final RequestQueryService requestQueryService;
     private final com.mkwang.backend.modules.organization.service.DepartmentService departmentService;
     private final BusinessCodeGenerator businessCodeGenerator;
     private final ManagerProjectMapper managerProjectMapper;
@@ -114,9 +112,9 @@ public class ManagerProjectServiceImpl implements ManagerProjectService {
         Long departmentId = manager.getDepartment().getId();
 
         User member = userService.getDepartmentUserById(departmentId, memberId);
-        BigDecimal debtBalance = advanceBalanceRepository.sumRemainingByUserId(memberId);
+        BigDecimal debtBalance = requestQueryService.sumRemainingByUserId(memberId);
 
-        int pendingCount = requestRepository.countPendingForRequester(memberId);
+        int pendingCount = requestQueryService.countPendingForRequester(memberId);
 
         List<DepartmentMemberProjectAssignmentResponse> assignedProjects = projectMemberRepository
                 .findByUser_IdAndProject_Department_IdOrderByJoinedAtDesc(memberId, departmentId)
@@ -483,7 +481,7 @@ public class ManagerProjectServiceImpl implements ManagerProjectService {
         }
 
         Map<Long, BigDecimal> result = new HashMap<>();
-        for (Object[] row : advanceBalanceRepository.sumRemainingByUserIds(userIds)) {
+        for (Object[] row : requestQueryService.sumRemainingByUserIds(userIds)) {
             Long userId = ((Number) row[0]).longValue();
             BigDecimal balance = row[1] instanceof BigDecimal ? (BigDecimal) row[1] : BigDecimal.ZERO;
             result.put(userId, balance);
@@ -497,7 +495,7 @@ public class ManagerProjectServiceImpl implements ManagerProjectService {
         }
 
         Map<Long, Integer> result = new HashMap<>();
-        for (Object[] row : requestRepository.countPendingByRequesterIds(userIds)) {
+        for (Object[] row : requestQueryService.countPendingByRequesterIds(userIds)) {
             Long userId = ((Number) row[0]).longValue();
             Integer count = ((Number) row[1]).intValue();
             result.put(userId, count);

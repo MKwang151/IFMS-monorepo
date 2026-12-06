@@ -35,10 +35,9 @@ import com.mkwang.backend.modules.project.repository.ProjectPhaseRepository;
 import com.mkwang.backend.modules.project.repository.ProjectRepository;
 import com.mkwang.backend.modules.profile.entity.UserProfile;
 import com.mkwang.backend.modules.request.entity.Request;
-import com.mkwang.backend.modules.request.repository.RequestRepository;
-import com.mkwang.backend.modules.request.repository.AdvanceBalanceRepository;
+import com.mkwang.backend.modules.request.service.RequestQueryService;
 import com.mkwang.backend.modules.user.entity.User;
-import com.mkwang.backend.modules.user.repository.UserRepository;
+import com.mkwang.backend.modules.user.service.UserQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
@@ -64,10 +63,9 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
     private final ProjectPhaseRepository projectPhaseRepository;
     private final PhaseCategoryBudgetRepository phaseCategoryBudgetRepository;
     private final ProjectMemberRepository projectMemberRepository;
-    private final UserRepository userRepository;
+    private final UserQueryService userQueryService;
     private final BusinessCodeGenerator businessCodeGenerator;
-    private final RequestRepository requestRepository;
-    private final AdvanceBalanceRepository advanceBalanceRepository;
+    private final RequestQueryService requestQueryService;
 
     // ─────────────────────────────────────────────────────────────────
     // GET /team-leader/projects
@@ -193,7 +191,7 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
         Project project = getProjectOrThrow(projectId);
         assertLeaderOf(currentUser.getId(), projectId);
 
-        User newUser = userRepository.findById(request.userId())
+        User newUser = userQueryService.findById(request.userId())
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", request.userId()));
 
         // Must be ACTIVE
@@ -274,7 +272,7 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
         // Cannot remove if member still has an unsettled advance from this project — removing them
         // would make that debt disappear from every TL-facing debt view (getTeamMembers/getTeamMemberDetail
         // only scan current ProjectMember rows), even though the AdvanceBalance row still exists.
-        List<Object[]> outstanding = advanceBalanceRepository.sumRemainingByUserIdsAndProjectIds(
+        List<Object[]> outstanding = requestQueryService.sumRemainingByUserIdsAndProjectIds(
                 List.of(userId), singleProjectList);
         if (!outstanding.isEmpty() && ((BigDecimal) outstanding.get(0)[1]).signum() > 0) {
             throw new BadRequestException("Cannot remove member with an unsettled advance in this project");
@@ -517,7 +515,7 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
 
                     BigDecimal debtBalance = debtBalanceByUserId.getOrDefault(uid, BigDecimal.ZERO);
 
-                    int pendingCount = requestRepository
+                    int pendingCount = requestQueryService
                             .countPendingForMemberInProjects(uid, pendingScope);
 
                     List<MemberProjectInfoResponse> projects = memberships.stream()
@@ -569,14 +567,14 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
             throw new ResourceNotFoundException("TeamMember", "userId", userId);
         }
 
-        User member = userRepository.findById(userId)
+        User member = userQueryService.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
         UserProfile profile = member.getProfile();
 
         BigDecimal debtBalance = loadDebtBalances(List.of(userId), memberProjectIds)
                 .getOrDefault(userId, BigDecimal.ZERO);
 
-        int pendingCount = requestRepository.countPendingForMemberInProjects(userId, leaderProjectIds);
+        int pendingCount = requestQueryService.countPendingForMemberInProjects(userId, leaderProjectIds);
 
         // Build projects across ALL leader's projects for this member (with joinedAt)
         List<MemberProjectInfoResponse> allProjects = new ArrayList<>();
@@ -593,7 +591,7 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
         }
 
         // Recent requests: top 10
-        List<Request> recentReqs = requestRepository.findTop10RecentByRequesterInProjects(
+        List<Request> recentReqs = requestQueryService.findTop10RecentByRequesterInProjects(
                 userId, leaderProjectIds, PageRequest.of(0, 10));
 
         List<MemberRecentRequestResponse> recentRequests = recentReqs.stream()
@@ -670,7 +668,7 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
     private Map<Long, BigDecimal> loadDebtBalances(List<Long> userIds, List<Long> projectIds) {
         if (userIds.isEmpty() || projectIds.isEmpty()) return Map.of();
         Map<Long, BigDecimal> result = new HashMap<>();
-        for (Object[] row : advanceBalanceRepository.sumRemainingByUserIdsAndProjectIds(userIds, projectIds)) {
+        for (Object[] row : requestQueryService.sumRemainingByUserIdsAndProjectIds(userIds, projectIds)) {
             result.put(((Number) row[0]).longValue(), (BigDecimal) row[1]);
         }
         return result;

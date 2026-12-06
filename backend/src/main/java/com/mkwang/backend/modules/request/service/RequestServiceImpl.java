@@ -22,7 +22,7 @@ import com.mkwang.backend.modules.project.entity.Project;
 import com.mkwang.backend.modules.project.entity.ProjectMember;
 import com.mkwang.backend.modules.project.entity.ProjectPhase;
 import com.mkwang.backend.modules.project.entity.ProjectRole;
-import com.mkwang.backend.modules.project.repository.ProjectMemberRepository;
+import com.mkwang.backend.modules.project.service.ProjectLookupService;
 import com.mkwang.backend.modules.project.service.CategoryBudgetService;
 import com.mkwang.backend.modules.project.service.ProjectQueryService;
 import com.mkwang.backend.modules.request.dto.request.AttachmentRequest;
@@ -127,7 +127,7 @@ public class RequestServiceImpl implements RequestService {
     private final UserService userService;
     private final ProfileService profileService;
     private final ProjectQueryService projectQueryService;
-    private final ProjectMemberRepository projectMemberRepository;
+    private final ProjectLookupService projectLookupService;
     private final CategoryBudgetService categoryBudgetService;
     private final BusinessCodeGenerator codeGenerator;
     private final RequestMapper requestMapper;
@@ -289,7 +289,7 @@ public class RequestServiceImpl implements RequestService {
 
         // Flow 1: ADVANCE/EXPENSE/REIMBURSE → notify Team Leader(s) of the project
         if (FLOW1_TYPES.contains(req.getType()) && project != null) {
-            List<User> leaders = projectMemberRepository
+            List<User> leaders = projectLookupService
                     .findByProject_IdAndProjectRole(project.getId(), ProjectRole.LEADER)
                     .stream().map(ProjectMember::getUser).toList();
             notifyAll(leaders, "REQUEST_SUBMITTED",
@@ -1398,7 +1398,7 @@ public class RequestServiceImpl implements RequestService {
         if (request.getType() == RequestType.PROJECT_TOPUP) {
             if (request.getProject() == null) throw new BadRequestException("Cần chọn dự án");
             var project = projectQueryService.lockFinancialProject(request.getProject().getId());
-            boolean leader = projectMemberRepository.findByProject_IdAndProjectRole(project.getId(), ProjectRole.LEADER)
+            boolean leader = projectLookupService.findByProject_IdAndProjectRole(project.getId(), ProjectRole.LEADER)
                     .stream().anyMatch(member -> member.getUser().getId().equals(request.getRequester().getId()));
             if (!leader || project.getStatus() != com.mkwang.backend.modules.project.entity.ProjectStatus.ACTIVE)
                 throw new BadRequestException("Chỉ trưởng nhóm của dự án đang hoạt động được yêu cầu cấp quỹ");
