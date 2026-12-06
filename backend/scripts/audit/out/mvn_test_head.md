@@ -1,7 +1,9 @@
-# mvn test sau refactor quy ước (c30e7e0+) — DB test ifms_ledger_review tạo mới
-Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.261 s -- in com.mkwang.backend.BackendApplicationTests
-Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 29.48 s -- in com.mkwang.backend.accounting.FinancialWorkflowIntegrationTest
-Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.078 s -- in com.mkwang.backend.accounting.JournalDatabaseIntegrationTest
-Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.520 s -- in com.mkwang.backend.accounting.LedgerLegacyMigrationIntegrationTest
-Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.984 s -- in com.mkwang.backend.auth.JwtAuthenticationFilterTest
-Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.603 s -- in com.mkwang.backend.spreadsheet.ExcelWorkbookServiceTest
+# mvn test sau refactor bỏ inject repository chéo domain (2ad3cb2) — DB test ifms_ledger_review tạo mới
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.011 s -- in com.mkwang.backend.auth.JwtAuthenticationFilterTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 10.77 s -- in com.mkwang.backend.BackendApplicationTests
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.697 s -- in com.mkwang.backend.spreadsheet.ExcelWorkbookServiceTest
+Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 31.00 s -- in com.mkwang.backend.accounting.FinancialWorkflowIntegrationTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.532 s -- in com.mkwang.backend.accounting.LedgerLegacyMigrationIntegrationTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.076 s -- in com.mkwang.backend.accounting.JournalDatabaseIntegrationTest
+Tests run: 32, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS

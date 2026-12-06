@@ -93,3 +93,4 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 - Chạy lại Q/A engine thật tại HEAD aa47d65 (sau mọi thay đổi code; DB mới, `QA_DELAY=10`): **26/26** (21 AI / 5 FIXED) → `out/chatbot-qa-gemini.md`.
 - Đo lại engine thật tại HEAD 4ee8dc8 trên DB mới: đọc chứng từ **ĐẠT** (29 PASS, 0 lỗi; PDF 2 trang tổng 4.400.000 / VAT 400.000), quét lộ model **0** (kể cả --static) → `out/receipt-acceptance-gemini.md`, `out/leak-sweep-gemini.md`.
 - Ghi danh sách chi tiết nợ quy ước có sẵn (21 file / 54 import chéo domain, 8 endpoint page=0) vào `docs/convention-debt.md` thay cho task dọn nợ (công cụ tạo task timeout).
+- Refactor bỏ toàn bộ inject repository chéo domain (2ad3cb2), đo lại trên DB mới, chế độ mock: harness **390/0** (13 × TONG_VI_PHAM=0) → `audit/out/api_audit_final_9_refactor.txt`; bank-failed **21/0** → `api_audit_final_10_bank_failed_refactor.txt`; `mvn test` **32/32**; E2E **45/45** + TONG_VI_PHAM=0.
