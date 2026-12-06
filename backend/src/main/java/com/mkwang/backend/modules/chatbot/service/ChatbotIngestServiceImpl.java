@@ -103,7 +103,20 @@ public class ChatbotIngestServiceImpl implements ChatbotIngestService {
         List<String> texts = pending.stream()
                 .map(p -> (p.heading() == null ? "" : p.heading() + "\n") + p.content())
                 .collect(Collectors.toList());
-        List<float[]> embeddings = embedder.embedBatch(texts);
+        List<float[]> embeddings;
+        try {
+            embeddings = embedder.embedBatch(texts);
+        } catch (RuntimeException e) {
+            // Rate limit / outage at index time must not leave the assistant without documents: index with the
+            // offline embedder (retrieval then ranks by keywords). The next startup or /admin/chatbot/reindex
+            // retries the real embedder because isUpToDate() sees the provider mismatch.
+            EmbeddingProvider offline = embeddingProviders.stream()
+                    .filter(x -> "mock".equalsIgnoreCase(x.provider())).findFirst().orElse(null);
+            if (offline == null || offline == embedder) throw e;
+            log.warn("[Chatbot] Embedding unavailable while indexing ({}), falling back to keyword index", e.getMessage());
+            embedder = offline;
+            embeddings = embedder.embedBatch(texts);
+        }
 
         knowledgeChunkRepository.deleteAllInBatch();
 

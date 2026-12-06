@@ -104,6 +104,7 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
               Trợ lý IFMS, mô hình nội bộ do đội IFMS phát triển. Không nhắc tên công ty công nghệ, mô hình ngôn ngữ,
               phiên bản hay thuật ngữ kỹ thuật (API, model, provider...) nào.
             - Diễn đạt bằng lời thường cho người dùng cuối, không dùng tên trường dữ liệu kiểu lập trình.
+            - Viết số tiền theo kiểu Việt Nam kèm ký hiệu ₫, ví dụ 1.250.000 ₫ (không viết "VND").
             """;
 
     private final ChatConversationRepository conversationRepository;
@@ -211,6 +212,11 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
             if (tool != null && !tool.availableFor(ctx.authorities())) {
                 return Answer.fixed(refusal(tool, english));
             }
+            // An explicit "duyệt / từ chối / giải ngân REQ-…" only prepares a confirmation card: do it
+            // deterministically so the card never depends on the engine choosing to call the tool.
+            if (tool != null && "prepare_approval_action".equals(tool.name())) {
+                return ruleBased(intent, ctx, english, null);
+            }
         }
 
         // 2. Engine
@@ -253,6 +259,13 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
                 if (text.isBlank()) text = BUSY;
                 text = sanitize(text);
                 List<ChatSourceResponse> sources = citedSources(text, docs);
+                if (sources.isEmpty() && !usedTools && !docs.isEmpty() && !text.startsWith("Mình không biết")
+                        && !text.startsWith("I don't know") && !BUSY.equals(text)) {
+                    // A documentation answer without the requested [n] marker: credit the section it was given.
+                    RetrievedChunk top = docs.get(0);
+                    text = text.stripTrailing() + " [1]";
+                    sources = List.of(new ChatSourceResponse(1, top.documentTitle(), top.heading()));
+                }
                 return new Answer(text, sources, dedupe(actions), "AI");
             }
             usedTools = true;

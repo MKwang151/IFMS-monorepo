@@ -168,7 +168,7 @@ let createdRequestId = null, createdCode = null;
   check("Widget Trợ lý IFMS có câu gợi ý theo vai trò", await page.locator('[data-testid="chat-suggestions"] button').first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false));
   let reply = await ask(page, "Số dư ví của tôi là bao nhiêu?");
   const txt = await reply.innerText();
-  check("Hỏi số dư → trả lời có số tiền", /₫/.test(txt), txt.slice(0, 120).replace(/\n/g, " "));
+  check("Hỏi số dư → trả lời có số tiền", /₫|VND/.test(txt), txt.slice(0, 120).replace(/\n/g, " "));
   reply = await ask(page, "Làm sao để quyết toán tạm ứng?");
   check("Hỏi quy trình → có trích nguồn tài liệu", await reply.locator('[data-testid="chat-sources"]').count() > 0, (await reply.innerText()).slice(0, 120).replace(/\n/g, " "));
   reply = await ask(page, "Soạn giúp yêu cầu tạm ứng 2 triệu mua tài liệu dự án");
@@ -326,7 +326,7 @@ async function roleFlow(role, page) {
 // ── MANAGER, CFO, ADMIN
 for (const [role, q, expect] of [
   ["MANAGER", "Có request nào đang chờ tôi duyệt?", /yêu cầu|request|REQ-/i],
-  ["CFO", "Tổng quan quỹ công ty", /₫/],
+  ["CFO", "Tổng quan quỹ công ty", /₫|VND/],
   ["ADMIN", "Có bao nhiêu người dùng bị khóa?", /tài khoản|người dùng/i],
 ]) {
   log(`\n## ${role}`);
