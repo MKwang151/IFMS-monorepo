@@ -37,5 +37,14 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
   `python3 backend/scripts/ai/receipt_acceptance.py --out backend/scripts/ai/out/receipt-acceptance-mock.md` → ĐẠT.
 - Phần 3: Trợ lý IFMS (V41 hội thoại, 12 tool, thẻ hành động, IntentRouter, fallback) — commit 0372b13; FE widget a1d42dd.
 
+### Phiên 1 (tiếp 2)
+- chatbot-knowledge: thêm 7 tài liệu (nạp/rút, quỹ & cấp vốn, kế toán giải ngân, quản trị, bảo mật, đọc hoá đơn,
+  trợ lý), bổ sung "Quy trình chạy bảng lương"; 104 chunk.
+- Truy hồi từ khoá: bigram + trọng số IDF + thưởng tiêu đề mục/tài liệu.
+- `leak_sweep.py` (mock / key hỏng / hết quota / static FE+swagger): 0 lần lộ.
+- `chatbot_qa_table.py` (mock): 26/26 dòng đạt, đối chiếu DB → `out/chatbot-qa-mock.md`.
+- E2E Playwright `frontend/e2e/ifms-e2e.mjs`: 6 vai trò ĐẠT → `out/e2e-report.md`.
+- FE `npm run lint` + `npm run build` sạch.
+
 ## Đang làm
-- Mở rộng chatbot-knowledge, script quét lộ model, bảng Q/A theo vai trò, E2E Playwright, tài liệu.
+- Gộp nhánh audit Phần 1 (báo cáo `audit-report-2026-12.md`), nghiệm thu cuối với engine thật.
