@@ -1,4 +1,4 @@
-> **MONOREPO:** cả 3 phần nay nằm chung một repo: `backend/` (trước là D:\IFMS), `frontend/` (trước là D:\IFMS_FE\INTERNAL_..._FRONTEND), `mockbank/` (trước là D:bankdeploy). Mọi đường dẫn trong tài liệu này hiểu theo các thư mục đó. Git: làm trên một nhánh `feat/ai-complete-audit` của monorepo. File tiến độ: `backend/docs/goal-progress.md`.
+> **MONOREPO:** cả 3 phần nay nằm chung một repo: `backend/` (trước là D:\IFMS), `frontend/` (trước là D:\IFMS_FE\INTERNAL_..._FRONTEND), `mockbank/` (trước là D:\bankdeploy). Mọi đường dẫn trong tài liệu này hiểu theo các thư mục đó. Git: làm trên một nhánh `feat/ai-complete-audit` của monorepo. File tiến độ: `backend/docs/goal-progress.md`.
 
 Hoàn thiện và kiểm tra toàn bộ hệ thống IFMS (3 repo), rồi triển khai đầy đủ 3 tính năng AI. Chỉ dừng khi mọi tiêu chí trong mục "XONG KHI" đều đạt và đã được chứng minh bằng kết quả chạy thật.
 
