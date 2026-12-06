@@ -255,7 +255,7 @@ ba55388 fix(deposit): reject VNPay IPN with a mismatched amount (RspCode 04) and
 
 - Kiểm lại tại HEAD cuối (sau BUG-16/17), DB mới, engine mock: `mvn test` **32/32** (`scripts/audit/out/mvn_test_head.md`);
   FE `npm run lint`/`npm run build` exit 0; E2E trình duyệt **43/43** kèm `TONG_VI_PHAM=0`; đọc chứng từ **ĐẠT**; Q/A **26/26**;
-  thẻ hành động **5/5** (gồm SoD thật) ở cả mock và key sai (`chatbot-cards-{mock,bad-key}.md`); quét lộ **0**. Harness API giữ kết quả 388/0
-  ở commit 0b1a824 — các commit sau không chạm luồng Phần 1 (chỉ chatbot, test, tài liệu).
+  thẻ hành động **5/5** (gồm SoD thật) ở cả mock và key sai (`chatbot-cards-{mock,bad-key}.md`); quét lộ **0**. Sau BUG-18 (sửa module audit) chạy lại
+  harness API tại d23b008 trên DB mới: **388 PASS / 0 FAIL**, `TONG_VI_PHAM=0` (`out/api_audit_final_6_head.txt`); E2E lại 43/43; `mvn test` 32/32.
 - Hai quan sát về ngân sách dự án (cột ngân sách không giảm khi giải ngân tạm ứng; ví dự án ≠ ngân sách đã cấp sau khi trừ
   tạm ứng qua lương) là **theo thiết kế**, xem §5 mục 3–4; harness kiểm bằng công thức tương ứng thay vì so bằng nhau.
