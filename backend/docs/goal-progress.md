@@ -1,0 +1,29 @@
+# Tiến độ goal AI + audit (nhánh feat/ai-complete-audit)
+
+Đặc tả: `backend/docs/goal-ai-audit.md`. Môi trường: Claude Code cloud (Postgres 16 :5432, Redis :6379,
+RabbitMQ :5672 cài trực tiếp; MockBank :8081, Backend :8080, Frontend :3000). DB là DB mới, dữ liệu đến
+từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
+
+## Checklist 7 tiêu chí "XONG KHI"
+- [ ] 1. Backend compile + khởi động sạch, Flyway OK; FE build + lint sạch; MockBank chạy
+- [ ] 2. Mọi luồng Phần 1 qua API cho 6 vai trò + bất biến sổ cái + E2E trình duyệt; audit-report-2026-12.md
+- [ ] 3. Scan hóa đơn: ảnh + PDF, tự điền form, gợi ý category, đủ loại cảnh báo, hoàn ứng, kế toán thấy cảnh báo
+- [ ] 4. Chatbot theo từng vai trò: RAG trích nguồn, dữ liệu khớp DB, từ chối vượt quyền, nhiều lượt, thẻ hành động, fallback
+- [ ] 5. Giấu model: 0 lần lộ
+- [ ] 6. Tài liệu: chatbot-rag-architecture.md, API_Spec.md, chatbot-knowledge
+- [ ] 7. Báo cáo cuối trong chat
+
+## Nhật ký
+### Phiên 1
+- Dựng hạ tầng cloud, compile backend OK.
+- BUG-01: DataSeeder thất bại trên DB mới ("Insufficient wallet balance" khi seed rút tiền) vì V12 seed
+  FLOAT_MAIN = 0 trước khi DataInitializer tạo COMPANY_FUND 50 tỷ → FLOAT_MAIN không được cộng vốn ban đầu.
+  Sửa trong `DataInitializer.initCompanyFund()`.
+
+## Bug đã tìm/sửa
+| Mã | Mô tả | Trạng thái |
+|---|---|---|
+| BUG-01 | FLOAT_MAIN = 0 trên DB mới, seed demo lỗi | Đã sửa |
+
+## Đang làm
+- Tiêu chí 1 (khởi động sạch).

@@ -75,6 +75,7 @@ public class DataInitializer implements CommandLineRunner {
     private final PasswordEncoder               passwordEncoder;
     private final org.springframework.core.env.Environment environment;
     private final com.mkwang.backend.modules.chatbot.service.ChatbotIngestService chatbotIngestService;
+    private final com.mkwang.backend.modules.wallet.service.WalletService walletService;
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
 
@@ -499,7 +500,9 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         // 4b. Wallet(COMPANY_FUND, ownerId=1) — company's operational cash
+        boolean companyFundWalletCreated = false;
         if (!walletRepository.existsByOwnerTypeAndOwnerId(WalletOwnerType.COMPANY_FUND, 1L)) {
+            companyFundWalletCreated = true;
             walletRepository.save(Wallet.builder()
                     .ownerType(WalletOwnerType.COMPANY_FUND)
                     .ownerId(1L)
@@ -522,6 +525,15 @@ public class DataInitializer implements CommandLineRunner {
                     .lockedBalance(BigDecimal.ZERO)
                     .build());
             log.info("   🔍 Wallet(FLOAT_MAIN) created: {} VND", floatBalance);
+        } else if (companyFundWalletCreated) {
+            // V12 seeds Wallet(FLOAT_MAIN) with SUM(other wallets) at migration time — on a fresh
+            // database that is 0, before the COMPANY_FUND opening balance above exists. Money that
+            // enters the system must also enter FLOAT_MAIN, otherwise the very first withdrawal
+            // fails ("Insufficient wallet balance") and FLOAT_MAIN != SUM(other wallets).
+            Wallet floatMain = walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.FLOAT_MAIN, 0L).orElseThrow();
+            floatMain.credit(INITIAL_FUND);
+            walletRepository.save(floatMain);
+            log.info("   🔍 Wallet(FLOAT_MAIN) credited with opening fund: {} VND", INITIAL_FUND);
         } else {
             log.info("   🔍 Wallet(FLOAT_MAIN) already exists, skipping.");
         }
@@ -675,10 +687,19 @@ public class DataInitializer implements CommandLineRunner {
             walletRepository.save(Wallet.builder()
                     .ownerType(WalletOwnerType.PROJECT)
                     .ownerId(project.getId())
-                    .balance(projectBudget)
+                    .balance(BigDecimal.ZERO)
                     .lockedBalance(BigDecimal.ZERO)
                     .build());
-            log.info("   💼 Wallet(PROJECT, id={}) created: {} VND", project.getId(), projectBudget);
+            // Fund through a real ledger transfer from COMPANY_FUND: setting the balance directly
+            // created money out of nothing (no ledger entry, FLOAT_MAIN != SUM of other wallets).
+            walletService.transfer(
+                    WalletOwnerType.COMPANY_FUND, 1L,
+                    WalletOwnerType.PROJECT, project.getId(),
+                    projectBudget,
+                    com.mkwang.backend.modules.wallet.entity.TransactionType.PROJECT_QUOTA_ALLOCATION,
+                    com.mkwang.backend.modules.wallet.entity.ReferenceType.SYSTEM, project.getId(),
+                    "Cap von ban dau cho du an " + project.getProjectCode() + " (seed)");
+            log.info("   💼 Wallet(PROJECT, id={}) created and funded from COMPANY_FUND: {} VND", project.getId(), projectBudget);
         }
 
         // ── PHASE ───────────────────────────────────────────────────
