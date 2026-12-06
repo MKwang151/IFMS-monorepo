@@ -108,6 +108,8 @@ public class DataSeeder implements CommandLineRunner {
     private static final BigDecimal M1     = bd("1000000");
     private static final BigDecimal K800   = bd("800000");
     private static final BigDecimal K500   = bd("500000");
+    /** Settled spending of PRJ-ERP-2026 phase 1 in this seed: EXPENSE paid 0.5+5+1.5+1.5+2 = 10.5M. */
+    private static final BigDecimal SEED_SETTLED_SPENT = bd("10500000");
     private static final BigDecimal K300   = bd("300000");
 
     private static BigDecimal bd(String val) {
@@ -315,6 +317,10 @@ public class DataSeeder implements CommandLineRunner {
                 .status(ProjectStatus.CLOSED)
                 .build());
 
+        // Every project has a wallet (ManagerProjectServiceImpl.createProject does the same);
+        // without it the project-financial-summary export failed with "Wallet not found PROJECT:2".
+        walletService.createWallet(WalletOwnerType.PROJECT, p2.getId());
+
         // TL as LEADER member
         projectMemberRepository.save(ProjectMember.builder()
                 .id(new ProjectMemberId(p2.getId(), tlIT.getId()))
@@ -361,15 +367,14 @@ public class DataSeeder implements CommandLineRunner {
                 "DEPT_TOPUP paid — " + r1.getRequestCode());
         log.info("   ✅ DEPT_TOPUP PAID 280M → IT dept");
 
-        // 2. APPROVED_BY_CFO — pending auto-pay
+        // 2. PENDING — CFO approval pays inline (no scheduler), so an "APPROVED_BY_CFO" seed row
+        //    could never be paid nor approved again; keep it in the CFO queue instead.
         Request r2 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
                 managerIT, null, null, null,
-                RequestType.DEPARTMENT_TOPUP, M100, M100, RequestStatus.APPROVED_BY_CFO,
+                RequestType.DEPARTMENT_TOPUP, M100, null, RequestStatus.PENDING,
                 "Bổ sung ngân sách tháng 7/2026 cho Phòng Công Nghệ");
-        addHistory(r2, cfo, RequestAction.APPROVE, RequestStatus.APPROVED_BY_CFO,
-                "Chấp thuận bổ sung theo nhu cầu thực tế");
         requestRepository.save(r2);
-        log.info("   ✅ DEPT_TOPUP APPROVED_BY_CFO 100M");
+        log.info("   ✅ DEPT_TOPUP PENDING 100M (in CFO queue)");
 
         // 3. PENDING — waiting for CFO
         Request r3 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
@@ -404,15 +409,14 @@ public class DataSeeder implements CommandLineRunner {
                 "PROJECT_TOPUP paid — " + r1.getRequestCode());
         log.info("   ✅ PROJECT_TOPUP PAID 80M → project");
 
-        // 2. APPROVED_BY_MANAGER — pending auto-pay
+        // 2. PENDING — Manager approval pays inline (no scheduler); an "APPROVED_BY_MANAGER" seed row
+        //    would be stuck forever.
         Request r2 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
                 tlIT, project, null, null,
-                RequestType.PROJECT_TOPUP, M40, M40, RequestStatus.APPROVED_BY_MANAGER,
+                RequestType.PROJECT_TOPUP, M40, null, RequestStatus.PENDING,
                 "Nạp bổ sung cho giai đoạn phát triển tính năng mới");
-        addHistory(r2, managerIT, RequestAction.APPROVE, RequestStatus.APPROVED_BY_MANAGER,
-                "Chấp thuận theo tiến độ dự án");
         requestRepository.save(r2);
-        log.info("   ✅ PROJECT_TOPUP APPROVED_BY_MANAGER 40M");
+        log.info("   ✅ PROJECT_TOPUP PENDING 40M (in Manager queue)");
 
         // 3. PENDING — waiting for Manager
         Request r3 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
@@ -561,6 +565,10 @@ public class DataSeeder implements CommandLineRunner {
                 "Tạm ứng tham dự hội thảo công nghệ Hà Nội");
         addHistory(it2a1, tlIT, RequestAction.APPROVE, RequestStatus.APPROVED_BY_TEAM_LEADER,
                 "Phù hợp kế hoạch đào tạo năm 2026");
+        // Same side effects as a real TL approval: lock the amount on the project wallet and reserve it,
+        // otherwise the accountant can never disburse it ("not enough reserved funds").
+        walletService.lockFunds(WalletOwnerType.PROJECT, project.getId(), M2);
+        it2a1.reserve(M2);
         requestRepository.save(it2a1);
         log.info("   ✅ emp.it2 ADVANCE APPROVED_BY_TL 2M (in disburse queue)");
 
@@ -903,17 +911,19 @@ public class DataSeeder implements CommandLineRunner {
                                       ExpenseCategory catTravel) {
         log.info("── [5b] Category spending (update currentSpent)");
 
-        // catEquip: adv1(3M) + adv3(4M) + it2e1(5M) + tlExp1(1.5M) = 13.5M
+        // Only settled spending counts (EXPENSE paid / REIMBURSE paid) — exactly what the service does;
+        // ADVANCE disbursements are not "spent" until reimbursed.
+        // catEquip: it2e1(5M) + tlExp1(1.5M) = 6.5M
         PhaseCategoryBudgetId idEquip = new PhaseCategoryBudgetId(phase.getId(), catEquip.getId());
         phaseCategoryBudgetRepository.findById(idEquip).ifPresent(b -> {
-            b.addSpent(bd("13500000"));
+            b.addSpent(bd("6500000"));
             phaseCategoryBudgetRepository.save(b);
         });
 
-        // catMeals: exp1(500K) + se1(1.5M) + fa1(1M) = 3M
+        // catMeals: exp1(500K) + se1(1.5M) = 2M
         PhaseCategoryBudgetId idMeals = new PhaseCategoryBudgetId(phase.getId(), catMeals.getId());
         phaseCategoryBudgetRepository.findById(idMeals).ifPresent(b -> {
-            b.addSpent(bd("3000000"));
+            b.addSpent(bd("2000000"));
             phaseCategoryBudgetRepository.save(b);
         });
 
@@ -924,13 +934,21 @@ public class DataSeeder implements CommandLineRunner {
             phaseCategoryBudgetRepository.save(b);
         });
 
-        // ProjectPhase.currentSpent — backend service never updates this field (only PhaseCategoryBudget
-        // is updated on disbursement). Set it directly so TL approvals budget warning has correct data.
-        // Total PAID on Phase 1: 13.5M (equip) + 3M (meals) + 2M (travel) = 18.5M
-        phase.setCurrentSpent(bd("18500000"));
+        // ProjectPhase.currentSpent: 6.5M (equip) + 2M (meals) + 2M (travel) = 10.5M
+        phase.setCurrentSpent(SEED_SETTLED_SPENT);
         projectPhaseRepository.save(phase);
 
-        log.info("   ✅ catEquip +13.5M, catMeals +3M, catTravel +2M | phase.currentSpent = 18.5M");
+        // Project counters must match the wallet history the seed just produced:
+        //   funded    = 500M initial allocation (DataInitializer) + 80M PROJECT_TOPUP paid
+        //   spent     = settled spending 10.5M;  available = funded − spent
+        //   totalBudget (plan) ≥ funded + pending top-ups (40M + 20M), else every top-up is rejected
+        Project project = phase.getProject();
+        project.setTotalSpent(SEED_SETTLED_SPENT);
+        project.setAvailableBudget(bd("580000000").subtract(SEED_SETTLED_SPENT));
+        project.setTotalBudget(bd("700000000"));
+        projectRepository.save(project);
+
+        log.info("   ✅ catEquip +6.5M, catMeals +2M, catTravel +2M | phase.currentSpent = 10.5M | project 700M/569.5M/10.5M");
     }
 
     // ════════════════════════════════════════════════════════════════
