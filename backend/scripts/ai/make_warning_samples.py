@@ -56,9 +56,15 @@ invoice("hoa-don-usd.png", "Ngày 01 tháng 12 năm 2026",
         ["1    Software license (1 year)   1      USD 120.00", "2    Support plan                1       USD 30.00"],
         "USD 150.00", None, "TOTAL / TỔNG CỘNG:            USD 150.00", number="0000791",
         extra=["Currency / Loại tiền: USD (đô la Mỹ)"])
-# 7. Không có dòng tổng tiền (phần tổng bị cắt mất)
-invoice("hoa-don-no-amount.png", "Ngày 01 tháng 12 năm 2026", ITEMS, None, None, None, number="0000792",
-        extra=["(phần cuối hoá đơn bị cắt — không có dòng tổng cộng)"])
+# 7. Tổng tiền bị nhoè mực, không đọc được (các dòng hàng không ghi thành tiền)
+invoice("hoa-don-no-amount.png", "Ngày 01 tháng 12 năm 2026",
+        ["1    Giấy in A4 (ram)          10", "2    Bút bi (hộp)               5"], None, None,
+        "TỔNG CỘNG THANH TOÁN:", number="0000792")
+_img = Image.open(os.path.join(OUT, "hoa-don-no-amount.png"))
+_d = ImageDraw.Draw(_img)
+for k in range(14):  # vệt mực đè lên ô số tiền tổng
+    _d.ellipse((520 + k * 14, 735 + (k % 3) * 6, 600 + k * 14, 790 - (k % 2) * 8), fill=(25, 25, 60))
+_img.save(os.path.join(OUT, "hoa-don-no-amount.png"))
 # 8. Dòng hàng không khớp tổng (hàng 300.000 nhưng tổng ghi 5.500.000)
 invoice("hoa-don-items-mismatch.png", "Ngày 01 tháng 12 năm 2026",
         ["1    Bút bi (hộp)               5       300.000"], None, None,

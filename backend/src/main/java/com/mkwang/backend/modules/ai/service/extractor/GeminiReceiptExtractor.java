@@ -43,6 +43,8 @@ public class GeminiReceiptExtractor implements ReceiptExtractor {
             - totalAmount: the FINAL amount paid (Tổng cộng / Tổng tiền thanh toán / Thành tiền sau thuế),
               including VAT, as a plain number. Vietnamese receipts use '.' as the thousands separator:
               "1.250.000" means 1250000.
+              Only a total printed on the document counts: if none is printed or it cannot be read, return null
+              (never add up the item rows yourself).
             - invoiceDate: the invoice / payment date as yyyy-MM-dd. Vietnamese dates are written dd/MM/yyyy.
             - vendorName: the seller's name as printed.
             - vendorTaxCode: the seller's tax code (MST / Mã số thuế), digits and '-' only.
@@ -52,10 +54,13 @@ public class GeminiReceiptExtractor implements ReceiptExtractor {
             - expenseSummary: a short Vietnamese phrase (at most 12 words) saying what was paid for,
               e.g. "di chuyển bằng xe công nghệ", "ăn trưa tiếp khách", "mua văn phòng phẩm".
             - lineItems: up to 10 main purchased items with description, quantity and amount.
-            - isReceipt: true if the document is a receipt, invoice or payment slip; false otherwise
-              (e.g. a photo of a person, a landscape, a screenshot of chat, a contract, a blank page).
-            - readability: CLEAR if the text is sharp enough to read reliably, BLURRY if it is blurred,
-              too dark, cut off or partly unreadable, UNREADABLE if almost nothing can be read.
+            - isReceipt: true if the image is, or looks like, a receipt, invoice or payment slip — a paper or
+              electronic document with a header, item rows and a total counts even when it is too blurry or
+              dark to read; false only when it is clearly something else (a photo of a person, a landscape,
+              a screenshot of chat, a contract, a blank page).
+            - readability: quality of the document's text. CLEAR if sharp enough to read reliably, BLURRY if it
+              is blurred, too dark, cut off or partly unreadable, UNREADABLE if almost nothing can be read.
+              For an image that is not a document at all (isReceipt=false), use CLEAR.
             The document may have several pages (PDF e-invoice): read all pages; the total is usually on the last page.
             Never guess. If a value is missing, cut off or unclear, return null for it.
             If the document is not a receipt or invoice, set isReceipt=false and return null for every other field.
