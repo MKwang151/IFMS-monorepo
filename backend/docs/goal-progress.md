@@ -91,3 +91,4 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 - Engine thật tại HEAD 010c2d8: thẻ hành động **5/5** (`chatbot-cards-gemini.md`).
 - Người dùng chốt: nợ quy ước có sẵn trên main để nguyên, ghi nhận; tự đổi secret ở môi trường triển khai.
 - Chạy lại Q/A engine thật tại HEAD aa47d65 (sau mọi thay đổi code; DB mới, `QA_DELAY=10`): **26/26** (21 AI / 5 FIXED) → `out/chatbot-qa-gemini.md`.
+- Đo lại engine thật tại HEAD 4ee8dc8 trên DB mới: đọc chứng từ **ĐẠT** (29 PASS, 0 lỗi; PDF 2 trang tổng 4.400.000 / VAT 400.000), quét lộ model **0** (kể cả --static) → `out/receipt-acceptance-gemini.md`, `out/leak-sweep-gemini.md`.
