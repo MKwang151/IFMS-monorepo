@@ -257,6 +257,10 @@ public class ChatAssistantServiceImpl implements ChatAssistantService {
             if (!reply.hasToolCalls()) {
                 String text = reply.text() == null || reply.text().isBlank() ? String.join("\n\n", fallbackTexts) : reply.text();
                 if (text.isBlank()) text = BUSY;
+                // Engine fetched data but replied with only a pointer (no figures) — keep the data visible.
+                if (usedTools && !fallbackTexts.isEmpty() && text.length() < 200 && !text.matches("(?s).*\\d.*")) {
+                    text = text + "\n\n" + String.join("\n\n", fallbackTexts);
+                }
                 text = sanitize(text);
                 List<ChatSourceResponse> sources = citedSources(text, docs);
                 return new Answer(text, sources, dedupe(actions), "AI");
