@@ -212,7 +212,9 @@ public class RequestServiceImpl implements RequestService {
                 .map(requestMapper::toHistoryResponse)
                 .toList();
 
-        return requestMapper.toDetailResponse(request, timeline);
+        RequestDetailResponse detail = requestMapper.toDetailResponse(request, timeline);
+        detail.setReceiptChecks(receiptExtractionService.getReceiptChecks(request.getId()));
+        return detail;
     }
 
     @Override
@@ -464,7 +466,9 @@ public class RequestServiceImpl implements RequestService {
                 .map(requestMapper::toHistoryResponse)
                 .toList();
 
-        return requestMapper.toTlApprovalDetailResponse(request, timeline);
+        TlApprovalDetailResponse detail = requestMapper.toTlApprovalDetailResponse(request, timeline);
+        detail.setReceiptChecks(receiptExtractionService.getReceiptChecks(request.getId()));
+        return detail;
     }
 
     @Override
@@ -926,7 +930,9 @@ public class RequestServiceImpl implements RequestService {
                 .map(requestMapper::toHistoryResponse)
                 .toList();
 
-        return requestMapper.toAccountantDisbursementDetailResponse(request, timeline);
+        AccountantDisbursementDetailResponse detail = requestMapper.toAccountantDisbursementDetailResponse(request, timeline);
+        detail.setReceiptChecks(receiptExtractionService.getReceiptChecks(request.getId()));
+        return detail;
     }
 
     @Override

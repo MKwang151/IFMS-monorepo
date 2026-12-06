@@ -51,8 +51,13 @@ public class GeminiReceiptExtractor implements ReceiptExtractor {
             - expenseSummary: a short Vietnamese phrase (at most 12 words) saying what was paid for,
               e.g. "di chuyển bằng xe công nghệ", "ăn trưa tiếp khách", "mua văn phòng phẩm".
             - lineItems: up to 10 main purchased items with description, quantity and amount.
+            - isReceipt: true if the document is a receipt, invoice or payment slip; false otherwise
+              (e.g. a photo of a person, a landscape, a screenshot of chat, a contract, a blank page).
+            - readability: CLEAR if the text is sharp enough to read reliably, BLURRY if it is blurred,
+              too dark, cut off or partly unreadable, UNREADABLE if almost nothing can be read.
+            The document may have several pages (PDF e-invoice): read all pages; the total is usually on the last page.
             Never guess. If a value is missing, cut off or unclear, return null for it.
-            If the document is not a receipt or invoice, return null for every field.
+            If the document is not a receipt or invoice, set isReceipt=false and return null for every other field.
             """;
 
     private final RestClient restClient;
@@ -137,10 +142,12 @@ public class GeminiReceiptExtractor implements ReceiptExtractor {
                     lineItems(node.get("lineItems")),
                     categoryId(text(node.get("categoryId"))),
                     json,
-                    result.model());
+                    result.model(),
+                    node.hasNonNull("isReceipt") ? node.get("isReceipt").asBoolean() : null,
+                    text(node.get("readability")));
         } catch (Exception e) {
             log.warn("[AI][Gemini] Could not parse extraction JSON: {}", e.getMessage());
-            throw new AiUnavailableException("AI trả về dữ liệu không đọc được, vui lòng nhập tay");
+            throw new AiUnavailableException("IFMS AI chưa đọc được chứng từ này, vui lòng nhập tay");
         }
     }
 
@@ -183,7 +190,7 @@ public class GeminiReceiptExtractor implements ReceiptExtractor {
      */
     private GeminiResult generate(Map<String, Object> body) {
         if (!isConfigured()) {
-            throw new AiUnavailableException("Chưa cấu hình GEMINI_API_KEY");
+            throw new AiUnavailableException("Tính năng đọc chứng từ đang tạm tắt, vui lòng nhập tay");
         }
         String lastError = null;
         for (String candidate : models) {
@@ -197,14 +204,14 @@ public class GeminiReceiptExtractor implements ReceiptExtractor {
             } catch (RestClientResponseException e) {
                 log.warn("[AI][Gemini] Model {} HTTP {}: {}", candidate, e.getStatusCode().value(),
                         truncate(e.getResponseBodyAsString()));
-                throw new AiUnavailableException("Không gọi được dịch vụ AI (HTTP " + e.getStatusCode().value() + ")");
+                throw new AiUnavailableException("IFMS AI đang bận, vui lòng thử lại sau hoặc nhập tay");
             } catch (ResourceAccessException e) {
                 lastError = "timeout";
                 log.warn("[AI][Gemini] Model {} network error / timeout: {} — trying next model", candidate, e.getMessage());
             }
         }
         log.warn("[AI][Gemini] All models failed {} (last: {})", models, lastError);
-        throw new AiUnavailableException("Dịch vụ đọc chứng từ đang quá tải, vui lòng thử lại sau hoặc nhập tay");
+        throw new AiUnavailableException("IFMS AI đang bận, vui lòng thử lại sau hoặc nhập tay");
     }
 
     private String call(String modelName, Map<String, Object> body) {
@@ -219,7 +226,7 @@ public class GeminiReceiptExtractor implements ReceiptExtractor {
                 : response.path("candidates").path(0).path("content").path("parts").path(0).path("text");
         if (textNode == null || textNode.isMissingNode() || textNode.asText().isBlank()) {
             log.warn("[AI][Gemini] Empty response from {}: {}", modelName, truncate(String.valueOf(response)));
-            throw new AiUnavailableException("AI không trả về kết quả, vui lòng nhập tay");
+            throw new AiUnavailableException("IFMS AI chưa đọc được chứng từ này, vui lòng nhập tay");
         }
         return textNode.asText();
     }
@@ -251,6 +258,8 @@ public class GeminiReceiptExtractor implements ReceiptExtractor {
         properties.put("currency", nullable("STRING"));
         properties.put("expenseSummary", nullable("STRING"));
         properties.put("lineItems", Map.of("type", "ARRAY", "nullable", true, "items", lineItem));
+        properties.put("isReceipt", Map.of("type", "BOOLEAN"));
+        properties.put("readability", Map.of("type", "STRING", "enum", List.of("CLEAR", "BLURRY", "UNREADABLE")));
         if (!categories.isEmpty()) {
             properties.put("categoryId", categoryProperty(categories));
         }

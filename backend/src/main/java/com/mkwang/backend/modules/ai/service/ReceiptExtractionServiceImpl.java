@@ -10,6 +10,7 @@ import com.mkwang.backend.modules.ai.dto.request.ExtractionAttachmentLinkRequest
 import com.mkwang.backend.modules.ai.dto.response.AiCategoryResponse;
 import com.mkwang.backend.modules.ai.dto.response.AiStatusResponse;
 import com.mkwang.backend.modules.ai.dto.response.CategorySuggestionResponse;
+import com.mkwang.backend.modules.ai.dto.response.ReceiptCheckResponse;
 import com.mkwang.backend.modules.ai.dto.response.ReceiptExtractionResponse;
 import com.mkwang.backend.modules.ai.entity.DocumentExtraction;
 import com.mkwang.backend.modules.ai.mapper.ReceiptExtractionMapper;
@@ -57,6 +58,9 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
     static final String CURRENCY_NOT_VND = "CURRENCY_NOT_VND";
     static final String RECEIPT_AMOUNT_MISMATCH = "RECEIPT_AMOUNT_MISMATCH";
     static final String RECEIPT_REUSED = "RECEIPT_REUSED";
+    static final String NOT_A_RECEIPT = "NOT_A_RECEIPT";
+    static final String IMAGE_BLURRY = "IMAGE_BLURRY";
+    static final String IMAGE_UNREADABLE = "IMAGE_UNREADABLE";
 
     private static final Set<String> ALLOWED_MIME_TYPES =
             Set.of("image/jpeg", "image/png", "image/webp", "application/pdf");
@@ -104,7 +108,6 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
         boolean enabled = extractor != null;
         return AiStatusResponse.builder()
                 .enabled(enabled)
-                .provider(enabled ? extractor.provider() : null)
                 .maxCallsPerDay(maxCallsPerDay)
                 .remainingToday(enabled ? Math.max(0, maxCallsPerDay - usedToday(currentUser.getId())) : 0)
                 .build();
@@ -127,6 +130,12 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
         DocumentExtraction cached = findCached(userId, fileHash);
         if (cached != null) {
             AiCategoryResponse category = categories.isEmpty() ? null : suggestQuietly(extractor, cached, categories);
+            // A reuse can appear after the first scan (the same receipt got attached to another request since)
+            List<String> warnings = receiptExtractionMapper.readStrings(cached.getWarnings());
+            if (cached.getRequestId() == null && usedOnAnyRequest(cached.getFileHash(), cached.getVendorTaxCode(), cached.getInvoiceNumber())) {
+                addOnce(warnings, RECEIPT_REUSED);
+                cached.setWarnings(receiptExtractionMapper.toJson(warnings));
+            }
             return receiptExtractionMapper.toResponse(cached, true, category);
         }
 
@@ -134,7 +143,16 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
         ExtractedReceipt raw = extractor.extract(content, mimeType, file.getOriginalFilename(), categories);
 
         List<String> warnings = new ArrayList<>();
-        BigDecimal total = sanitizeAmount(raw.totalAmount(), warnings);
+        if (Boolean.FALSE.equals(raw.receipt())) {
+            warnings.add(NOT_A_RECEIPT);
+        } else if (ExtractedReceipt.UNREADABLE.equalsIgnoreCase(raw.readability())) {
+            warnings.add(IMAGE_UNREADABLE);
+        } else if (ExtractedReceipt.BLURRY.equalsIgnoreCase(raw.readability())) {
+            warnings.add(IMAGE_BLURRY);
+        }
+        boolean readable = warnings.isEmpty();
+        BigDecimal total = readable ? sanitizeAmount(raw.totalAmount(), warnings)
+                : sanitizeAmountQuietly(raw.totalAmount());
         BigDecimal vat = raw.vatAmount() != null && raw.vatAmount().signum() >= 0
                 && (total == null || raw.vatAmount().compareTo(total) < 0) ? scaleVnd(raw.vatAmount()) : null;
         LocalDate invoiceDate = parseDate(raw.invoiceDate(), warnings);
@@ -143,6 +161,9 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
             warnings.add(CURRENCY_NOT_VND);
         }
         checkLineItems(raw.lineItems(), total, vat, warnings);
+        if (usedOnAnyRequest(fileHash, trimToLength(raw.vendorTaxCode(), 30), trimToLength(raw.invoiceNumber(), 100))) {
+            warnings.add(RECEIPT_REUSED);
+        }
 
         DocumentExtraction saved = documentExtractionRepository.save(DocumentExtraction.builder()
                 .userId(userId)
@@ -222,10 +243,15 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
                 if (amountMismatch) {
                     addOnce(warnings, RECEIPT_AMOUNT_MISMATCH);
                 }
-                if (e.getVendorTaxCode() != null && e.getInvoiceNumber() != null
+                boolean sameInvoice = e.getVendorTaxCode() != null && e.getInvoiceNumber() != null
                         && documentExtractionRepository.existsInvoiceOnOtherRequest(
-                        e.getVendorTaxCode(), e.getInvoiceNumber(), requestId)) {
+                        e.getVendorTaxCode(), e.getInvoiceNumber(), requestId);
+                boolean sameFile = documentExtractionRepository.existsFileOnOtherRequest(e.getFileHash(), requestId);
+                if (sameInvoice || sameFile) {
                     addOnce(warnings, RECEIPT_REUSED);
+                } else {
+                    // The scan-time reuse flag only held while this receipt was unattached
+                    warnings.remove(RECEIPT_REUSED);
                 }
                 e.setWarnings(receiptExtractionMapper.toJson(warnings));
             }
@@ -235,6 +261,24 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
         } catch (RuntimeException ex) {
             log.warn("[AI] Could not link extractions to request {}: {}", requestId, ex.getMessage());
         }
+    }
+
+    @Override
+    public List<ReceiptCheckResponse> getReceiptChecks(Long requestId) {
+        if (requestId == null) {
+            return List.of();
+        }
+        return documentExtractionRepository.findByRequestIdOrderByIdAsc(requestId).stream()
+                .map(receiptExtractionMapper::toReceiptCheck)
+                .toList();
+    }
+
+    private boolean usedOnAnyRequest(String fileHash, String taxCode, String invoiceNumber) {
+        if (documentExtractionRepository.existsByFileHashAndRequestIdIsNotNull(fileHash)) {
+            return true;
+        }
+        return taxCode != null && invoiceNumber != null
+                && documentExtractionRepository.existsByVendorTaxCodeAndInvoiceNumberAndRequestIdIsNotNull(taxCode, invoiceNumber);
     }
 
     // ── Extractor selection ──────────────────────────────────────
@@ -253,7 +297,7 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
     private ReceiptExtractor requireExtractor() {
         ReceiptExtractor extractor = activeExtractor();
         if (extractor == null) {
-            throw new AiUnavailableException("Tính năng đọc chứng từ bằng AI đang tắt hoặc chưa được cấu hình");
+            throw new AiUnavailableException("Tính năng đọc chứng từ của IFMS AI đang tạm tắt, vui lòng nhập tay");
         }
         return extractor;
     }
@@ -371,6 +415,14 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
     private BigDecimal sanitizeAmount(BigDecimal amount, List<String> warnings) {
         if (amount == null || amount.signum() <= 0 || amount.compareTo(maxAmount) > 0) {
             warnings.add(AMOUNT_UNREADABLE);
+            return null;
+        }
+        return scaleVnd(amount);
+    }
+
+    /** For blurry / non-receipt documents: keep a plausible amount but do not add another warning. */
+    private BigDecimal sanitizeAmountQuietly(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(maxAmount) > 0) {
             return null;
         }
         return scaleVnd(amount);

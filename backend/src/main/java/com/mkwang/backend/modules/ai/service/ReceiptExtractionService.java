@@ -28,6 +28,9 @@ public interface ReceiptExtractionService {
      * stored files, then flags amount mismatch and invoice reuse. Never throws — a failure here
      * must not block request creation.
      */
+    /** Receipts read by IFMS AI for a request, with stored warnings. Caller must already be allowed to see the request. */
+    java.util.List<com.mkwang.backend.modules.ai.dto.response.ReceiptCheckResponse> getReceiptChecks(Long requestId);
+
     void linkToRequest(Long requesterId, Long requestId, BigDecimal requestAmount,
                        List<ExtractionAttachmentLinkRequest> links);
 }

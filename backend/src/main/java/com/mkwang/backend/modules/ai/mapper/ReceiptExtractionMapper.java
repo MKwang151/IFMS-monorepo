@@ -30,6 +30,21 @@ public class ReceiptExtractionMapper {
 
     private final ObjectMapper objectMapper;
 
+    public com.mkwang.backend.modules.ai.dto.response.ReceiptCheckResponse toReceiptCheck(DocumentExtraction e) {
+        return com.mkwang.backend.modules.ai.dto.response.ReceiptCheckResponse.builder()
+                .extractionId(e.getId())
+                .fileId(e.getFileId())
+                .fileName(e.getFileName())
+                .totalAmount(e.getTotalAmount())
+                .vatAmount(e.getVatAmount())
+                .invoiceDate(e.getInvoiceDate())
+                .vendorName(e.getVendorName())
+                .vendorTaxCode(e.getVendorTaxCode())
+                .invoiceNumber(e.getInvoiceNumber())
+                .warnings(readStrings(e.getWarnings()))
+                .build();
+    }
+
     public ReceiptExtractionResponse toResponse(DocumentExtraction e, boolean cached, AiCategoryResponse category) {
         List<ReceiptExtractionResponse.LineItem> items = readLineItems(e.getLineItems());
 

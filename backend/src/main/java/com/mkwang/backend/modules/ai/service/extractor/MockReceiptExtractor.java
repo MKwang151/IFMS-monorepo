@@ -54,10 +54,26 @@ public class MockReceiptExtractor implements ReceiptExtractor {
     @Override
     public ExtractedReceipt extract(byte[] content, String mimeType, String fileName, List<CategoryCandidate> categories) {
         String name = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
-        String date = LocalDate.now().minusDays(2).toString();
+        // Deterministic test hooks (file-name keywords) so every warning can be demonstrated offline
+        if (containsAny(name, "not-invoice", "notinvoice", "khong-phai", "selfie", "chan-dung")) {
+            return new ExtractedReceipt(null, null, null, null, null, null, null, null, List.of(), null,
+                    "{\"mock\":true}", model(), false, ExtractedReceipt.CLEAR);
+        }
+        if (containsAny(name, "unreadable", "khong-doc")) {
+            return new ExtractedReceipt(null, null, null, null, null, null, null, null, List.of(), null,
+                    "{\"mock\":true}", model(), true, ExtractedReceipt.UNREADABLE);
+        }
+        String readability = containsAny(name, "blur", "mo-", "-mo.") ? ExtractedReceipt.BLURRY : ExtractedReceipt.CLEAR;
+        String date = (containsAny(name, "old", "cu-", "-cu.") ? LocalDate.now().minusDays(400)
+                : LocalDate.now().minusDays(2)).toString();
 
         ExtractedReceipt sample;
-        if (containsAny(name, "grab", "taxi", "xe", "be-", "xanh")) {
+        if ("application/pdf".equals(mimeType) || name.endsWith(".pdf")) {
+            sample = receipt("4400000", date, "Công ty CP Phần mềm Sao Mai", "0108123456", "C26TSM-00001234", "400000",
+                    "mua bản quyền phần mềm",
+                    List.of(item("Bản quyền phần mềm quản lý dự án (12 tháng)", "2", "3000000"),
+                            item("Dịch vụ cài đặt, hướng dẫn sử dụng", "1", "1000000")));
+        } else if (containsAny(name, "grab", "taxi", "xe", "be-", "xanh")) {
             sample = receipt("185000", date, "Công ty TNHH Grab", "0312650437", "A-8F2K91", "13704",
                     "di chuyển bằng xe công nghệ",
                     List.of(item("GrabCar 4 chỗ – Quận 1 đến Quận 7", "1", "185000")));
@@ -78,7 +94,7 @@ public class MockReceiptExtractor implements ReceiptExtractor {
         Long categoryId = suggestCategory(sample.expenseSummary(), sample.vendorName(), categories);
         return new ExtractedReceipt(sample.totalAmount(), sample.invoiceDate(), sample.vendorName(),
                 sample.vendorTaxCode(), sample.invoiceNumber(), sample.vatAmount(), sample.currency(),
-                sample.expenseSummary(), sample.lineItems(), categoryId, "{\"mock\":true}", model());
+                sample.expenseSummary(), sample.lineItems(), categoryId, "{\"mock\":true}", model(), true, readability);
     }
 
     @Override
@@ -102,7 +118,7 @@ public class MockReceiptExtractor implements ReceiptExtractor {
     private static ExtractedReceipt receipt(String total, String date, String vendor, String taxCode, String number,
                                             String vat, String summary, List<ExtractedReceipt.LineItem> items) {
         return new ExtractedReceipt(new BigDecimal(total), date, vendor, taxCode, number, new BigDecimal(vat),
-                "VND", summary, items, null, null, null);
+                "VND", summary, items, null, null, null, null, null);
     }
 
     private static ExtractedReceipt.LineItem item(String description, String quantity, String amount) {

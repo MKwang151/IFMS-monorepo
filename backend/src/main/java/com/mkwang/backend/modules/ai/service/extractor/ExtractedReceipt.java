@@ -20,8 +20,16 @@ public record ExtractedReceipt(
         Long categoryId,
         String rawJson,
         /* Model that actually produced this result (may be a fallback model). */
-        String model
+        String model,
+        /* False when the document is clearly not a receipt/invoice; null when unknown. */
+        Boolean receipt,
+        /* CLEAR, BLURRY or UNREADABLE (image quality as judged by the reader); null when unknown. */
+        String readability
 ) {
+    public static final String CLEAR = "CLEAR";
+    public static final String BLURRY = "BLURRY";
+    public static final String UNREADABLE = "UNREADABLE";
+
     public record LineItem(String description, BigDecimal quantity, BigDecimal amount) {
     }
 }

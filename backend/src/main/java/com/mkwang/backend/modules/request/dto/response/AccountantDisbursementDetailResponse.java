@@ -13,6 +13,10 @@ import java.util.List;
 @Builder
 public class AccountantDisbursementDetailResponse {
 
+    /** Receipts read by IFMS AI and their anomaly warnings (amount mismatch, reuse, old, not a receipt...). */
+    @lombok.Setter
+    private java.util.List<com.mkwang.backend.modules.ai.dto.response.ReceiptCheckResponse> receiptChecks;
+
     private Long id;
     private String requestCode;
     private RequestType type;
