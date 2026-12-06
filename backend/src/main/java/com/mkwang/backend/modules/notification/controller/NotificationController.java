@@ -1,7 +1,7 @@
 package com.mkwang.backend.modules.notification.controller;
 
 import com.mkwang.backend.common.dto.ApiResponse;
-import com.mkwang.backend.modules.notification.dto.response.NotificationListResponse;
+import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.modules.auth.security.UserDetailsAdapter;
 import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
 import com.mkwang.backend.modules.notification.service.NotificationService;
@@ -19,17 +19,21 @@ public class NotificationController {
     private final NotificationService notificationService;
     /**
      * GET /notifications
-     * Lấy danh sách notifications của user hiện tại (mới nhất trước).
+     * Lấy danh sách notifications của user hiện tại (mới nhất trước), dạng PageResponse.
+     * Số chưa đọc lấy qua GET /notifications/unread-count.
      */
     @GetMapping
-    public ResponseEntity<ApiResponse<NotificationListResponse>> getNotifications(
+    public ResponseEntity<ApiResponse<PageResponse<NotificationDto>>> getNotifications(
             @AuthenticationPrincipal UserDetailsAdapter principal,
             @RequestParam(required = false) Boolean isRead,
             @RequestParam(required = false) String type,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int limit) {
+            @RequestParam(required = false) Integer size,
+            @RequestParam(required = false) Integer limit) {
+        // `limit` is the pre-PageResponse name of `size`, still accepted for older clients.
+        int pageSize = size != null ? size : (limit != null ? limit : 20);
         return ResponseEntity.ok(ApiResponse.success(notificationService.getNotifications(
-                principal.getUser().getId(), isRead, type, page, limit)));
+                principal.getUser().getId(), isRead, type, page, pageSize)));
     }
 
     /**

@@ -1,7 +1,7 @@
 package com.mkwang.backend.modules.notification.service;
 
 import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
-import com.mkwang.backend.modules.notification.dto.response.NotificationListResponse;
+import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.modules.notification.entity.NotificationType;
 
 public interface NotificationService {
@@ -21,7 +21,8 @@ public interface NotificationService {
     void notify(Long userId, String userEmail, NotificationType type,
                 String title, String message, Long refId, String refType);
 
-    NotificationListResponse getNotifications(Long userId, Boolean isRead, String type, int page, int limit);
+    /** Danh sách thông báo của user, mới nhất trước. {@code page} bắt đầu từ 1. Số chưa đọc: {@link #getUnreadCount}. */
+    PageResponse<NotificationDto> getNotifications(Long userId, Boolean isRead, String type, int page, int size);
 
     /** Số lượng notification chưa đọc — dùng cho badge trên UI. */
     long getUnreadCount(Long userId);
@@ -32,6 +33,6 @@ public interface NotificationService {
     /** Đánh dấu toàn bộ notifications của user là đã đọc. */
     void markAllAsRead(Long userId);
 
-    /** Xóa toàn bộ notifications đã đọc — gọi bởi scheduled cleanup job. */
+    /** Xóa notifications đã đọc cũ hơn NOTIFICATION_RETAIN_DAYS ngày — gọi bởi scheduled cleanup job. */
     int deleteReadNotifications();
 }

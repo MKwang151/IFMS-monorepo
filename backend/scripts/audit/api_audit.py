@@ -8,7 +8,9 @@ Chế độ ngân hàng lỗi (backend đã khởi động lại với BANK_API_
 
 Biến môi trường: IFMS_BASE_URL, PGDATABASE/PGHOST/PGUSER/PGPASSWORD, IFMS_REDIS_DB (mặc định 1),
 VNPAY_HASH_SECRET (bắt buộc cho phần IPN — không bao giờ in ra), MOCKBANK_URL (mặc định :8091),
-MOCKBANK_FAILED_URL (mặc định :8092), MOCKBANK_API_KEY.
+MOCKBANK_FAILED_URL (mặc định :8092), MOCKBANK_API_KEY,
+IFMS_FAST_NOTIFICATION_CLEANUP=1 (khi backend chạy với NOTIFICATION_CLEANUP_CRON nhanh, vd '*/10 * * * * *',
+để kiểm NOTIFICATION_RETAIN_DAYS).
 
 In PASS/FAIL từng bước, lưu kết quả vào backend/scripts/audit/out/api_audit_<timestamp>.txt.
 Không in JWT, mật khẩu thật, hash secret.
@@ -428,9 +430,30 @@ def s_auth():
     r = call("POST", "/auth/change-password", token=C.tok["SAC"], body={
         "currentPassword": "sai", "newPassword": "Changed@2026", "confirmNewPassword": "Changed@2026"})
     R.check("Đổi mật khẩu sai mật khẩu hiện tại → 400", r.status == 400 and std_error(r), r.short(100))
+    # Một phiên thứ hai (thiết bị khác) đang mở trước khi đổi mật khẩu
+    other = login_raw(email, NEW_PASSWORD)
+    other_access = other.data.get("accessToken") if other.status == 200 else None
+    other_refresh = other.data.get("refreshToken") if other.status == 200 else None
+    if other.status == 200:
+        C.tok["SAC"], C.refresh["SAC"] = other_access, other_refresh  # phiên đổi mật khẩu = phiên mới nhất
+    sac_access_before, sac_refresh_before = C.tok["SAC"], C.refresh["SAC"]
+    r = call("POST", "/auth/change-password", token=C.tok["SAC"], body={
+        "currentPassword": NEW_PASSWORD, "newPassword": "short", "confirmNewPassword": "short"})
+    R.check("Đổi mật khẩu mới < 8 ký tự → 400", r.status == 400 and std_error(r), r.short(100))
     r = call("POST", "/auth/change-password", token=C.tok["SAC"], body={
         "currentPassword": NEW_PASSWORD, "newPassword": "Changed@2026", "confirmNewPassword": "Changed@2026"})
-    R.check("Đổi mật khẩu đúng", r.status == 200, r.short(100))
+    R.check("Đổi mật khẩu đúng → 200 kèm cặp token mới (O-3)",
+            r.status == 200 and isinstance(r.data, dict) and r.data.get("accessToken") and r.data.get("refreshToken"),
+            r.short(100))
+    if r.status == 200 and isinstance(r.data, dict) and r.data.get("accessToken"):
+        new_access, new_refresh = r.data["accessToken"], r.data["refreshToken"]
+        x = call("GET", "/auth/me", token=new_access)
+        R.check("Phiên hiện tại tiếp tục bằng token mới sau khi đổi mật khẩu", x.status == 200, x.short(80))
+        x = call("GET", "/auth/me", token=sac_access_before)
+        R.check("Access token cũ (trước khi đổi mật khẩu) → 401", x.status == 401, x.short(80))
+        x = call("POST", "/auth/refresh-token", body={"refreshToken": sac_refresh_before})
+        R.check("Refresh token cũ (trước khi đổi mật khẩu) → 401", x.status == 401, x.short(80))
+        C.tok["SAC"], C.refresh["SAC"] = new_access, new_refresh
     old_sac = C.tok["SAC"]
     r = login_raw(email, NEW_PASSWORD)
     R.check("Mật khẩu cũ không còn dùng được", r.status == 401, r.short(80))
@@ -915,9 +938,14 @@ def s_flow1():
                "feat/ai-complete-audit, worktree này không sửa GlobalExceptionHandler để tránh xung đột merge")
     R.check("Đường dẫn không tồn tại → 404 ApiResponse (hoặc 500 đã biết: BUG-05, sửa ở nhánh khác)",
             r.status == 404 or (r.status == 500 and std_error(r)), r.short(120))
-    r = create_request("EMPLOYEE", {"type": "ADVANCE", "projectId": 2, "phaseId": 2, "categoryId": C.ids["catEquip"],
-                                    "amount": 100_000, "description": "dự án đã đóng"})
-    R.check("Tạo request vào dự án/giai đoạn đã đóng → 400", r.status == 400, r.short(100))
+    closed = sql("SELECT p.id, ph.id FROM projects p JOIN project_phases ph ON ph.project_id=p.id "
+                 "WHERE p.status='CLOSED' ORDER BY p.id, ph.id LIMIT 1")
+    if closed:
+        r = create_request("EMPLOYEE", {"type": "ADVANCE", "projectId": int(closed[0][0]), "phaseId": int(closed[0][1]),
+                                        "categoryId": C.ids["catEquip"], "amount": 100_000, "description": "dự án đã đóng"})
+        R.check("Tạo request vào dự án/giai đoạn đã đóng → 400", r.status == 400, r.short(100))
+    else:
+        R.info("Không có dự án CLOSED để thử (bỏ qua)")
     # SoD: TL không được duyệt request của chính mình (request seed của TL trên dự án mình lead)
     own = sql_one(f"SELECT r.id FROM requests r JOIN project_members m ON m.project_id=r.project_id AND m.user_id=r.requester_id "
                   f"AND m.project_role='LEADER' WHERE r.requester_id={C.uid['TEAM_LEADER']} AND r.status='PENDING' "
@@ -926,7 +954,13 @@ def s_flow1():
         r = tl_approve(int(own))
         R.check("TL tự duyệt request của chính mình → 400 (SoD)", r.status in (400, 403, 404) and sql_one(f"SELECT status FROM requests WHERE id={own}") == "PENDING", r.short(120))
     else:
-        R.info("Không có request PENDING của TL để thử tự duyệt (bỏ qua)")
+        R.info("Không có request Flow 1 PENDING của TL (đúng: chỉ EMPLOYEE tạo được Flow 1)")
+    for role in ("TEAM_LEADER", "MANAGER"):
+        r = create_request(role, flow1_body("ADVANCE", 100_000, desc=f"{role} tạo tạm ứng cá nhân"))
+        R.check(f"{role} tạo ADVANCE cá nhân → 400 (Flow 1 chỉ dành cho EMPLOYEE, O-9)", r.status == 400 and std_error(r), r.short(120))
+    n_personal = sql_one("SELECT count(*) FROM requests r JOIN users u ON u.id=r.requester_id JOIN roles ro ON ro.id=u.role_id "
+                         "WHERE r.type IN ('ADVANCE','EXPENSE','REIMBURSE') AND ro.name IN ('TEAM_LEADER','MANAGER')")
+    R.check("Không có request Flow 1 nào của TL/Manager trong DB (seed khớp chính sách)", n_personal == "0", f"n={n_personal}")
     r = call("GET", "/requests/summary", token=T("EMPLOYEE"))
     R.check("Employee xem /requests/summary", r.status == 200, r.short(100))
     r = call("GET", "/team-leader/approvals/pending-amount", token=T("TEAM_LEADER"))
@@ -1017,6 +1051,17 @@ def s_payroll():
     debt1 = money(sql_one(f"SELECT COALESCE(SUM(remaining_amount),0) FROM advance_balances WHERE user_id={emp} AND status<>'SETTLED'"))
     name1 = sql_one(f"SELECT full_name FROM users WHERE id={emp}")
     name2 = sql_one(f"SELECT full_name FROM users WHERE id={emp2}")
+    bad = build_payroll_xlsx(tpl.raw, [(code1, name1, 4_000_000, 0, 0, 0), ("MKZZZ999", "Không tồn tại", 1_000_000, 0, 0, 0)])
+    bb, bct = multipart({}, {"file": ("payroll-loi.xlsx", bad, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    r = call("POST", "/spreadsheets/payroll/preview", token=acc, params={"scope": pid}, raw_body=bb, content_type=bct)
+    if r.status == 200 and (r.data or {}).get("errorRows", 0) > 0:
+        bad_batch = r.data.get("batchId")
+        r = call("POST", f"/spreadsheets/batches/{bad_batch}/commit", token=acc)
+        n_slips = sql_one(f"SELECT count(*) FROM payslips WHERE period_id={pid}")
+        R.check("Commit lô Excel còn dòng lỗi → 400, không ghi phiếu lương nào (O-4)",
+                r.status == 400 and std_error(r) and n_slips == "0", f"{r.short(150)} payslips={n_slips}")
+    else:
+        R.check("Preview file có dòng lỗi phải báo errorRows > 0", False, r.short(150))
     rows = [(code1, name1, 4_000_000, 0, 0, 0), (code2, name2, 15_000_000, 1_000_000, 500_000, 200_000)]
     xlsx = build_payroll_xlsx(tpl.raw, rows)
     body, ctype = multipart({}, {"file": ("payroll.xlsx", xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
@@ -1049,7 +1094,17 @@ def s_payroll():
     R.check("Sửa phiếu làm lương thực nhận âm → 400", r.status == 400, r.short(100))
     r = call("POST", f"/accountant/payroll/{pid}/run", token=acc)
     R.check("Chạy lương sau khi sửa mà chưa netting lại → 4xx", 400 <= r.status < 500, r.short(100))
-    call("POST", f"/accountant/payroll/{pid}/auto-netting", token=acc)
+    prev = set_config("PAYROLL_ADVANCE_NETTING", "false")[0]
+    r = call("POST", f"/accountant/payroll/{pid}/auto-netting", token=acc)
+    d1 = sql_one(f"SELECT advance_deduct FROM payslips WHERE period_id={pid} AND user_id={emp}")
+    R.check("PAYROLL_ADVANCE_NETTING=false → auto-netting không trừ tạm ứng (nettingEnabled=false, tổng trừ 0)",
+            r.status == 200 and r.data.get("nettingEnabled") is False and money(r.data.get("totalAdvanceDeducted")) == 0
+            and money(d1) == 0, f"{r.short(150)} advance_deduct={d1}")
+    set_config("PAYROLL_ADVANCE_NETTING", prev or "true")
+    r = call("POST", f"/accountant/payroll/{pid}/run", token=acc)
+    R.check("Bật lại netting mà chưa netting lại → chạy lương bị chặn (số liệu lệch)", 400 <= r.status < 500, r.short(100))
+    r = call("POST", f"/accountant/payroll/{pid}/auto-netting", token=acc)
+    R.check("PAYROLL_ADVANCE_NETTING=true → nettingEnabled=true", r.status == 200 and r.data.get("nettingEnabled") is True, r.short(100))
     u1_0, u2_0, cf0 = wallet_of("USER", emp)[0], wallet_of("USER", emp2)[0], wallet_of("COMPANY_FUND", 1)[0]
     nets = {int(a): money(b) for a, b in sql(f"SELECT user_id, final_net_salary FROM payslips WHERE period_id={pid}")}
     res = parallel([lambda: call("POST", f"/accountant/payroll/{pid}/run", token=acc),
@@ -1291,9 +1346,17 @@ def s_notifications():
     R.check("Nhận event 'wallet.updated' qua SSE khi ví thay đổi", ev2 is not None, f"events={[e.get('event') for e in sse.events][:10]}")
     r = call("GET", "/notifications", token=T("EMPLOYEE"))
     items = r.data.get("items", []) if r.status == 200 else []
-    R.check("GET /notifications (phân trang)", r.status == 200 and {"items", "total", "page", "totalPages"} <= set(r.data.keys()), r.short(120))
-    if r.status == 200 and "size" not in r.data:
-        R.info("Lệch quy ước: /notifications trả DTO phân trang riêng (limit, unreadCount) thay vì PageResponse.size — giữ để không phá FE")
+    R.check("GET /notifications trả PageResponse (items,total,page,size,totalPages; không unreadCount/limit) (O-5)",
+            r.status == 200 and {"items", "total", "page", "size", "totalPages"} <= set(r.data.keys())
+            and "unreadCount" not in r.data and "limit" not in r.data, r.short(120))
+    x = call("GET", "/notifications", token=T("EMPLOYEE"), params={"page": 1, "size": 2})
+    R.check("GET /notifications?size=2 → size=2, page=1, tối đa 2 items",
+            x.status == 200 and x.data.get("size") == 2 and x.data.get("page") == 1 and len(x.data.get("items") or []) <= 2, x.short(100))
+    x = call("GET", "/notifications", token=T("EMPLOYEE"), params={"page": 1, "limit": 3})
+    R.check("Tham số cũ limit vẫn được nhận như size", x.status == 200 and x.data.get("size") == 3, x.short(100))
+    x = call("GET", "/notifications", token=T("EMPLOYEE"), params={"isRead": "false", "size": 50})
+    R.check("Lọc isRead=false chỉ trả thông báo chưa đọc",
+            x.status == 200 and all(i.get("isRead") is False for i in x.data.get("items") or []), x.short(100))
     persisted = any(str(rid) == str(i.get("refId") or i.get("referenceId")) for i in items) or len(items) > 0
     R.check("Thông báo được lưu DB trước khi đẩy SSE", persisted, f"n={len(items)}")
     r = call("GET", "/notifications/unread-count", token=T("EMPLOYEE"))
@@ -1374,6 +1437,7 @@ def s_admin_misc():
     R.check("Giá trị không phải số cho key số (PIN_MAX_RETRY=abc) → 400", ok, r.short(100))
     r = call("GET", "/admin/settings", token=T("ADMIN"))
     R.check("Admin xem /admin/settings", r.status == 200, r.short(80))
+    s_system_config_effective()
     # chế độ bảo trì
     old, r = set_config("SYSTEM_MAINTENANCE_MODE", "true")
     R.check("Bật SYSTEM_MAINTENANCE_MODE", r.status == 200, r.short(80))
@@ -1431,6 +1495,89 @@ def s_admin_misc():
     R.check("Lịch sử xuất Excel", r.status == 200, r.short(80))
 
 
+def jwt_claims(token):
+    """Giải mã phần payload JWT (không kiểm chữ ký) để đọc iat/exp. Không in token."""
+    import base64
+    part = token.split(".")[1]
+    part += "=" * (-len(part) % 4)
+    return json.loads(base64.urlsafe_b64decode(part.encode()))
+
+
+def s_system_config_effective():
+    """Các tham số Admin sửa trong SystemConfig phải có tác dụng thật (không chỉ được validate)."""
+    adm = T("ADMIN")
+    r = call("GET", "/system-configs/KHONG_TON_TAI_KEY", token=adm)
+    R.check("GET /system-configs/{key} không tồn tại → 404 ApiResponse", r.status == 404 and std_error(r), r.short(80))
+    r = call("GET", "/system-configs", token=T("EMPLOYEE"))
+    R.check("EMPLOYEE xem /system-configs → 403 (@PreAuthorize ở ServiceImpl)", r.status == 403, r.short(80))
+    r = call("GET", "/system-configs/PIN_MAX_RETRY", token=T("EMPLOYEE"))
+    R.check("EMPLOYEE đọc 1 system config → 403", r.status == 403, r.short(80))
+    r = call("POST", "/system-configs/MAX_ATTACHMENT_COUNT", token=adm, body={"value": "abc"})
+    R.check("POST (upsert) cũng validate giá trị: MAX_ATTACHMENT_COUNT=abc → 400", r.status == 400 and std_error(r), r.short(80))
+
+    # DEFAULT_CURRENCY: chỉ đọc (hệ thống chỉ VND)
+    r = call("PUT", "/system-configs/DEFAULT_CURRENCY", token=adm, body={"value": "USD"})
+    R.check("DEFAULT_CURRENCY=USD → 400 (chỉ đọc, chỉ hỗ trợ VND)", r.status == 400 and std_error(r), r.short(100))
+    cur = call("GET", "/system-configs/DEFAULT_CURRENCY", token=adm)
+    R.check("DEFAULT_CURRENCY vẫn là VND", cur.status == 200 and cur.data.get("value") == "VND", cur.short(80))
+
+    # MAX_ATTACHMENT_COUNT / MAX_ATTACHMENT_SIZE_MB áp dụng khi tạo request
+    if C.ids.get("project") and C.ids.get("phase"):
+        prev_cnt = set_config("MAX_ATTACHMENT_COUNT", "1")[0]
+        r = create_request("EMPLOYEE", flow1_body("EXPENSE", 100_000, "catMeals", desc=f"Audit {C.run} 2 tệp",
+                                                  attachments=[fake_attachment("cnt-a"), fake_attachment("cnt-b")]))
+        R.check("MAX_ATTACHMENT_COUNT=1: request kèm 2 tệp → 400", r.status == 400 and std_error(r), r.short(120))
+        r = create_request("EMPLOYEE", flow1_body("EXPENSE", 100_000, "catMeals", desc=f"Audit {C.run} 1 tệp",
+                                                  attachments=[fake_attachment("cnt-c")]))
+        R.check("MAX_ATTACHMENT_COUNT=1: request kèm 1 tệp → tạo được", r.status in (200, 201), r.short(120))
+        if r.status in (200, 201):
+            call("DELETE", f"/requests/{r.data['id']}", token=T("EMPLOYEE"))
+        set_config("MAX_ATTACHMENT_COUNT", prev_cnt or "5")
+        prev_mb = set_config("MAX_ATTACHMENT_SIZE_MB", "1")[0]
+        big = fake_attachment("size-big")
+        big["size"] = 2 * 1024 * 1024
+        r = create_request("EMPLOYEE", flow1_body("EXPENSE", 100_000, "catMeals", desc=f"Audit {C.run} tệp lớn", attachments=[big]))
+        R.check("MAX_ATTACHMENT_SIZE_MB=1: tệp 2 MB → 400", r.status == 400 and std_error(r), r.short(120))
+        set_config("MAX_ATTACHMENT_SIZE_MB", prev_mb or "10")
+        r = call("PUT", "/system-configs/MAX_ATTACHMENT_SIZE_MB", token=adm, body={"value": "101"})
+        R.check("MAX_ATTACHMENT_SIZE_MB=101 (ngoài 1..100) → 400", r.status == 400 and std_error(r), r.short(80))
+    else:
+        R.info("Chưa có dự án/giai đoạn audit (chạy kèm section flow1) — bỏ qua check đính kèm")
+
+    # JWT_REFRESH_EXPIRY_DAYS → hạn refresh token phát hành mới
+    prev_days = set_config("JWT_REFRESH_EXPIRY_DAYS", "2")[0]
+    d = login("EMPLOYEE2")
+    c = jwt_claims(d["refreshToken"])
+    R.check("JWT_REFRESH_EXPIRY_DAYS=2 → refresh token mới hết hạn sau 2 ngày",
+            abs((c["exp"] - c["iat"]) - 2 * 86400) <= 5, f"exp-iat={c['exp'] - c['iat']}s")
+    set_config("JWT_REFRESH_EXPIRY_DAYS", prev_days or "7")
+    d = login("EMPLOYEE2")
+    c = jwt_claims(d["refreshToken"])
+    R.check(f"Khôi phục JWT_REFRESH_EXPIRY_DAYS={prev_days or 7} → hạn refresh token tương ứng",
+            abs((c["exp"] - c["iat"]) - int(prev_days or 7) * 86400) <= 5, f"exp-iat={c['exp'] - c['iat']}s")
+
+    # NOTIFICATION_RETAIN_DAYS → job dọn chỉ xoá thông báo đã đọc cũ hơn N ngày
+    if os.environ.get("IFMS_FAST_NOTIFICATION_CLEANUP") == "1":
+        uid = C.uid["EMPLOYEE"]
+        tag = f"retain-{C.run}"
+        sql(f"INSERT INTO notifications (created_at, updated_at, user_id, title, message, type, is_read) VALUES "
+            f"(now() - interval '100 days', now(), {uid}, '{tag}-old-read', 'x', 'SYSTEM', true), "
+            f"(now() - interval '1 day', now(), {uid}, '{tag}-new-read', 'x', 'SYSTEM', true), "
+            f"(now() - interval '100 days', now(), {uid}, '{tag}-old-unread', 'x', 'SYSTEM', false)")
+        prev_ret = set_config("NOTIFICATION_RETAIN_DAYS", "30")[0]
+        deadline = time.time() + 75
+        while time.time() < deadline and sql_one(f"SELECT count(*) FROM notifications WHERE title='{tag}-old-read'") != "0":
+            time.sleep(3)
+        left = {row[0] for row in sql(f"SELECT title FROM notifications WHERE title LIKE '{tag}-%'")}
+        R.check("NOTIFICATION_RETAIN_DAYS=30: job xoá thông báo đã đọc 100 ngày, giữ đã đọc 1 ngày và chưa đọc",
+                left == {f"{tag}-new-read", f"{tag}-old-unread"}, f"còn lại={sorted(left)}")
+        set_config("NOTIFICATION_RETAIN_DAYS", prev_ret or "90")
+        sql(f"DELETE FROM notifications WHERE title LIKE '{tag}-%'")
+    else:
+        R.info("NOTIFICATION_RETAIN_DAYS: cần backend chạy với NOTIFICATION_CLEANUP_CRON nhanh và "
+               "IFMS_FAST_NOTIFICATION_CLEANUP=1 để kiểm — bỏ qua")
+
+
 # ════════════════════════════════════════════════════════════════════════
 #  10. Kiểm tra thiết kế: trừ lương tạm ứng & ngân sách dự án; FLOAT_MAIN ↔ MockBank
 # ════════════════════════════════════════════════════════════════════════
@@ -1461,15 +1608,33 @@ def s_seed_operable():
     if row:
         rid = int(row[0][0])
         r = disburse(rid)
-        phase_closed = r.status == 400 and "giai đoạn phải đang hoạt động" in (r.message or "")
-        if phase_closed:
-            R.info("O-2: giai đoạn seed của PRJ-ERP-2026 đã CLOSED (DEMO_KEEP_ACTIVE_PHASE=false) nên request seed "
-                   "trên giai đoạn đó không xử lý tiếp được; quỹ đã khóa/reserve đúng (I9/I10 = 0)")
-        R.check(f"Kế toán giải ngân ADVANCE seed (id={rid}) đã duyệt TL → PAID (hoặc 400 đã biết O-2: giai đoạn CLOSED)",
-                (r.status == 200 and sql_one(f"SELECT status FROM requests WHERE id={rid}") == "PAID") or phase_closed,
-                r.short(120))
+        R.check(f"Kế toán giải ngân ADVANCE seed (id={rid}) đã duyệt TL → PAID (O-2/O-10)",
+                r.status == 200 and sql_one(f"SELECT status FROM requests WHERE id={rid}") == "PAID", r.short(120))
     else:
         R.info("Không còn ADVANCE seed chờ giải ngân (DB đã chạy trước) — bỏ qua")
+    st = call("GET", "/projects/1/phases", token=T("EMPLOYEE"))
+    phases = (st.data or {}).get("phases") or [] if st.status == 200 else []
+    active = [p for p in phases if p.get("status") == "ACTIVE"]
+    R.check("Dự án seed PRJ-ERP-2026 có giai đoạn ACTIVE (O-2)", len(active) >= 1, f"phases={[(p.get('id'), p.get('status')) for p in phases]}")
+    if active:
+        cats = call("GET", f"/projects/{active[0]['id']}", token=T("EMPLOYEE"))
+        names = {c.get("name") for c in ((cats.data or {}).get("items") or [])} if cats.status == 200 else set()
+        R.check("Giai đoạn ACTIVE có hạn mức cho 'Equipment & Software' và 'Meals & Entertainment'",
+                {"Equipment & Software", "Meals & Entertainment"} <= names, f"{sorted(names)}")
+        stale = sql_one("SELECT count(*) FROM requests r JOIN project_phases ph ON ph.id=r.phase_id "
+                        "WHERE r.status IN ('PENDING','APPROVED_BY_TEAM_LEADER') AND r.type IN ('ADVANCE','EXPENSE') "
+                        "AND ph.status <> 'ACTIVE'")
+        R.check("Không có ADVANCE/EXPENSE đang chờ nằm ở giai đoạn không ACTIVE", stale == "0", f"n={stale}")
+    row = sql("SELECT r.id FROM requests r JOIN users u ON u.id=r.requester_id WHERE r.project_id=1 AND r.status='PENDING' "
+              "AND r.type IN ('ADVANCE','EXPENSE') AND u.status='ACTIVE' ORDER BY r.id LIMIT 1")
+    if row:
+        rid = int(row[0][0])
+        r = tl_approve(rid)
+        R.check(f"TL duyệt request seed PENDING (id={rid}) → APPROVED_BY_TEAM_LEADER (O-10)",
+                r.status == 200 and sql_one(f"SELECT status FROM requests WHERE id={rid}") == "APPROVED_BY_TEAM_LEADER",
+                r.short(120))
+    else:
+        R.info("Không còn request seed PENDING của dự án 1 — bỏ qua")
     row = sql("SELECT id FROM requests WHERE type='PROJECT_TOPUP' AND project_id=1 AND status='PENDING' ORDER BY id LIMIT 1")
     if row:
         rid = int(row[0][0])

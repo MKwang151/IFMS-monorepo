@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api-client";
-import { getNotifications, markAllAsRead, markAsRead } from "@/lib/api";
+import { getNotifications, getUnreadCount, markAllAsRead, markAsRead } from "@/lib/api";
 import { useToast } from "@/contexts/toast-context";
 import { NotificationResponse, NotificationType } from "@/types";
 import { getNotificationTarget } from "@/lib/adapters/notification-routing";
@@ -145,13 +145,16 @@ export default function NotificationsPage() {
       setLoading(true);
 
       try {
-        const res = await getNotifications(filter === "UNREAD" ? false : undefined, page, PAGE_SIZE);
+        const [res, unread] = await Promise.all([
+          getNotifications(filter === "UNREAD" ? false : undefined, page, PAGE_SIZE),
+          getUnreadCount(),
+        ]);
 
         if (cancelled) return;
 
         setNotifications(res.data.items);
         setTotal(res.data.total);
-        setUnreadCount(res.data.unreadCount);
+        setUnreadCount(unread.data);
         setTotalPages(Math.max(1, res.data.totalPages));
       } catch (err) {
         if (cancelled) return;

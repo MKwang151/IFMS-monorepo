@@ -1,7 +1,7 @@
 import {
   LoginRequest,
   LoginResponse,
-  FirstLoginChangePasswordRequest,
+  AuthChangePasswordRequest,
   FirstLoginSetupRequest,
   ForgotPasswordRequest,
   VerifyOtpPasswordResetRequest,
@@ -79,14 +79,24 @@ export async function logout(): Promise<void> {
 }
 
 /**
- * Đổi mật khẩu lần đầu (legacy) - POST /api/v1/auth/change-password
- * @deprecated Dùng firstLoginSetup() thay thế cho first-login flow mới
+ * Đổi mật khẩu của user đang đăng nhập - POST /api/v1/auth/change-password
+ * Backend tăng tokenVersion (thu hồi mọi phiên khác) và trả về cặp token mới
+ * cho phiên hiện tại — phải lưu lại ngay, token cũ đã hết hiệu lực.
  */
-export async function changePasswordFirstLogin(
-  request: FirstLoginChangePasswordRequest
-): Promise<void> {
-  await api.post("/api/v1/auth/change-password", request);
+export async function changePassword(
+  request: AuthChangePasswordRequest
+): Promise<LoginResponse> {
+  const response = await api.post<LoginResponse>("/api/v1/auth/change-password", request);
+  const data = response.data;
+  if (data.accessToken && data.refreshToken) {
+    setTokens(data.accessToken, data.refreshToken);
+    setTokenCookie(data.accessToken);
+  }
+  return data;
 }
+
+/** @deprecated Dùng {@link changePassword}; giữ alias cho mã cũ. */
+export const changePasswordFirstLogin = changePassword;
 
 /**
  * Quên mật khẩu - POST /api/v1/auth/forgot-password

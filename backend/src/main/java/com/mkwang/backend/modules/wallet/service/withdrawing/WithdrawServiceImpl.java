@@ -18,7 +18,7 @@ import com.mkwang.backend.modules.profile.dto.request.VerifyMyPinRequest;
 import com.mkwang.backend.modules.profile.dto.response.PinVerifyResponse;
 import com.mkwang.backend.modules.profile.service.ProfileService;
 import com.mkwang.backend.modules.user.entity.User;
-import com.mkwang.backend.modules.user.repository.UserRepository;
+import com.mkwang.backend.modules.user.service.UserService;
 import com.mkwang.backend.modules.wallet.dto.request.CreateWithdrawRequest;
 import com.mkwang.backend.modules.wallet.dto.response.WithdrawRequestResponse;
 import com.mkwang.backend.modules.wallet.entity.Transaction;
@@ -61,7 +61,7 @@ public class WithdrawServiceImpl implements WithdrawService {
     private final WalletService walletService;
     private final BankingService bankingService;
     private final ProfileService profileService;
-    private final UserRepository userRepository;
+    private final UserService userService;
     private final SystemConfigService systemConfigService;
     private final BusinessCodeGenerator codeGenerator;
     private final WithdrawMapper withdrawMapper;
@@ -291,8 +291,7 @@ public class WithdrawServiceImpl implements WithdrawService {
      * Falls back to 0 (= always require manual approval) if key not found.
      */
     private BigDecimal getRoleWithdrawLimit(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        User user = userService.getUserById(userId);
         String configKey = "WITHDRAW_LIMIT_" + user.getRole().getName().toUpperCase();
         return systemConfigService.getAsBigDecimal(configKey, BigDecimal.ZERO);
     }

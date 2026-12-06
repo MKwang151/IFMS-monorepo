@@ -91,7 +91,14 @@ public class SpreadsheetService {
         if("COMMITTED".equals(batch.getState())) return read(batch.getResult(),ExcelPreviewResponse.class);
         if(batch.getExpiresAt().isBefore(Instant.now())) throw new BadRequestException("Bản xem trước đã hết hạn; hãy tải file lại");
         var preview=validate(batch,dataset,scope);
-        if(!preview.errors().isEmpty()) return preview;
+        if(!preview.errors().isEmpty()) {
+            // Never report success for a batch that cannot be written: 400 with the first problems, nothing persisted.
+            String sample=preview.errors().stream().limit(3)
+                    .map(e->"dòng "+e.row()+(e.column()==null||e.column().isBlank()?"":" ("+e.column()+")")+": "+e.message())
+                    .collect(java.util.stream.Collectors.joining("; "));
+            throw new BadRequestException("Lô dữ liệu còn "+preview.errorRows()+" dòng lỗi nên chưa được ghi ("+sample
+                    +"). Hãy sửa file, xem trước lại rồi xác nhận.");
+        }
         dataset.beforeCommit(preview.rows(),actor(),scope);
         List<String> results=new ArrayList<>();
         for(var row:dataset.orderForCommit(preview.rows(),scope)) {

@@ -136,6 +136,13 @@ public class RequestServiceImpl implements RequestService {
     private final NotificationPublisher notificationPublisher;
     private final AccountingJournalService accountingJournalService;
     private final ReceiptExtractionService receiptExtractionService;
+    private final com.mkwang.backend.modules.config.service.SystemConfigService systemConfigService;
+
+    /** Fallbacks khi SystemConfig MAX_ATTACHMENT_COUNT / MAX_ATTACHMENT_SIZE_MB chưa có (giá trị admin sửa luôn thắng). */
+    @org.springframework.beans.factory.annotation.Value("${app.request.max-attachment-count:5}")
+    private int defaultMaxAttachmentCount;
+    @org.springframework.beans.factory.annotation.Value("${app.request.max-attachment-size-mb:10}")
+    private int defaultMaxAttachmentSizeMb;
 
     @Override
     @Transactional(readOnly = true)
@@ -249,6 +256,7 @@ public class RequestServiceImpl implements RequestService {
             }
         }
 
+        validateAttachmentLimits(req.getAttachments());
         String requestCode = codeGenerator.generate(BusinessCodeType.REQUEST, resolveDepartmentCode(requester));
         List<FileStorage> savedFiles = fileStorageService.saveAll(toFileStorageRequests(req.getAttachments()));
 
@@ -334,6 +342,7 @@ public class RequestServiceImpl implements RequestService {
                 throw new BadRequestException("Attachments required for " + request.getType());
             }
 
+            validateAttachmentLimits(req.getAttachments());
             request.getAttachments().clear();
             List<FileStorage> files = fileStorageService.saveAll(toFileStorageRequests(req.getAttachments()));
             files.forEach(request::addAttachment);
@@ -1258,6 +1267,30 @@ public class RequestServiceImpl implements RequestService {
 
         if ((type == RequestType.EXPENSE || type == RequestType.REIMBURSE) && !hasAttachments) {
             throw new BadRequestException("Attachments required for " + type);
+        }
+    }
+
+    /**
+     * MAX_ATTACHMENT_COUNT / MAX_ATTACHMENT_SIZE_MB do Admin cấu hình (SystemConfig, cache Redis).
+     * Kích thước lấy từ trường {@code size} client gửi kèm (byte, FE lấy từ File/Cloudinary).
+     */
+    private void validateAttachmentLimits(List<AttachmentRequest> attachments) {
+        if (attachments == null || attachments.isEmpty()) return;
+        int maxCount = systemConfigService.getAsInt("MAX_ATTACHMENT_COUNT", defaultMaxAttachmentCount);
+        if (attachments.size() > maxCount) {
+            throw new BadRequestException("Tối đa " + maxCount + " tệp đính kèm cho một yêu cầu (đang gửi "
+                    + attachments.size() + ")");
+        }
+        int maxMb = systemConfigService.getAsInt("MAX_ATTACHMENT_SIZE_MB", defaultMaxAttachmentSizeMb);
+        long maxBytes = maxMb * 1024L * 1024L;
+        for (AttachmentRequest attachment : attachments) {
+            if (attachment.getSize() != null && attachment.getSize() > maxBytes) {
+                throw new BadRequestException("Tệp '" + attachment.getFileName() + "' vượt dung lượng tối đa "
+                        + maxMb + " MB");
+            }
+            if (attachment.getSize() != null && attachment.getSize() < 0) {
+                throw new BadRequestException("Kích thước tệp '" + attachment.getFileName() + "' không hợp lệ");
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package com.mkwang.backend.accounting;
 
 import com.mkwang.backend.common.exception.BaseException;
+import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.modules.accounting.dto.request.*;
 import com.mkwang.backend.modules.accounting.entity.*;
 import com.mkwang.backend.modules.accounting.service.*;
@@ -211,7 +212,10 @@ class FinancialWorkflowIntegrationTest {
             var row=book.getSheet("Data").createRow(1);row.createCell(0).setCellFormula("1+1");row.createCell(1).setCellValue("Must not be inserted "+suffix);book.write(out);invalid=out.toByteArray();
         }
         var rejected=excel.preview("departments",null,new MockMultipartFile("file","bad.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",invalid));
-        assertFalse(rejected.errors().isEmpty());assertNotEquals("COMMITTED",excel.commit(rejected.batchId()).state());
+        assertFalse(rejected.errors().isEmpty());
+        // A batch with error rows is never written: commit is refused with 400 and nothing is inserted
+        assertThrows(BadRequestException.class,()->excel.commit(rejected.batchId()));
+        assertEquals(0L,em.createQuery("select count(d) from Department d where d.name=:n",Long.class).setParameter("n","Must not be inserted "+suffix).getSingleResult());
         login("EMPLOYEE");assertThrows(BaseException.class,()->excel.template("departments",null));
     }
     @Test void excelReallocatesCategoryLimitsInOneAtomicBatch() throws Exception {
@@ -314,8 +318,13 @@ class FinancialWorkflowIntegrationTest {
                     assertNotNull(data,role+" / "+dataset.code()+" has no Data sheet");
                     var header=data.getRow(0);
                     assertEquals(exportColumns.size(),header.getLastCellNum(),role+" / "+dataset.code()+" column count");
-                    for(int column=0;column<exportColumns.size();column++)
-                        assertEquals(exportColumns.get(column).key(),header.getCell(column).getStringCellValue(),role+" / "+dataset.code()+" column "+column);
+                    // Export headers are the readable labels; the technical key is kept in the header comment
+                    for(int column=0;column<exportColumns.size();column++) {
+                        assertEquals(exportColumns.get(column).label(),header.getCell(column).getStringCellValue(),role+" / "+dataset.code()+" column "+column);
+                        var comment=header.getCell(column).getCellComment();
+                        assertNotNull(comment,role+" / "+dataset.code()+" column "+column+" has no key comment");
+                        assertTrue(comment.getString().getString().startsWith(exportColumns.get(column).key()+" · "),role+" / "+dataset.code()+" column "+column+" key comment");
+                    }
                     int actualRows=0;Map<String,BigDecimal> expectedTotals=new HashMap<>();
                     for(int row=1;row<=data.getLastRowNum();row++) {
                         var record=data.getRow(row);if(record==null)continue;
@@ -378,7 +387,7 @@ class FinancialWorkflowIntegrationTest {
         User other=tx.execute(status->{var u=User.builder().email("other."+suffix+"@integration.invalid").fullName("Other "+suffix).password(passwords.encode("FixtureOnly!2026")).role(em.find(Role.class,self.getRole().getId())).department(em.find(Department.class,self.getDepartment().getId())).status(UserStatus.ACTIVE).isFirstLogin(false).build();u.setProfile(UserProfile.builder().user(u).employeeCode("OT"+suffix).build());u.setSecuritySettings(UserSecuritySettings.builder().user(u).transactionPin(passwords.encode(PIN)).build());em.persist(u);wallets.createWallet(WalletOwnerType.USER,u.getId());em.persist(ProjectMember.builder().id(new ProjectMemberId(projectId,u.getId())).project(em.find(Project.class,projectId)).user(u).projectRole(ProjectRole.MEMBER).build());return u;});
         actors.put("EMPLOYEE",other);Long request=approved(RequestType.ADVANCE,"200",null,false);login("ACCOUNTANT");requests.disburse(request,actorId(),new DisburseRequest(PIN,"Other employee advance",List.of()));actors.put("EMPLOYEE",self);
         login("EMPLOYEE");assertEquals(0,exportedRows(excel.export("advance-balances",null,Map.of("employeeId",other.getId().toString()))));assertEquals(0,lookups.find("employee",null,other.getId(),null,1,20).getTotal());
-        Long[] foreign=tx.execute(status->{var d=Department.builder().code("F"+suffix).name("Foreign "+suffix).build();em.persist(d);var p=Project.builder().projectCode("FP"+suffix).name("Foreign project "+suffix).department(d).manager(em.find(User.class,actors.get("MANAGER").getId())).build();em.persist(p);em.find(Request.class,request).setProject(p);em.find(User.class,other.getId()).setDepartment(d);return new Long[]{d.getId(),p.getId()};});
+        Long[] foreign=tx.execute(status->{var d=Department.builder().code("F"+suffix).name("Foreign "+suffix).build();em.persist(d);var p=Project.builder().projectCode("FP"+suffix).name("Foreign project "+suffix).department(d).manager(em.find(User.class,actors.get("MANAGER").getId())).build();em.persist(p);wallets.createWallet(WalletOwnerType.PROJECT,p.getId());em.find(Request.class,request).setProject(p);em.find(User.class,other.getId()).setDepartment(d);return new Long[]{d.getId(),p.getId()};});
         login("MANAGER");assertEquals(0,exportedRows(excel.export("advance-balances",null,Map.of("departmentId",foreign[0].toString()))));assertEquals(0,exportedRows(excel.export("department-employees",null,Map.of("departmentId",foreign[0].toString()))));assertEquals(0,lookups.find("project",null,foreign[1],null,1,20).getTotal());
         login("TEAM_LEADER");assertEquals(0,exportedRows(excel.export("advance-balances",null,Map.of("projectId",foreign[1].toString()))));assertEquals(0,lookups.find("project",null,foreign[1],null,1,20).getTotal());assertTrue(lookups.find("employee",self.getFullName(),null,null,1,20).getItems().stream().anyMatch(o->o.id().equals(self.getId())));
         login("CFO");assertEquals(1,exportedRows(excel.export("advance-balances",null,Map.of("projectId",foreign[1].toString()))));

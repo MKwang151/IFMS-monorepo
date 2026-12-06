@@ -6,6 +6,7 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -32,9 +33,16 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BaseException.class)
     public ResponseEntity<ApiResponse<Void>> handleBaseException(BaseException ex) {
-        log.error("BaseException: {}", ex.getMessage());
+        if (ex.getStatus().is5xxServerError()) {
+            log.error("BaseException: {}", ex.getMessage());
+        } else {
+            log.warn("BaseException: {}", ex.getMessage());
+        }
         return ResponseEntity
                 .status(ex.getStatus())
+                // Preset JSON: on text/event-stream endpoints (SSE) content negotiation would otherwise find no
+                // converter for ApiResponse and turn the 4xx into a 500 (same root cause as AUD-10).
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.error(ex.getMessage()));
     }
 
@@ -43,6 +51,7 @@ public class GlobalExceptionHandler {
         log.error("AuthenticationException: {}", ex.getMessage());
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.error("Authentication failed: " + ex.getMessage()));
     }
 
@@ -51,6 +60,7 @@ public class GlobalExceptionHandler {
         log.error("BadCredentialsException: {}", ex.getMessage());
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.error("Invalid email or password"));
     }
 
@@ -59,6 +69,7 @@ public class GlobalExceptionHandler {
         log.error("AccessDeniedException: {}", ex.getMessage());
         return ResponseEntity
                 .status(HttpStatus.FORBIDDEN)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.error("Access denied"));
     }
 
@@ -180,6 +191,7 @@ public class GlobalExceptionHandler {
         log.error("Unexpected error: ", ex);
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.error("An unexpected error occurred"));
     }
 }

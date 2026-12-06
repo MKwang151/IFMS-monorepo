@@ -159,6 +159,8 @@ export interface AutoNettingResponse {
   periodCode: string;
   totalAdvanceDeducted: number;
   summary: AutoNettingSummaryItem[];
+  /** false khi Admin tắt PAYROLL_ADVANCE_NETTING: kỳ này không cấn trừ nợ tạm ứng */
+  nettingEnabled?: boolean;
 }
 
 export interface AutoNettingSummaryItem {

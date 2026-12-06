@@ -40,7 +40,7 @@ const VISIBLE_SETTING_META: Record<string, SettingDisplayMeta> = {
   },
   NOTIFICATION_RETAIN_DAYS: {
     label: "Thời gian lưu thông báo",
-    description: "Số ngày hệ thống giữ thông báo trước khi tự động dọn dẹp.",
+    description: "Thông báo đã đọc cũ hơn số ngày này sẽ được tự động dọn dẹp (thông báo chưa đọc luôn được giữ).",
   },
   WITHDRAW_LIMIT_EMPLOYEE: {
     label: "Hạn mức rút tự động của Nhân viên",

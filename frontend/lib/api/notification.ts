@@ -4,19 +4,19 @@
 // =============================================================
 
 import { api } from "@/lib/api-client";
-import type { NotificationListResponse, NotificationResponse } from "@/types";
+import type { NotificationPageResponse, NotificationResponse } from "@/types";
 
-/** GET /api/v1/notifications — Danh sách notification */
+/** GET /api/v1/notifications — Danh sách notification (PageResponse, page bắt đầu từ 1) */
 export async function getNotifications(
   isRead?: boolean,
   page = 1,
-  limit = 20
+  size = 20
 ) {
   const params = new URLSearchParams();
   if (isRead !== undefined) params.set("isRead", String(isRead));
   params.set("page", String(page));
-  params.set("limit", String(limit));
-  return api.get<NotificationListResponse>(
+  params.set("size", String(size));
+  return api.get<NotificationPageResponse>(
     `/api/v1/notifications?${params.toString()}`
   );
 }

@@ -150,10 +150,14 @@ public class DataSeeder implements CommandLineRunner {
                 .filter(p -> "PRJ-ERP-2026".equals(p.getProjectCode()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Project PRJ-ERP-2026 not found"));
+        // Phase 1 (PH-INIT-01, fixed dates in H1/2026) holds the settled history. Requests that are still open
+        // (PENDING / APPROVED_BY_TEAM_LEADER) must sit in a phase that is ACTIVE today, otherwise TL approval and
+        // disbursement are rejected with "Dự án và giai đoạn phải đang hoạt động" (audit O-2/O-10).
         ProjectPhase phase = projectPhaseRepository
                 .findByProject_IdOrderByCreatedAtAsc(project.getId())
                 .stream().findFirst()
                 .orElseThrow(() -> new IllegalStateException("Phase not found"));
+        ProjectPhase openPhase = resolveOpenPhase(project, phase);
 
         ExpenseCategory catEquip     = cat("Equipment & Software");
         ExpenseCategory catTravel    = cat("Travel & Accommodation");
@@ -167,9 +171,9 @@ public class DataSeeder implements CommandLineRunner {
         seedFlow3(managerIT, cfo, it);
         seedFlow2(tlIT, managerIT, project, it);
         seedFlow1(empIT1, empIT2, empSales1, empFin1, tlIT, accountant,
-                  project, phase, catEquip, catTravel, catMeals, catOutsource);
-        seedPersonalRequests(tlIT, managerIT, accountant, cfo,
-                             project, phase, catEquip, catTravel);
+                  project, phase, openPhase, catEquip, catTravel, catMeals, catOutsource);
+        seedExtraEmployeeRequests(empIT1, empIT2, empFin1, tlIT, accountant,
+                                  project, phase, openPhase, catEquip, catTravel);
         seedCategorySpending(phase, catEquip, catMeals, catTravel);
         seedPayroll(accountant, empIT1, empIT2, empSales1, empFin1, tlIT, managerIT, cfo);
         seedJulyPayrollPeriod();
@@ -209,16 +213,6 @@ public class DataSeeder implements CommandLineRunner {
             log.info("   ✅ emp.fin1 added to IT project");
         }
 
-        // Add manager.it to IT project so they can submit personal EXPENSE/ADVANCE requests
-        if (!projectMemberRepository.existsByProject_IdAndUser_Id(project.getId(), managerIT.getId())) {
-            projectMemberRepository.save(ProjectMember.builder()
-                    .id(new ProjectMemberId(project.getId(), managerIT.getId()))
-                    .project(project).user(managerIT)
-                    .projectRole(ProjectRole.MEMBER).position("IT Manager")
-                    .build());
-            log.info("   ✅ manager.it added to IT project");
-        }
-
         // Admin wallet — admin has no payroll section in sidebar; funded directly
         // TL/Manager/Accountant/CFO wallets are funded via T5/2026 payslips in seedPayroll()
         creditUserWallet(admin.getId(), M10, "Initial balance (Admin demo)");
@@ -235,6 +229,22 @@ public class DataSeeder implements CommandLineRunner {
                     .build());
             log.info("   💳 DEPARTMENT wallet created: {}", dept.getCode());
         }
+    }
+
+    /**
+     * Phase used for requests that are still waiting for TL approval or disbursement: the project's current phase
+     * when it is ACTIVE (DataInitializer keeps the rolling demo phase PH-IMPL-02 active, app.demo.keep-active-phase).
+     * Falls back to the history phase only when no phase is active (the open requests are then not processable).
+     */
+    private ProjectPhase resolveOpenPhase(Project project, ProjectPhase historyPhase) {
+        ProjectPhase current = project.getCurrentPhase();
+        if (current != null && current.getStatus() == PhaseStatus.ACTIVE) {
+            log.info("   📋 Open requests go to ACTIVE phase {}", current.getPhaseCode());
+            return current;
+        }
+        log.warn("   ⚠ PRJ-ERP-2026 has no ACTIVE phase (DEMO_KEEP_ACTIVE_PHASE=false?) — open seed requests "
+                + "will stay on {} and cannot be approved/disbursed", historyPhase.getPhaseCode());
+        return historyPhase;
     }
 
     /** Transfer from COMPANY_FUND to user wallet (PAYSLIP_PAYMENT). */
@@ -433,9 +443,12 @@ public class DataSeeder implements CommandLineRunner {
 
     private void seedFlow1(User empIT1, User empIT2, User empSales1, User empFin1,
                            User tlIT, User accountant, Project project, ProjectPhase phase,
+                           ProjectPhase openPhase,
                            ExpenseCategory catEquip, ExpenseCategory catTravel,
                            ExpenseCategory catMeals, ExpenseCategory catOutsource) {
         log.info("── [3] Flow 1 ADVANCE/EXPENSE/REIMBURSE");
+        // Settled history (PAID / REJECTED / CANCELLED) stays on `phase`; open requests use `openPhase`.
+        // REIMBURSE stays on `phase`: a settlement must use the phase/category of its original advance.
 
         // ── emp.it1 (7 requests, all statuses) ──────────────────────
 
@@ -491,7 +504,7 @@ public class DataSeeder implements CommandLineRunner {
 
         // [4] ADVANCE PENDING 1.5M — in TL approvals queue
         Request adv2 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
-                empIT1, project, phase, catTravel,
+                empIT1, project, openPhase, catTravel,
                 RequestType.ADVANCE, M1_5, null, RequestStatus.PENDING,
                 "Tạm ứng công tác Hà Nội — họp khách hàng Q3");
         requestRepository.save(adv2);
@@ -560,7 +573,7 @@ public class DataSeeder implements CommandLineRunner {
 
         // [2] ADVANCE APPROVED_BY_TL 2M — in Accountant disbursements queue
         Request it2a1 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
-                empIT2, project, phase, catTravel,
+                empIT2, project, openPhase, catTravel,
                 RequestType.ADVANCE, M2, M2, RequestStatus.APPROVED_BY_TEAM_LEADER,
                 "Tạm ứng tham dự hội thảo công nghệ Hà Nội");
         addHistory(it2a1, tlIT, RequestAction.APPROVE, RequestStatus.APPROVED_BY_TEAM_LEADER,
@@ -574,7 +587,7 @@ public class DataSeeder implements CommandLineRunner {
 
         // [3] EXPENSE PENDING 1.2M — in TL queue
         Request it2e2 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
-                empIT2, project, phase, catMeals,
+                empIT2, project, openPhase, catMeals,
                 RequestType.EXPENSE, M1_2, null, RequestStatus.PENDING,
                 "Chi phí ăn trưa làm việc ngoài giờ — sprint cuối Q2");
         requestRepository.save(it2e2);
@@ -601,7 +614,7 @@ public class DataSeeder implements CommandLineRunner {
 
         // [2] ADVANCE PENDING 3M — in TL queue
         Request sa1 = req(codeGen.generate(BusinessCodeType.REQUEST, "SALES"),
-                empSales1, project, phase, catEquip,
+                empSales1, project, openPhase, catEquip,
                 RequestType.ADVANCE, M3, null, RequestStatus.PENDING,
                 "Tạm ứng mua thiết bị demo sản phẩm cho khách hàng");
         requestRepository.save(sa1);
@@ -611,7 +624,7 @@ public class DataSeeder implements CommandLineRunner {
 
         // [1] EXPENSE PENDING 2M — in TL queue
         Request fe1 = req(codeGen.generate(BusinessCodeType.REQUEST, "FIN"),
-                empFin1, project, phase, catTravel,
+                empFin1, project, openPhase, catTravel,
                 RequestType.EXPENSE, M2, null, RequestStatus.PENDING,
                 "Chi phí tham dự hội thảo kế toán tài chính doanh nghiệp");
         requestRepository.save(fe1);
@@ -640,63 +653,70 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     // ════════════════════════════════════════════════════════════════
-    //  MODULE 3b — Personal requests for TL and Manager
+    //  MODULE 3b — Extra employee requests
+    //
+    //  Earlier versions seeded personal ADVANCE/EXPENSE requests for tl.it and manager.it, approved by
+    //  manager.it / cfo. The code does not allow that: only EMPLOYEE may create Flow 1 requests
+    //  (RequestServiceImpl.validateRoleAllowedType — TEAM_LEADER → PROJECT_TOPUP only, MANAGER →
+    //  DEPARTMENT_TOPUP only) and only the project's TEAM_LEADER approves Flow 1 (audit O-9).
+    //  The same amounts/categories now belong to employees, approved by tl.it, so the ledger totals
+    //  (project spent 10.5M, category spent) are unchanged.
     // ════════════════════════════════════════════════════════════════
 
-    private void seedPersonalRequests(User tlIT, User managerIT, User accountant, User cfo,
-                                      Project project, ProjectPhase phase,
-                                      ExpenseCategory catEquip, ExpenseCategory catTravel) {
-        log.info("── [3b] Personal requests — TL and Manager");
+    private void seedExtraEmployeeRequests(User empIT1, User empIT2, User empFin1, User tlIT, User accountant,
+                                           Project project, ProjectPhase phase, ProjectPhase openPhase,
+                                           ExpenseCategory catEquip, ExpenseCategory catTravel) {
+        log.info("── [3b] Extra employee requests");
 
-        // ── tl.it: 1 PAID EXPENSE + 1 PENDING ADVANCE ───────────────
-        // TL's own requests: manager.it acts as approver (role hierarchy)
-        Request tlExp1 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
-                tlIT, project, phase, catEquip,
+        // emp.it2: EXPENSE PAID 1.5M (equipment)
+        Request it2e3 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
+                empIT2, project, phase, catEquip,
                 RequestType.EXPENSE, M1_5, M1_5, RequestStatus.PAID,
-                "Chi phí nâng cấp thiết bị cá nhân phục vụ dự án ERP");
-        addHistory(tlExp1, managerIT, RequestAction.APPROVE, RequestStatus.APPROVED_BY_TEAM_LEADER,
+                "Chi phí nâng cấp thiết bị phục vụ dự án ERP");
+        addHistory(it2e3, tlIT, RequestAction.APPROVE, RequestStatus.APPROVED_BY_TEAM_LEADER,
                 "Duyệt — thiết bị phục vụ trực tiếp dự án");
-        addHistory(tlExp1, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
-                "Giải ngân sau khi nhận hóa đơn từ TL");
-        tlExp1.setPaidAt(LocalDateTime.now().minusDays(8));
-        requestRepository.save(tlExp1);
+        addHistory(it2e3, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
+                "Giải ngân sau khi nhận hóa đơn");
+        it2e3.setPaidAt(LocalDateTime.now().minusDays(8));
+        requestRepository.save(it2e3);
         walletService.transfer(WalletOwnerType.PROJECT, project.getId(),
-                WalletOwnerType.USER, tlIT.getId(), M1_5,
-                TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, tlExp1.getId(),
-                "EXPENSE paid — " + tlExp1.getRequestCode());
-        log.info("   ✅ tl.it EXPENSE PAID 1.5M");
+                WalletOwnerType.USER, empIT2.getId(), M1_5,
+                TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, it2e3.getId(),
+                "EXPENSE paid — " + it2e3.getRequestCode());
+        log.info("   ✅ emp.it2 EXPENSE PAID 1.5M");
 
-        Request tlAdv1 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
-                tlIT, project, phase, catTravel,
+        // emp.it1: ADVANCE PENDING 2M (travel) — in TL queue
+        Request it1a4 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
+                empIT1, project, openPhase, catTravel,
                 RequestType.ADVANCE, M2, null, RequestStatus.PENDING,
                 "Tạm ứng công tác khảo sát hệ thống tại chi nhánh Hà Nội");
-        requestRepository.save(tlAdv1);
-        log.info("   ✅ tl.it ADVANCE PENDING 2M");
+        requestRepository.save(it1a4);
+        log.info("   ✅ emp.it1 ADVANCE PENDING 2M (in TL queue)");
 
-        // ── manager.it: 1 PAID EXPENSE + 1 PENDING ADVANCE ──────────
-        // Manager's own requests: cfo acts as approver
-        Request mgExp1 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
-                managerIT, project, phase, catTravel,
+        // emp.fin1: EXPENSE PAID 2M (travel)
+        Request fe2 = req(codeGen.generate(BusinessCodeType.REQUEST, "FIN"),
+                empFin1, project, phase, catTravel,
                 RequestType.EXPENSE, M2, M2, RequestStatus.PAID,
                 "Chi phí tham dự hội nghị quản lý công nghệ TP.HCM 2026");
-        addHistory(mgExp1, cfo, RequestAction.APPROVE, RequestStatus.APPROVED_BY_TEAM_LEADER,
-                "Duyệt — phù hợp kế hoạch đào tạo lãnh đạo");
-        addHistory(mgExp1, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
+        addHistory(fe2, tlIT, RequestAction.APPROVE, RequestStatus.APPROVED_BY_TEAM_LEADER,
+                "Duyệt — phù hợp kế hoạch đào tạo");
+        addHistory(fe2, accountant, RequestAction.PAYOUT, RequestStatus.PAID,
                 "Giải ngân sau khi xác nhận chứng từ hội nghị");
-        mgExp1.setPaidAt(LocalDateTime.now().minusDays(6));
-        requestRepository.save(mgExp1);
+        fe2.setPaidAt(LocalDateTime.now().minusDays(6));
+        requestRepository.save(fe2);
         walletService.transfer(WalletOwnerType.PROJECT, project.getId(),
-                WalletOwnerType.USER, managerIT.getId(), M2,
-                TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, mgExp1.getId(),
-                "EXPENSE paid — " + mgExp1.getRequestCode());
-        log.info("   ✅ manager.it EXPENSE PAID 2M");
+                WalletOwnerType.USER, empFin1.getId(), M2,
+                TransactionType.REQUEST_PAYMENT, ReferenceType.REQUEST, fe2.getId(),
+                "EXPENSE paid — " + fe2.getRequestCode());
+        log.info("   ✅ emp.fin1 EXPENSE PAID 2M");
 
-        Request mgAdv1 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
-                managerIT, project, phase, catEquip,
+        // emp.it2: ADVANCE PENDING 3M (equipment) — in TL queue
+        Request it2a2 = req(codeGen.generate(BusinessCodeType.REQUEST, "IT"),
+                empIT2, project, openPhase, catEquip,
                 RequestType.ADVANCE, M3, null, RequestStatus.PENDING,
                 "Tạm ứng trang thiết bị phòng họp mới cho team IT");
-        requestRepository.save(mgAdv1);
-        log.info("   ✅ manager.it ADVANCE PENDING 3M");
+        requestRepository.save(it2a2);
+        log.info("   ✅ emp.it2 ADVANCE PENDING 3M (in TL queue)");
     }
 
     // ════════════════════════════════════════════════════════════════

@@ -10,12 +10,12 @@ package com.mkwang.backend.modules.request.entity;
  *   Sau khi TEAM_LEADER duyệt, request được xử lý thanh toán theo luồng nghiệp vụ hiện tại.
  *
  * Flow 2 — PROJECT_TOPUP (MEDIUM RISK):
- *   PENDING → APPROVED_BY_MANAGER → [Auto-pay scheduler] → PAID
+ *   PENDING → APPROVED_BY_MANAGER → [auto-pay inline khi duyệt] → PAID
  *         ↘ REJECTED
  *   Không cần Accountant duyệt (chỉ ghi sổ post-facto).
  *
  * Flow 3 — DEPARTMENT_TOPUP (LOW RISK):
- *   PENDING → APPROVED_BY_CFO → [Auto-pay scheduler] → PAID
+ *   PENDING → APPROVED_BY_CFO → [auto-pay inline khi duyệt] → PAID
  *         ↘ REJECTED
  *   Không cần Accountant duyệt (chỉ ghi sổ post-facto).
  *

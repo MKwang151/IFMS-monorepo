@@ -21,6 +21,7 @@ public class PayrollReplacementService {
     private final PayslipRepository slips;private final AccountingJournalRepository journals;
     private final AccountingCorrectionService corrections;private final AccountingJournalService accounting;
     private final RequestService requests;private final WalletService wallets;
+    private final PayrollNettingPolicy nettingPolicy;
     @Transactional(noRollbackFor={InvalidPinException.class,LockedException.class})
     @PreAuthorize("hasAuthority('PAYROLL_MANAGE')")
     public Long replace(Long journalId,ReplacePayslipRequest input) {
@@ -40,7 +41,7 @@ public class PayrollReplacementService {
         requests.lockEmployeeFinancialScope(source.getUser().getId());
         BigDecimal earnings=input.baseSalary().add(input.bonus()).add(input.allowance()).subtract(input.deduction());
         if(earnings.signum()<0) throw new BadRequestException("Khấu trừ vượt thu nhập");
-        BigDecimal offset=requests.getTotalOutstandingDebt(source.getUser().getId()).min(earnings.multiply(new BigDecimal("0.5")).setScale(2,java.math.RoundingMode.HALF_UP));
+        BigDecimal offset=nettingPolicy.offset(requests.getTotalOutstandingDebt(source.getUser().getId()),earnings);
         var slip=Payslip.builder().period(source.getPeriod()).user(source.getUser()).replacesPayslipId(source.getId())
                 .payslipCode("PSL-C-"+source.getId()+"-"+java.util.UUID.randomUUID().toString().substring(0,8))
                 .baseSalary(input.baseSalary()).bonus(input.bonus()).allowance(input.allowance()).deduction(input.deduction())

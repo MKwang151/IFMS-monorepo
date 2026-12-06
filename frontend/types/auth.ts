@@ -16,10 +16,15 @@ export interface RefreshTokenRequest {
   refreshToken: string;
 }
 
-/** POST /auth/change-password — đổi MK lần đầu (isFirstLogin = true) */
-export interface FirstLoginChangePasswordRequest {
+/** POST /auth/change-password — đổi mật khẩu khi đã đăng nhập (mật khẩu mới ≥ 8 ký tự) */
+export interface AuthChangePasswordRequest {
+  currentPassword: string;
   newPassword: string;
+  confirmNewPassword: string;
 }
+
+/** @deprecated Tên cũ của {@link AuthChangePasswordRequest}. */
+export type FirstLoginChangePasswordRequest = AuthChangePasswordRequest;
 
 /**
  * POST /auth/first-login/complete — thiết lập tài khoản lần đầu (1 bước)

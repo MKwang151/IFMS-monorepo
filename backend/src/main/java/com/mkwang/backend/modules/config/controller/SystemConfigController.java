@@ -7,7 +7,6 @@ import com.mkwang.backend.modules.config.service.SystemConfigService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -29,7 +28,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/system-configs")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('SYSTEM_CONFIG_MANAGE')")
+// Phân quyền SYSTEM_CONFIG_MANAGE đặt ở SystemConfigServiceImpl (quy ước: @PreAuthorize ở ServiceImpl).
 public class SystemConfigController {
 
     private final SystemConfigService systemConfigService;
@@ -49,17 +48,11 @@ public class SystemConfigController {
 
     /**
      * GET /api/v1/system-configs/{key}
-     * Lấy 1 config theo key (qua Redis cache).
+     * Lấy 1 config theo key (từ DB). 404 nếu key không tồn tại.
      */
     @GetMapping("/{key}")
     public ResponseEntity<ApiResponse<SystemConfigResponse>> getByKey(@PathVariable String key) {
-        String value = systemConfigService.getOrDefault(key, null);
-        if (value == null) {
-            return ResponseEntity.ok(ApiResponse.error("Config key không tồn tại: " + key));
-        }
-        // Build lightweight DTO from cached value (no DB hit)
-        SystemConfigResponse dto = new SystemConfigResponse(key, value, null, null, null);
-        return ResponseEntity.ok(ApiResponse.success(dto));
+        return ResponseEntity.ok(ApiResponse.success(SystemConfigResponse.from(systemConfigService.getForAdmin(key))));
     }
 
     /**

@@ -77,7 +77,7 @@ Base runtime configuration:
   - Audit logs
   - Mail delivery
   - Notifications
-- **SSE** provides user-targeted realtime updates through `/notifications/stream`.
+- **SSE** provides user-targeted realtime updates through `/users/stream` (plus scoped wallet streams `/users/project/{id}/stream`, `/users/department/{id}/stream`, `/users/company-fund/stream`).
 
 ## 5. Domain Modules
 
@@ -161,7 +161,9 @@ The app supports environment-variable overrides for all major dependencies.
 - RabbitMQ:
   - `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`
 - JWT:
-  - `JWT_SECRET_KEY`, `JWT_EXPIRATION`, `JWT_REFRESH_EXPIRATION`
+  - `JWT_SECRET_KEY` (**bắt buộc**, không có giá trị mặc định — thiếu thì backend không khởi động; chuỗi Base64 ≥ 256 bit), `JWT_EXPIRATION`, `JWT_REFRESH_EXPIRATION` (dự phòng; hạn refresh thực tế theo SystemConfig `JWT_REFRESH_EXPIRY_DAYS`)
+- VNPay:
+  - `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` (không có mặc định; thiếu thì backend vẫn chạy nhưng nạp tiền VNPay trả 503)
 - Mail / External:
   - `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME`
   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
@@ -178,7 +180,7 @@ The app supports environment-variable overrides for all major dependencies.
 
 ### Notification SSE
 
-- Endpoint: `GET /notifications/stream`
+- Endpoint: `GET /users/stream` (one connection per user; events `notification`, `wallet.updated`, `transaction.created`)
 - Content type: `text/event-stream`
 - Uses shared SSE service in `common` to manage per-user emitters.
 

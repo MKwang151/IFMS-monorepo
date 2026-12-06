@@ -13,17 +13,23 @@ import com.mkwang.backend.modules.wallet.dto.request.CreateDepositRequest;
 import com.mkwang.backend.modules.wallet.dto.response.DepositLogResponse;
 import com.mkwang.backend.modules.wallet.entity.DepositLog;
 import com.mkwang.backend.modules.wallet.entity.DepositStatus;
+import com.mkwang.backend.modules.wallet.mapper.DepositMapper;
 import com.mkwang.backend.modules.wallet.repository.DepositLogRepository;
+import com.mkwang.backend.modules.wallet.repository.DepositLogSpecification;
 import com.mkwang.backend.modules.wallet.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 @Slf4j
@@ -35,6 +41,7 @@ public class DepositServiceImpl implements DepositService {
     private final WalletService walletService;
     private final PaymentService paymentService;
     private final BusinessCodeGenerator codeGenerator;
+    private final DepositMapper depositMapper;
 
     @Override
     @Transactional
@@ -65,7 +72,7 @@ public class DepositServiceImpl implements DepositService {
 
         log.info("[DepositService] Created depositCode={} userId={} amount={}",
                 depositCode, userId, request.amount());
-        return toResponse(depositLog, paymentResponse.getPaymentUrl());
+        return depositMapper.toResponse(depositLog, paymentResponse.getPaymentUrl());
     }
 
     // Called by PaymentController IPN handler — must NOT be @PreAuthorize (VNPay server has no JWT)
@@ -121,22 +128,15 @@ public class DepositServiceImpl implements DepositService {
     @PreAuthorize("hasAuthority('WALLET_DEPOSIT')")
     public PageResponse<DepositLogResponse> getMyDeposits(
             Long userId, DepositStatus status, LocalDate from, LocalDate to, Pageable pageable) {
-        java.time.LocalDateTime fromDt = from != null ? from.atStartOfDay() : null;
-        java.time.LocalDateTime toDt   = to   != null ? to.atTime(LocalTime.MAX) : null;
+        LocalDateTime fromDt = from != null ? from.atStartOfDay() : null;
+        LocalDateTime toDt   = to   != null ? to.atTime(LocalTime.MAX) : null;
 
-        org.springframework.data.jpa.domain.Specification<DepositLog> spec =
-            (root, query, cb) -> {
-                java.util.List<jakarta.persistence.criteria.Predicate> predicates = new java.util.ArrayList<>();
-                predicates.add(cb.equal(root.get("userId"), userId));
-                if (status != null) predicates.add(cb.equal(root.get("status"), status));
-                if (fromDt != null) predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), fromDt));
-                if (toDt   != null) predicates.add(cb.lessThanOrEqualTo(root.get("createdAt"), toDt));
-                if (query != null) query.orderBy(cb.desc(root.get("createdAt")));
-                return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
-            };
-
-        Page<DepositLogResponse> page = depositLogRepository.findAll(spec, pageable)
-                .map(d -> toResponse(d, null));
+        Specification<DepositLog> spec = DepositLogSpecification.filter(userId, status, fromDt, toDt);
+        // Newest first; keep the caller's page/size but always order by createdAt desc (as before).
+        Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        Page<DepositLogResponse> page = depositLogRepository.findAll(spec, sorted)
+                .map(d -> depositMapper.toResponse(d, null));
 
         return PageResponse.<DepositLogResponse>builder()
                 .items(page.getContent())
@@ -144,19 +144,6 @@ public class DepositServiceImpl implements DepositService {
                 .page(page.getNumber())
                 .size(page.getSize())
                 .totalPages(page.getTotalPages())
-                .build();
-    }
-
-    private DepositLogResponse toResponse(DepositLog log, String paymentUrl) {
-        return DepositLogResponse.builder()
-                .id(log.getId())
-                .depositCode(log.getDepositCode())
-                .amount(log.getAmount())
-                .status(log.getStatus())
-                .paymentUrl(paymentUrl)
-                .vnpTransactionNo(log.getVnpTransactionNo())
-                .paidAt(log.getPaidAt())
-                .createdAt(log.getCreatedAt())
                 .build();
     }
 }

@@ -5,7 +5,9 @@ import com.mkwang.backend.common.exception.ForbiddenException;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
 import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
-import com.mkwang.backend.modules.notification.dto.response.NotificationListResponse;
+import com.mkwang.backend.common.dto.PageResponse;
+import com.mkwang.backend.modules.config.service.SystemConfigService;
+import com.mkwang.backend.modules.notification.repository.NotificationSpecification;
 import com.mkwang.backend.modules.notification.entity.Notification;
 import com.mkwang.backend.modules.notification.entity.NotificationType;
 import com.mkwang.backend.modules.notification.mapper.NotificationMapper;
@@ -16,10 +18,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Locale;
 
 @Service
@@ -29,6 +35,13 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository notificationRepository;
     private final NotificationPublisher  notificationPublisher;
     private final NotificationMapper     notificationMapper;
+    private final SystemConfigService    systemConfigService;
+
+    @Value("${app.notification.retain-days:90}")
+    private int defaultRetainDays;
+
+    @Value("${app.notification.max-page-size:100}")
+    private int maxPageSize;
 
     // ── Internal publish (gọi bởi các service khác) ─────────────
 
@@ -45,42 +58,21 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('NOTIFICATION_VIEW')")
-    public NotificationListResponse getNotifications(Long userId, Boolean isRead, String type, int page, int limit) {
+    public PageResponse<NotificationDto> getNotifications(Long userId, Boolean isRead, String type, int page, int size) {
         int safePage = Math.max(page, 1);
-        int safeLimit = Math.max(limit, 1);
-        Pageable pageable = PageRequest.of(safePage - 1, safeLimit);
+        int safeSize = Math.min(Math.max(size, 1), maxPageSize);
+        Pageable pageable = PageRequest.of(safePage - 1, safeSize, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
 
-        NotificationType parsedType = parseType(type);
-        Page<Notification> resultPage = getFilteredPage(userId, isRead, parsedType, pageable);
+        Specification<Notification> spec = NotificationSpecification.filter(userId, isRead, parseType(type));
+        Page<NotificationDto> result = notificationRepository.findAll(spec, pageable).map(notificationMapper::toDto);
 
-        return NotificationListResponse.builder()
-                .items(resultPage.map(notificationMapper::toDto).getContent())
-                .unreadCount(notificationRepository.countByUserIdAndIsReadFalse(userId))
-                .total(resultPage.getTotalElements())
+        return PageResponse.<NotificationDto>builder()
+                .items(result.getContent())
+                .total(result.getTotalElements())
                 .page(safePage)
-                .limit(safeLimit)
-                .totalPages(resultPage.getTotalPages())
+                .size(safeSize)
+                .totalPages(result.getTotalPages())
                 .build();
-    }
-
-    private Page<Notification> getFilteredPage(Long userId, Boolean isRead, NotificationType type, Pageable pageable) {
-        if (type == null) {
-            if (Boolean.TRUE.equals(isRead)) {
-                return notificationRepository.findByUserIdAndIsReadTrueOrderByCreatedAtDesc(userId, pageable);
-            }
-            if (Boolean.FALSE.equals(isRead)) {
-                return notificationRepository.findByUserIdAndIsReadFalseOrderByCreatedAtDesc(userId, pageable);
-            }
-            return notificationRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
-        }
-
-        if (Boolean.TRUE.equals(isRead)) {
-            return notificationRepository.findByUserIdAndTypeAndIsReadTrueOrderByCreatedAtDesc(userId, type, pageable);
-        }
-        if (Boolean.FALSE.equals(isRead)) {
-            return notificationRepository.findByUserIdAndTypeAndIsReadFalseOrderByCreatedAtDesc(userId, type, pageable);
-        }
-        return notificationRepository.findByUserIdAndTypeOrderByCreatedAtDesc(userId, type, pageable);
     }
 
     private NotificationType parseType(String type) {
@@ -126,6 +118,9 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional
     public int deleteReadNotifications() {
-        return notificationRepository.deleteAllRead();
+        // NOTIFICATION_RETAIN_DAYS (SystemConfig, admin-editable) wins; application.yml only supplies the fallback.
+        int retainDays = Math.max(systemConfigService.getAsInt("NOTIFICATION_RETAIN_DAYS", defaultRetainDays), 0);
+        LocalDateTime before = LocalDateTime.now().minusDays(retainDays);
+        return notificationRepository.deleteReadCreatedBefore(before);
     }
 }

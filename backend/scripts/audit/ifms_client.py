@@ -20,7 +20,7 @@ PG = {
     "host": os.environ.get("PGHOST", "localhost"),
     "port": os.environ.get("PGPORT", "5432"),
     "user": os.environ.get("PGUSER", os.environ.get("DB_USERNAME", "IFMSadmin")),
-    "password": os.environ.get("PGPASSWORD", os.environ.get("DB_PASSWORD", "IFMS")),
+    "password": os.environ.get("PGPASSWORD", os.environ.get("DB_PASSWORD", "")),  # chỉ đọc từ env
     "db": os.environ.get("PGDATABASE", "IFMSdb_audit"),
 }
 REDIS_DB = os.environ.get("IFMS_REDIS_DB", "1")

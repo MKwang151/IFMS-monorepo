@@ -17,7 +17,10 @@ public class VnpayProperties {
     @NotBlank
     private String tmnCode;
 
-    @NotBlank
+    /**
+     * Secret from env VNPAY_HASH_SECRET, no default (audit O-11). Blank is allowed so the app still starts;
+     * VnpayPaymentGatewayService then answers 503 PAYMENT_GATEWAY_UNAVAILABLE and rejects every signature.
+     */
     private String hashSecret;
 
     @NotBlank

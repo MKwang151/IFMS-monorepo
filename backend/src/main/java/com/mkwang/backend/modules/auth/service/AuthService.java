@@ -18,7 +18,11 @@ public interface AuthService {
 
     void verifyPasswordResetOtp(VerifyOtpPasswordResetRequest request);
 
-    void changePassword(ChangePasswordRequest request, String username);
+    /**
+     * Đổi mật khẩu cho user đang đăng nhập. Tăng tokenVersion để thu hồi mọi phiên khác và trả về cặp token
+     * mới để phiên hiện tại tiếp tục.
+     */
+    AuthenticationResponse changePassword(ChangePasswordRequest request, String username);
 
     UserInfoResponse getCurrentUser(String username);
 }

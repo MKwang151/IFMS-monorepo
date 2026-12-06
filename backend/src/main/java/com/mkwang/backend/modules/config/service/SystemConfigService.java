@@ -92,6 +92,9 @@ public interface SystemConfigService {
     /**
      * Lấy toàn bộ danh sách config cho admin (yêu cầu SYSTEM_CONFIG_MANAGE).
      */
+    /** Admin đọc 1 config (luôn từ DB). 404 nếu key không tồn tại. */
+    SystemConfig getForAdmin(String key);
+
     List<SystemConfig> getAllForAdmin();
 
     /**

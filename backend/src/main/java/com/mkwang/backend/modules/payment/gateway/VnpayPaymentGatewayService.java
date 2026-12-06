@@ -11,6 +11,7 @@ import com.mkwang.backend.modules.payment.enums.PaymentGateway;
 import com.mkwang.backend.modules.payment.exception.InvalidPaymentSignatureException;
 import com.mkwang.backend.modules.payment.exception.PaymentException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -39,6 +40,7 @@ public class VnpayPaymentGatewayService implements AdvancedPaymentGatewayService
 
     @Override
     public PaymentResponse createPayment(PaymentRequest request) {
+        requireConfigured();
         LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         LocalDateTime expiredAt = now.plusMinutes(resolveExpireMinutes(request));
 
@@ -115,6 +117,11 @@ public class VnpayPaymentGatewayService implements AdvancedPaymentGatewayService
         if (receivedSecureHash == null || receivedSecureHash.isBlank()) {
             return false;
         }
+        if (!isConfigured()) {
+            // Fail closed: without the merchant secret no callback can be trusted.
+            log.error("VNPay hash secret is not configured — rejecting callback signature");
+            return false;
+        }
 
         Map<String, String> signData = new TreeMap<>(params);
         signData.remove("vnp_SecureHash");
@@ -139,7 +146,21 @@ public class VnpayPaymentGatewayService implements AdvancedPaymentGatewayService
         throw new PaymentException("VNPay redirect flow does not support status query in this integration");
     }
 
+    private boolean isConfigured() {
+        return properties.getHashSecret() != null && !properties.getHashSecret().isBlank()
+                && properties.getTmnCode() != null && !properties.getTmnCode().isBlank();
+    }
+
+    private void requireConfigured() {
+        if (!isConfigured()) {
+            log.error("VNPay is not configured (VNPAY_HASH_SECRET / VNPAY_TMN_CODE missing)");
+            throw new PaymentException("Cổng thanh toán tạm thời chưa sẵn sàng. Vui lòng thử lại sau.",
+                    HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_GATEWAY_UNAVAILABLE");
+        }
+    }
+
     private String sign(Map<String, String> params) {
+        requireConfigured();
         try {
             String dataToSign = buildHashData(params);
             Mac mac = Mac.getInstance(HMAC_SHA512);
