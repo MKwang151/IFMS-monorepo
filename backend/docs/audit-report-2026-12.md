@@ -53,11 +53,18 @@ Lưu ý môi trường:
 | Lần chạy | Tệp (`backend/scripts/audit/out/`) | Kết quả |
 |---|---|---|
 | Baseline, trước khi sửa (DB mới) | `api_audit_final_0_baseline_before_fixes.txt` | 187 PASS / 43 FAIL |
-| Sau khi sửa, DB mới | `api_audit_final_1_fresh_db.txt` | **353 PASS / 0 FAIL** |
-| Sau khi sửa, chạy lần 2 trên cùng DB | `api_audit_final_2_same_db.txt` | **353 PASS / 0 FAIL** |
+| Sau khi sửa, DB mới (reset cả MockBank) | `api_audit_final_1_fresh_db.txt` | **359 PASS / 0 FAIL** |
+| Sau khi sửa, chạy lần 2 trên cùng DB | `api_audit_final_2_same_db.txt` | **359 PASS / 0 FAIL** |
 | MockBank FAILED (`--mode bank-failed`) | `api_audit_final_3_bank_failed.txt` | **21 PASS / 0 FAIL** |
 
-`mvn -q -DskipTests compile` sạch. Mọi lần gọi `check-invariants.sh` trong các lần chạy cuối đều cho `TONG_VI_PHAM=0`.
+`mvn -q -DskipTests compile` và `mvn -q -DskipTests test-compile` đều sạch. Mọi lần gọi `check-invariants.sh` trong các lần chạy cuối đều cho `TONG_VI_PHAM=0`. Không còn `CannotCreateTransactionException` trong log backend.
+
+**"0 FAIL" có 3 check PASS dựa trên lỗi đã biết, ghi rõ trong output bằng dòng `·`:**
+- đường dẫn lạ → 500 (BUG-05);
+- `/notifications/test` đã xoá → 500 (cũng là BUG-05). Check này chỉ khẳng định không có 2xx và không lưu thông báo giả;
+- ADVANCE seed không giải ngân được vì giai đoạn seed CLOSED (O-2).
+
+Các check "2 lần đồng thời → đúng 1 thành công" yêu cầu thêm **không có 5xx**, nên lỗi AUD-16 không còn bị bỏ sót.
 
 ### 2.1 Luồng × vai trò (lần chạy cuối)
 
@@ -77,6 +84,7 @@ E = EMPLOYEE, TL = TEAM_LEADER, M = MANAGER, ACC = ACCOUNTANT. Ô "403" nghĩa l
 | Rút tiền khi MockBank FAILED, duplicate-of-FAILED | ✔ | – | – | ✔ | – | – | PASS (6) |
 | Thông báo REST + SSE (notification, wallet.updated), phạm vi stream | ✔ | ✔ | ✔ | – | ✔ | – | PASS (16) |
 | Audit log, system config, chế độ bảo trì, dashboard, đối soát, xuất Excel | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | PASS (85) |
+| Dữ liệu seed vận hành qua API: Manager duyệt top-up dự án 1, CFO duyệt top-up phòng ban, không còn request kẹt | – | – | ✔ | (O-2) | ✔ | – | PASS (5) |
 
 ## 3. Lỗi đã sửa
 
@@ -108,9 +116,9 @@ E = EMPLOYEE, TL = TEAM_LEADER, M = MANAGER, ACC = ACCOUNTANT. Ô "403" nghĩa l
 | AUD-12 | Cao (bảo mật) | Quên mật khẩu có nhiều lỗi (xem danh sách dưới bảng) | Thiết kế ban đầu | Lưu BCrypt hash; `@Size(min=8)`; `app.otp.max-attempts` (mặc định 5) rồi huỷ OTP; phản hồi giống nhau dù email có tồn tại hay không; `@Valid` + `@NotBlank` | 43cca65 | §1 các bước "Quên mật khẩu…", "Đoán sai OTP 5 lần…" |
 | AUD-13 | Thấp | Giai đoạn có `endDate` trước `startDate` vẫn được chấp nhận | Không validate | `assertDateRange` khi tạo và cập nhật | e992d21 | §3 "Giai đoạn ngày kết thúc trước ngày bắt đầu → 400" |
 | AUD-14 | Trung bình | User đầu tiên admin tạo trên DB mới → 409 (`uc_user_profiles_employee_code`, MK008) | User seed có mã cố định MK000..MK010 được tạo **sau** Flyway, nên `seq_employee_code` vẫn ở 7 | Sau `initUsers()`, `setval` sequence vượt mã lớn nhất | 08d25c5 | §1 "Admin tạo user mới (EMPLOYEE)" |
-| AUD-15 | **Nghiêm trọng** (bảo mật) | Refresh token (7 ngày) dùng được như access token và ngược lại; `/auth/refresh-token` trả 500 | JWT không có claim loại token; `refreshToken()` không mở session nên lỗi `LazyInitializationException` với department | Claim `typ` (`access`/`refresh`), filter từ chối `typ=refresh`, refresh yêu cầu `typ=refresh`; thêm `@Transactional(readOnly)` | 0d00b67 | §1 "Refresh token → access token mới", "Dùng access token làm refresh token → 401" |
-| AUD-16 | Cao | Hai request có PIN chạy đồng thời → 500 sau 10 giây (`CannotCreateTransactionException`) | Hikari `maximum-pool-size: 2` cố định, trong khi `verifyMyPin` chạy REQUIRES_NEW và cần kết nối thứ hai | `DB_POOL_MAX_SIZE` (mặc định 10), `DB_POOL_MIN_IDLE` (2) | 6ac85f4 | §4 "Thanh toán EXPENSE 2 lần đồng thời → đúng 1 thành công", §5 "Chạy lương 2 lần đồng thời → đúng 1 thành công" |
-| AUD-17 | Cao | Dữ liệu seed không khớp với hành vi của service (xem danh sách dưới bảng) | Seed viết tay | Seed mô phỏng đúng tác dụng phụ của service (đối chiếu với dự án harness tạo bằng API) | 4c963b9 | Bất biến I10 = 0; §3 PROJECT_TOPUP; §9 xuất Excel |
+| AUD-15 | **Nghiêm trọng** (bảo mật) | Refresh token (7 ngày) dùng được như access token và ngược lại; `/auth/refresh-token` trả 500 | JWT không có claim loại token; `refreshToken()` không mở session nên lỗi `LazyInitializationException` với department | Claim `typ` (`access`/`refresh`), filter từ chối `typ=refresh`, refresh yêu cầu `typ=refresh`; thêm `@Transactional(readOnly)` | 0d00b67 | §1 "Refresh token → access token mới", "Dùng access token làm refresh token → 401", "Dùng refresh token làm access token (Bearer) → 401" |
+| AUD-16 | Cao | Hai request có PIN chạy đồng thời → 500 sau 10 giây (`CannotCreateTransactionException`) | Hikari `maximum-pool-size: 2` cố định, trong khi `verifyMyPin` chạy REQUIRES_NEW và cần kết nối thứ hai | `DB_POOL_MAX_SIZE` (mặc định 10), `DB_POOL_MIN_IDLE` (2) | 6ac85f4 | `be.log` lần chạy 15:21: `CannotCreateTransactionException` tại `RequestServiceImpl.disburse` → `verifyMyPin` (15:22:14) và lúc 15:22:26. Lần chạy cuối không còn lỗi này; các check đồng thời "… không 5xx" đều PASS. |
+| AUD-17 | Cao | Dữ liệu seed không khớp với hành vi của service (xem danh sách dưới bảng) | Seed viết tay | Seed mô phỏng đúng tác dụng phụ của service (đối chiếu với dự án harness tạo bằng API) | 4c963b9 | I10 = 0; §11 "Manager duyệt PROJECT_TOPUP seed của dự án 1 → PAID", "CFO duyệt DEPARTMENT_TOPUP seed → PAID", "Không có request kẹt…"; §9 xuất Excel `project-financial-summary` |
 
 Chi tiết AUD-12, các lỗi của luồng quên mật khẩu:
 - mật khẩu mới chờ xác nhận nằm **dạng rõ trong Redis**;
@@ -130,13 +138,16 @@ Chi tiết AUD-17, các điểm seed lệch:
 
 | # | Mô tả | Lý do chưa sửa / đề xuất |
 |---|---|---|
-| O-1 | BUG-05: đường dẫn lạ → 500 | Đã sửa ở `feat/ai-complete-audit`. Sau khi merge, có thể gộp `RequestBindingExceptionHandler` vào `GlobalExceptionHandler`, và nên đặt sẵn Content-Type JSON cho handler `BaseException` (lỗi 401/400 trên endpoint SSE cũng sẽ gặp vấn đề như AUD-10). |
+| O-1 | BUG-05: đường dẫn lạ → 500 (gồm cả `/notifications/test` đã xoá) | Đã sửa ở `feat/ai-complete-audit`. Sau khi merge, có thể gộp `RequestBindingExceptionHandler` vào `GlobalExceptionHandler`, và nên đặt sẵn Content-Type JSON cho handler `BaseException` (lỗi 401/400 trên endpoint SSE cũng sẽ gặp vấn đề như AUD-10). |
 | O-2 | Seed PRJ-ERP-2026 chỉ có giai đoạn CLOSED trên DB mới: `ensureActiveDemoPhase()` bị chặn bởi `app.demo.keep-active-phase=${DEMO_KEEP_ACTIVE_PHASE:false}`. Nhân viên không tạo được ADVANCE/EXPENSE cho dự án seed cho tới khi TL tạo giai đoạn ACTIVE. | Đã xác nhận trên `IFMSdb_audit` (chỉ có phase 1, CLOSED). Harness tự tạo dự án và giai đoạn riêng nên không bị ảnh hưởng. Đề xuất bật `DEMO_KEEP_ACTIVE_PHASE=true` cho môi trường demo. |
 | O-3 | `changePassword` không tăng `tokenVersion`, nên các phiên khác vẫn sống sau khi đổi mật khẩu | Cần quyết định UX (giữ phiên hiện tại và trả token mới). |
 | O-4 | Commit một lô Excel còn dòng lỗi trả 200 với `state=PREVIEW` | Nên trả 400. Harness đã kiểm tra lô hợp lệ phải rời PREVIEW. |
 | O-5 | `/notifications` trả DTO phân trang riêng (`limit`, `unreadCount`) thay vì `PageResponse` | Lệch quy ước; giữ nguyên để không phá FE. |
 | O-6 | Lệch quy ước code | (a) `DepositServiceImpl` dựng Specification inline và có mapper private; (b) `WithdrawServiceImpl` inject `UserRepository` của domain khác; (c) `@PreAuthorize` đặt ở `SystemConfigController`; (d) `/accountant/disbursements` đánh trang từ 0 trong khi chỗ khác từ 1. |
 | O-7 | Tài liệu lệch code | SSE thực tế ở `/users/stream`, không phải `/notifications/stream`. `rbac-model.md` liệt kê `manager.sales`/MK999 nhưng chúng không được seed. |
+| O-9 | Seed có request Flow 1 cá nhân của TL và Manager (TL tự có EXPENSE/ADVANCE, Manager cũng vậy), trái chính sách vai trò | Chỉ ghi nhận: harness dùng request seed của TL để kiểm tra SoD (TL không tự duyệt), và xoá sẽ làm lệch số dư ví đã seed. |
+| O-10 | Các request seed ở giai đoạn 1 (CLOSED, xem O-2) không xử lý tiếp được, ví dụ ADVANCE đã duyệt TL bị chặn "Dự án và giai đoạn phải đang hoạt động" | Quỹ vẫn được khoá/reserve đúng (I9/I10 = 0). Đề xuất bật `DEMO_KEEP_ACTIVE_PHASE` hoặc gắn request seed vào giai đoạn ACTIVE. |
+| O-11 | `application.yml` có giá trị **mặc định không rỗng** cho `VNPAY_HASH_SECRET` (giá trị không ghi ở đây) | Secret nằm trong repo. Nên bỏ giá trị mặc định và bắt buộc khai báo qua env. |
 | O-8 | Commit 9445dba dùng `InvalidPinException` mà lớp này chỉ được thêm ở commit kế tiếp 058caef | Hai commit cần đi cùng nhau khi cherry-pick. |
 
 ## 5. Giới hạn & lệch thiết kế (không ép bằng nhau)
@@ -150,12 +161,30 @@ Chi tiết AUD-17, các điểm seed lệch:
 2. **Flow 2/3 chi inline khi duyệt**, không qua scheduler 1 phút như tài liệu cũ mô tả. Trạng thái `APPROVED_BY_CFO`/`APPROVED_BY_MANAGER` chỉ tồn tại tạm thời bên trong transaction.
 3. **Trừ tạm ứng qua lương** giảm nợ AdvanceBalance, nhưng tiền giữ lại nằm ở quỹ công ty và không trả về ví dự án. Vì vậy ví dự án = availableBudget − tạm ứng còn mở − phần đã thu qua lương. Harness ghi lại phép tính này ở mục 10; không thiết kế lại.
 4. **Tạm ứng không tính vào spent** cho tới khi hoàn ứng hoặc chi (đúng theo service). `availableBudget` của dự án không giảm khi giải ngân tạm ứng.
-5. **Hạ tầng:** Spring Boot 3.4 bỏ qua chỉ số DB trong `REDIS_URL` (`redis://…/1`). Phải đặt `SPRING_DATA_REDIS_DATABASE=1` để tách Redis khi chạy song song nhiều backend.
+5. **Hạ tầng và sự cố Redis:** Spring Boot 3.4 bỏ qua chỉ số DB trong `REDIS_URL` (`redis://…/1`). Phải đặt `SPRING_DATA_REDIS_DATABASE=1` để tách Redis khi chạy song song nhiều backend.
+
+   **Sự cố trong đợt kiểm thử:** lần khởi động đầu, backend audit (:8090) đã ghi vào Redis **db0**, tức Redis của backend chính :8080 (khoá `token_ver:*`, OTP, cache `system_configs`). Đã khắc phục:
+   - đặt `SPRING_DATA_REDIS_DATABASE=1`;
+   - xoá các khoá `token_ver:*` trong db0. Backend chính tự nạp lại tokenVersion từ DB, không dùng `flushall`.
+
+   Hệ quả có thể xảy ra trên :8080: phiên đang mở bị kiểm tra lại theo DB, và cache `system_configs` có thể bị ghi bởi instance audit cho tới khi hết TTL.
 6. Endpoint import cũ `/accountant/payroll/{id}/import` trả 400 theo thiết kế, hướng dẫn chuyển sang `/spreadsheets/payroll/preview` rồi `/spreadsheets/batches/{id}/commit`.
 
-## 6. Danh sách commit (nhánh `worktree-agent-ac6d5b12e17672453`)
+## 6. Ảnh hưởng khi triển khai / ghi chú merge
+
+- **AUD-15:** refresh token phát hành trước khi có claim `typ` bị từ chối. Mọi người dùng phải đăng nhập lại một lần sau khi triển khai.
+- **AUD-12:**
+  - quên mật khẩu yêu cầu mật khẩu mới từ 8 ký tự;
+  - email không tồn tại nay trả 200 như email thật. FE cần hiển thị câu trung tính "nếu email tồn tại…".
+- **AUD-16:** kích thước pool cấu hình qua `DB_POOL_MAX_SIZE` / `DB_POOL_MIN_IDLE`. Môi trường có giới hạn kết nối (DB hosted) phải đặt giá trị phù hợp, tối thiểu khoảng 2 × số request PIN đồng thời.
+- **AUD-07:** PIN sai nay trả 400 (`INVALID_PIN`), lỗi quyền trả 403. FE đã xử lý 400 ở trang giải ngân.
+- **Merge:** `git diff 5b44ebf HEAD -- backend/src/main/java/com/mkwang/backend/common/exception/GlobalExceptionHandler.java` **rỗng**. Nên merge cả nhánh, đừng cherry-pick riêng b006d45, vì phần sửa GlobalExceptionHandler của commit đó đã được revert ở 4618e70.
+
+## 7. Danh sách commit (nhánh `worktree-agent-ac6d5b12e17672453`)
 
 ```
+(+ commit harness/báo cáo cuối, xem git log)
+18af2e5 docs(audit): add December 2026 API/ledger audit report and final harness outputs
 4c963b9 fix(seed): make demo seed consistent with what the services produce
 b934fc3 fix(sse): return a JSON 403 for ForbiddenException on text/event-stream endpoints instead of 500
 6ac85f4 fix(config): make the Hikari pool size configurable (default 10) — a pool of 2 deadlocked concurrent PIN-protected requests

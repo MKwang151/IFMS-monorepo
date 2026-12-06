@@ -421,6 +421,8 @@ def s_auth():
     R.check("Refresh token rác → 401", r.status == 401 and std_error(r), r.short(100))
     r = call("POST", "/auth/refresh-token", body={"refreshToken": C.tok["SAC"]})
     R.check("Dùng access token làm refresh token → 401", r.status == 401, r.short(100))
+    r = call("GET", "/auth/me", token=C.refresh["SAC"])
+    R.check("Dùng refresh token làm access token (Bearer) → 401", r.status == 401, r.short(100))
 
     # --- đổi mật khẩu
     r = call("POST", "/auth/change-password", token=C.tok["SAC"], body={
@@ -540,7 +542,7 @@ def s_flow3():
     res = parallel([lambda: call("POST", f"/cfo/approvals/{rid}/approve", token=T("CFO"), body={"comment": "OK audit"}),
                     lambda: call("POST", f"/cfo/approvals/{rid}/approve", token=T("CFO"), body={"comment": "OK audit"})])
     oks = [x for x in res if x.status == 200]
-    R.check("CFO duyệt 2 lần đồng thời → đúng 1 lần thành công", len(oks) == 1, f"{[x.status for x in res]}")
+    R.check("CFO duyệt 2 lần đồng thời → đúng 1 lần thành công, không 5xx", len(oks) == 1 and all(x.status < 500 for x in res), f"{[x.status for x in res]}")
     st = wait_status(rid, "PAID")
     R.check("Flow 3 tự chi → PAID", st == "PAID", f"status={st}")
     cf1, dp1, fm1 = wallet_of("COMPANY_FUND", 1)[0], wallet_of("DEPARTMENT", dept)[0], float_main()
@@ -661,7 +663,7 @@ def s_project_setup_and_flow2():
         R.check(f"{role} duyệt Flow 2 → 403", r.status == 403, r.short(100))
     res = parallel([lambda: call("POST", f"/manager/approvals/{rid}/approve", token=T("MANAGER"), body={"comment": "OK"}),
                     lambda: call("POST", f"/manager/approvals/{rid}/approve", token=T("MANAGER"), body={"comment": "OK"})])
-    R.check("Manager duyệt 2 lần đồng thời → đúng 1 thành công", sum(1 for x in res if x.status == 200) == 1,
+    R.check("Manager duyệt 2 lần đồng thời → đúng 1 thành công, không 5xx", sum(1 for x in res if x.status == 200) == 1 and all(x.status < 500 for x in res),
             f"{[x.status for x in res]}")
     st = wait_status(rid, "PAID")
     R.check("Flow 2 tự chi → PAID", st == "PAID", f"status={st}")
@@ -774,7 +776,7 @@ def s_flow1():
     r = call("POST", "/users/me/pin/verify", token=T("ACCOUNTANT"), body={"pin": PIN})  # reset bộ đếm
     u0 = wallet_of("USER", emp)[0]
     res = parallel([lambda: disburse(adv), lambda: disburse(adv)])
-    R.check("Giải ngân 2 lần đồng thời → đúng 1 thành công", sum(1 for x in res if x.status == 200) == 1, f"{[x.status for x in res]}")
+    R.check("Giải ngân 2 lần đồng thời → đúng 1 thành công, không 5xx", sum(1 for x in res if x.status == 200) == 1 and all(x.status < 500 for x in res), f"{[x.status for x in res]}")
     R.check("ADVANCE → PAID", sql_one(f"SELECT status FROM requests WHERE id={adv}") == "PAID")
     u1 = wallet_of("USER", emp)[0]
     pl2 = wallet_of("PROJECT", pid)
@@ -860,7 +862,7 @@ def s_flow1():
     u0 = wallet_of("USER", emp2)[0]
     pay = lambda: call("POST", f"/accountant/disbursements/{ex}/pay", token=T("ACCOUNTANT"), body={"pin": PIN})  # noqa: E731
     res = parallel([pay, pay])
-    R.check("Thanh toán EXPENSE 2 lần đồng thời → đúng 1 thành công", sum(1 for x in res if x.status == 200) == 1, f"{[x.status for x in res]}")
+    R.check("Thanh toán EXPENSE 2 lần đồng thời → đúng 1 thành công, không 5xx", sum(1 for x in res if x.status == 200) == 1 and all(x.status < 500 for x in res), f"{[x.status for x in res]}")
     R.check("EXPENSE → PAID, ví NV2 +3tr", sql_one(f"SELECT status FROM requests WHERE id={ex}") == "PAID"
             and wallet_of("USER", emp2)[0] - u0 == 3_000_000)
     # dùng lại chứng từ đã dùng hết cho request khác
@@ -1052,7 +1054,7 @@ def s_payroll():
     nets = {int(a): money(b) for a, b in sql(f"SELECT user_id, final_net_salary FROM payslips WHERE period_id={pid}")}
     res = parallel([lambda: call("POST", f"/accountant/payroll/{pid}/run", token=acc),
                     lambda: call("POST", f"/accountant/payroll/{pid}/run", token=acc)])
-    R.check("Chạy lương 2 lần đồng thời → đúng 1 thành công", sum(1 for x in res if x.status == 200) == 1, f"{[x.status for x in res]}")
+    R.check("Chạy lương 2 lần đồng thời → đúng 1 thành công, không 5xx", sum(1 for x in res if x.status == 200) == 1 and all(x.status < 500 for x in res), f"{[x.status for x in res]}")
     u1_1, u2_1, cf1 = wallet_of("USER", emp)[0], wallet_of("USER", emp2)[0], wallet_of("COMPANY_FUND", 1)[0]
     R.check("Ví NV nhận đúng lương thực nhận; quỹ công ty giảm đúng tổng",
             u1_1 - u1_0 == nets[emp] and u2_1 - u2_0 == nets[emp2] and cf0 - cf1 == nets[emp] + nets[emp2],
@@ -1213,7 +1215,7 @@ def s_withdraw():
     b2, fm2, u2 = bank_balance(), float_main(), wallet_of("USER", emp)
     ex = lambda: call("PUT", f"/wallet/withdraw/{w3}/execute", token=T("ACCOUNTANT"), body={"note": "OK"})  # noqa: E731
     res = parallel([ex, ex])
-    R.check("Kế toán duyệt chi 2 lần đồng thời → đúng 1 thành công", sum(1 for x in res if x.status == 200) == 1, f"{[x.status for x in res]}")
+    R.check("Kế toán duyệt chi 2 lần đồng thời → đúng 1 thành công, không 5xx", sum(1 for x in res if x.status == 200) == 1 and all(x.status < 500 for x in res), f"{[x.status for x in res]}")
     b3, fm3, u3 = bank_balance(), float_main(), wallet_of("USER", emp)
     R.check("Duyệt chi → COMPLETED, trừ 1 lần", sql_one(f"SELECT status FROM withdrawal_requests WHERE id={w3}") == "COMPLETED"
             and u2[0] - u3[0] == big and u3[1] == u2[1] - big and fm2 - fm3 == big, f"user {u2}->{u3}")
@@ -1450,6 +1452,46 @@ def s_design_checks():
     R.check("Đã ghi nhận số liệu đối chiếu thiết kế", True)
 
 
+def s_seed_operable():
+    """Dữ liệu seed phải dùng được qua API thật (chỉ chạy lần đầu trên DB mới; lần sau bỏ qua theo trạng thái)."""
+    R.section("11. Dữ liệu seed vận hành được qua API (DB mới)")
+    call("POST", "/users/me/pin/verify", token=T("ACCOUNTANT"), body={"pin": PIN})
+    row = sql("SELECT id, status FROM requests WHERE type='ADVANCE' AND project_id=1 AND reserved_amount > 0 "
+              "AND status='APPROVED_BY_TEAM_LEADER' ORDER BY id LIMIT 1")
+    if row:
+        rid = int(row[0][0])
+        r = disburse(rid)
+        phase_closed = r.status == 400 and "giai đoạn phải đang hoạt động" in (r.message or "")
+        if phase_closed:
+            R.info("O-2: giai đoạn seed của PRJ-ERP-2026 đã CLOSED (DEMO_KEEP_ACTIVE_PHASE=false) nên request seed "
+                   "trên giai đoạn đó không xử lý tiếp được; quỹ đã khóa/reserve đúng (I9/I10 = 0)")
+        R.check(f"Kế toán giải ngân ADVANCE seed (id={rid}) đã duyệt TL → PAID (hoặc 400 đã biết O-2: giai đoạn CLOSED)",
+                (r.status == 200 and sql_one(f"SELECT status FROM requests WHERE id={rid}") == "PAID") or phase_closed,
+                r.short(120))
+    else:
+        R.info("Không còn ADVANCE seed chờ giải ngân (DB đã chạy trước) — bỏ qua")
+    row = sql("SELECT id FROM requests WHERE type='PROJECT_TOPUP' AND project_id=1 AND status='PENDING' ORDER BY id LIMIT 1")
+    if row:
+        rid = int(row[0][0])
+        r = call("POST", f"/manager/approvals/{rid}/approve", token=T("MANAGER"), body={"comment": "seed audit"})
+        R.check(f"Manager duyệt PROJECT_TOPUP seed của dự án 1 (id={rid}) → PAID (không vượt ngân sách kế hoạch)",
+                r.status == 200 and wait_status(rid, "PAID") == "PAID", r.short(150))
+    else:
+        R.info("Không còn PROJECT_TOPUP seed PENDING — bỏ qua")
+    row = sql("SELECT r.id FROM requests r JOIN users u ON u.id=r.requester_id WHERE r.type='DEPARTMENT_TOPUP' "
+              "AND r.status='PENDING' AND u.email='manager.it@ifms.vn' ORDER BY r.id LIMIT 1")
+    if row:
+        rid = int(row[0][0])
+        r = call("POST", f"/cfo/approvals/{rid}/approve", token=T("CFO"), body={"comment": "seed audit"})
+        R.check(f"CFO duyệt DEPARTMENT_TOPUP seed (id={rid}) → PAID", r.status == 200 and wait_status(rid, "PAID") == "PAID",
+                r.short(150))
+    else:
+        R.info("Không còn DEPARTMENT_TOPUP seed PENDING — bỏ qua")
+    stuck = sql_one("SELECT count(*) FROM requests WHERE status IN ('APPROVED_BY_CFO','APPROVED_BY_MANAGER')")
+    R.check("Không có request kẹt ở APPROVED_BY_CFO/APPROVED_BY_MANAGER", stuck == "0", f"n={stuck}")
+    invariants("Dữ liệu seed qua API")
+
+
 # ════════════════════════════════════════════════════════════════════════
 def main():
     global R, C
@@ -1465,7 +1507,8 @@ def main():
     if args.mode == "main":
         steps = [("setup", s_setup), ("auth", s_auth), ("flow3", s_flow3), ("flow2", s_project_setup_and_flow2),
                  ("flow1", s_flow1), ("payroll", s_payroll), ("deposit", s_deposit), ("withdraw", s_withdraw),
-                 ("notify", s_notifications), ("admin", s_admin_misc), ("design", s_design_checks)]
+                 ("notify", s_notifications), ("admin", s_admin_misc), ("design", s_design_checks),
+                 ("seed", s_seed_operable)]
     else:
         steps = [("setup", s_setup), ("withdraw_failed", s_withdraw_failed)]
     only = set(filter(None, args.only.split(",")))

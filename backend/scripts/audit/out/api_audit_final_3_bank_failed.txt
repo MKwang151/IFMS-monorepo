@@ -1,10 +1,10 @@
-# IFMS API audit — run 1206152903 — mode=bank-failed — base=http://localhost:8090/api/v1 — db=IFMSdb_audit
-# 2026-12-06T15:29:03
+# IFMS API audit — run 1206153828 — mode=bank-failed — base=http://localhost:8090/api/v1 — db=IFMSdb_audit
+# 2026-12-06T15:38:28
 
 ==============================================================================
 ## 0. Khởi tạo & đăng nhập 6 vai trò
 ==============================================================================
-[PASS] Backend sống, endpoint bảo vệ trả 401 khi thiếu token  (HTTP 401 {"success":false,"message":"Full authentication is required to access this resource","timestamp":"2026-12-06T15:29:03.780406172"})
+[PASS] Backend sống, endpoint bảo vệ trả 401 khi thiếu token  (HTTP 401 {"success":false,"message":"Full authentication is required to access this resource","timestamp":"2026-12-06T15:38:28.884659811"})
 [PASS] Đăng nhập ADMIN (admin@ifms.vn)  (role=ADMIN)
 [PASS] Đăng nhập CFO (cfo@ifms.vn)  (role=CFO)
 [PASS] Đăng nhập ACCOUNTANT (accountant@ifms.vn)  (role=ACCOUNTANT)
