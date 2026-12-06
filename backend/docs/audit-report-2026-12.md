@@ -243,6 +243,7 @@ ba55388 fix(deposit): reject VNPay IPN with a mismatched amount (RspCode 04) and
 | BUG-16 | Backend tự gắn `[1]` + nguồn cho mọi câu engine trả lời mà không trích → câu ngoài phạm vi / tài liệu không có vẫn hiện "nguồn" sai | Đã sửa (bỏ cơ chế tự gắn; engine thật: 2 câu phủ định → `sources=[]`, `scripts/ai/out/gemini-final-probes.md`) |
 | BUG-17 | Test tích hợp đảo bút toán dùng `LocalDate.now()` theo giờ máy (UTC) trong khi sổ ghi theo giờ VN → FAIL từ 17:00 UTC | Đã sửa test (nghiệp vụ đúng) |
 | BUG-18 | Nhật ký kiểm toán (Admin xem được) lưu nguyên `provider`/`model` của bản đọc chứng từ → lộ tên engine | Đã sửa: không ghi khi audit + lọc dòng cũ khi trả API; quét lộ thêm `/admin/audit` → 0 |
+| BUG-19 | Ảnh mờ + tối bị engine xếp "mờ" dù không đọc được trường nào → không có cảnh báo "không đọc được" | Đã sửa (luật tất định; nghiệm thu engine thật ĐẠT) |
 | Test | 4 test tích hợp Excel FAIL sẵn trên main (dòng "TỔNG" trong mẫu nhập bị đọc lại thành dòng lỗi + test lỗi thời) | Đã sửa — `mvn test` 32/32 |
 
 - Ghi nhận thêm (*đã sửa ở đợt 2026-12-06, xem §4*), từ rà soát tài liệu tri thức: thời gian khoá PIN mặc định lệch giữa `application.yml` (5 phút)

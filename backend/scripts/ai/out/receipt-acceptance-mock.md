@@ -1,4 +1,4 @@
-# Nghiệm thu IFMS AI đọc chứng từ — 2026-12-06 17:32
+# Nghiệm thu IFMS AI đọc chứng từ — 2026-12-06 17:57
 
 ## 0. Trạng thái và chuẩn bị
 - [PASS] GET /ai/status bật, không có trường nhà cung cấp — {"enabled": true, "maxCallsPerDay": 1000, "remainingToday": 1000}
@@ -37,7 +37,7 @@
 - [PASS] Khoản tạm ứng xuất hiện trong danh sách chưa hoàn ứng — {"id": 4, "requestCode": "REQ-IT-1226-033", "projectName": "Hệ Thống ERP Nội Bộ", "disbursedDate": "2026-12-06", "originalAmount": 2000000.0, "remainingAmount": 2000000.0, "status": "OUTSTANDING", "pr
 - [PASS] Đọc hoá đơn nhà hàng cho quyết toán — tổng=1250000 warnings=[]
 - [PASS] Tạo REIMBURSE (quyết toán) liên kết bản đọc — HTTP 201 
-- [PASS] Chi tiết quyết toán có kết quả đọc chứng từ, không lệch số tiền — receiptChecks=[{"extractionId": 12, "fileId": 3, "fileName": "hoa-don-nha-hang-173256.png", "totalAmount": 1250000.0, "vatAmount": 92593.0, "invoiceDate": "2026-12-04", "vendorName": "Nhà hàng Hương Việt", "vendorTaxCode": "0109876543", "invoiceNumber": "0004412", "warnings": []}]
+- [PASS] Chi tiết quyết toán có kết quả đọc chứng từ, không lệch số tiền — receiptChecks=[{"extractionId": 12, "fileId": 3, "fileName": "hoa-don-nha-hang-175724.png", "totalAmount": 1250000.0, "vatAmount": 92593.0, "invoiceDate": "2026-12-04", "vendorName": "Nhà hàng Hương Việt", "vendorTaxCode": "0109876543", "invoiceNumber": "0004412", "warnings": []}]
 - [PASS] Kế toán mở hồ sơ quyết toán thấy kết quả đọc — status=APPROVED_BY_TEAM_LEADER checks=1
 
 **Kết quả: ĐẠT** — 0 lỗi
