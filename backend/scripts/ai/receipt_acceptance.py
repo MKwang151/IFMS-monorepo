@@ -16,7 +16,8 @@ from ifms_client import call, login, multipart, PIN  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 IMG_DIR = os.path.join(ROOT, "receipt_img")
-PDF = os.path.join(os.path.dirname(__file__), "samples", "hoa-don-dien-tu-2-trang.pdf")
+HERE = os.path.dirname(os.path.abspath(__file__))
+PDF = os.path.join(HERE, "samples", "hoa-don-dien-tu-2-trang.pdf")
 out_path = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else None
 lines, fails = [], []
 RUN = dt.datetime.now().strftime("%H%M%S")
@@ -106,10 +107,10 @@ check("PDF 2 trang: tổng 4.400.000, VAT 400.000, MST + số HĐ, ≥2 dòng h�
 
 # ── 2. Cảnh báo khi đọc
 log("\n## 2. Cảnh báo chất lượng / thời hạn")
-base = os.path.join(IMG_DIR, "hoa-don-gtgt-vpp-thuc.png")
+# ảnh mẫu có nội dung đúng kịch bản (make_warning_samples.py) — engine thật đọc nội dung, mock đọc tên file
 for fname, code in (("hoa-don-old", "INVOICE_DATE_TOO_OLD"), ("anh-blur", "IMAGE_BLURRY"),
                     ("anh-unreadable", "IMAGE_UNREADABLE"), ("selfie-not-invoice", "NOT_A_RECEIPT")):
-    s, res = scan(emp, base, f"{fname}-{RUN}.png", phase_id, salt=fname + RUN)
+    s, res = scan(emp, os.path.join(HERE, "samples", f"{fname}.png"), f"{fname}-{RUN}.png", phase_id, salt=fname + RUN)
     w = ((res or {}).get("data") or {}).get("warnings") or []
     check(f"{code} khi đọc '{fname}'", s == 200 and code in w, f"HTTP {s}; warnings={w}")
 s, res = multipart("/ai/receipts/extract", "file", "ghi-chu.txt", b"khong phai anh", "text/plain", emp, "")

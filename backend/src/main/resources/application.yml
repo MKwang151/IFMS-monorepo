@@ -228,7 +228,7 @@ app:
   ai:
     enabled: ${AI_ENABLED:true}
     provider: ${AI_PROVIDER:gemini}
-    timeout-ms: ${AI_TIMEOUT_MS:20000}
+    timeout-ms: ${AI_TIMEOUT_MS:45000}  # đọc ảnh/PDF nhiều trang có thể mất 20-40s
     max-calls-per-user-per-day: ${AI_MAX_CALLS_PER_DAY:30}
     cache-ttl-hours: ${AI_CACHE_TTL_HOURS:168}
     amount-mismatch-percent: ${AI_AMOUNT_MISMATCH_PERCENT:2}

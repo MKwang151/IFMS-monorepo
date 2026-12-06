@@ -13,6 +13,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
@@ -208,6 +209,11 @@ public class GeminiReceiptExtractor implements ReceiptExtractor {
             } catch (ResourceAccessException e) {
                 lastError = "timeout";
                 log.warn("[AI][Gemini] Model {} network error / timeout: {} — trying next model", candidate, e.getMessage());
+            } catch (RestClientException e) {
+                // A read timeout while streaming the body surfaces as a plain RestClientException (not
+                // ResourceAccessException) — must not escape as a 500.
+                lastError = "read error";
+                log.warn("[AI][Gemini] Model {} response unreadable: {} — trying next model", candidate, e.getMessage());
             }
         }
         log.warn("[AI][Gemini] All models failed {} (last: {})", models, lastError);
