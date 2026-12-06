@@ -1,6 +1,6 @@
 # Nợ quy ước có sẵn trên `main` — danh sách chi tiết
 
-Trạng thái: **để nguyên, ghi nhận** theo quyết định người dùng ngày 2026-12-06 (xem `audit-report-2026-12.md`). Nhánh `feat/ai-complete-audit` không thêm chỗ nào. Không thuộc 7 tiêu chí "XONG KHI" của `goal-ai-audit.md`, nhưng trái quy ước `backend/.claude/CLAUDE.md`.
+Trạng thái: **giới hạn còn lại (tiêu chí 7), để nguyên theo quyết định đã chốt** theo quyết định người dùng ngày 2026-12-06 (xem `audit-report-2026-12.md`). Nhánh `feat/ai-complete-audit` không thêm chỗ nào. Không thuộc 7 tiêu chí "XONG KHI" của `goal-ai-audit.md`, nhưng trái quy ước `backend/.claude/CLAUDE.md`.
 
 ## 1. Inject repository của domain khác (21 file, 54 dòng import)
 
@@ -69,9 +69,9 @@ cd backend/src/main/java && grep -rn "^import com\.mkwang\.backend\.modules\.[a-
 | `backend/src/main/java/com/mkwang/backend/config/JpaAuditingConfig.java:5` | `user.repository.UserRepository` |
 | `backend/src/main/java/com/mkwang/backend/config/ApplicationConfig.java:4` | `user.repository.UserRepository` |
 
-## 2. Phân trang đếm từ 0 (8 endpoint, O-6d)
+## 2. Phân trang đếm từ 0 (8 endpoint, O-6d) — KHÔNG vi phạm quy tắc bắt buộc
 
-Quy ước dự án dùng `page` mặc định 1 + `PageResponse`. Các endpoint dưới đây mặc định `page=0`; FE đang gọi theo 0-based nên phải sửa đồng thời FE và `docs/API_Spec.md`.
+Phần bắt buộc của CLAUDE.md (mục Pagination) là trả `PageResponse<XxxResponse>` với các field chuẩn; cả 8 endpoint dưới đây đều đúng. `defaultValue = "1"` chỉ xuất hiện trong ví dụ. Các endpoint này mặc định `page=0` (FE gọi theo 0-based) — chỉ là khác biệt nhất quán, ghi lại để tham khảo; nếu đổi phải sửa đồng thời FE và `docs/API_Spec.md`.
 
 - `backend/src/main/java/com/mkwang/backend/modules/request/controller/ManagerApprovalController.java:47`
 - `backend/src/main/java/com/mkwang/backend/modules/request/controller/CfoApprovalController.java:47`
