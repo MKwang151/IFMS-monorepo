@@ -89,3 +89,4 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 - Engine thật tại HEAD: E2E trình duyệt **43/43** (`e2e-report-gemini.md`); quét lộ khoá sai + quota=1 chạy lại có bước audit log → 0.
 - O-7 đóng hẳn: người dùng cho phép sửa `backend/.claude/CLAUDE.md` → 2 dòng SSE đổi thành `/users/stream` (a768bce).
 - Engine thật tại HEAD 010c2d8: thẻ hành động **5/5** (`chatbot-cards-gemini.md`).
+- Người dùng chốt: nợ quy ước có sẵn trên main để nguyên, ghi nhận; tự đổi secret ở môi trường triển khai.
