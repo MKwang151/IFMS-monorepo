@@ -152,7 +152,8 @@ public class ExcelWorkbookService {
         sheet.createFreezePane(0,1);
         sheet.setDefaultRowHeightInPoints(22);
         if(!rows.isEmpty()) sheet.setAutoFilter(new org.apache.poi.ss.util.CellRangeAddress(0,rows.size(),0,columns.size()-1));
-        if(!totals.isEmpty()) {
+        // Totals row only in exports: in an import template it would be parsed back as a data row ("TỔNG" with empty required cells)
+        if(friendlyHeaders&&!totals.isEmpty()) {
             Row total=sheet.createRow(index+1); CellStyle totalStyle=totalStyle(workbook);total.setHeightInPoints(25);
             Cell label=total.createCell(0);label.setCellValue("TỔNG");label.setCellStyle(totalStyle);
             for(int i=1;i<columns.size();i++) { Cell cell=total.createCell(i);cell.setCellStyle(totalStyle);if(totals.containsKey(columns.get(i).key())) writeMoney(cell,totals.get(columns.get(i).key())); }
