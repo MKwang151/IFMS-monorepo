@@ -236,8 +236,16 @@ ba55388 fix(deposit): reject VNPay IPN with a mismatched amount (RspCode 04) and
 | BUG-09 | Trích nguồn dạng `[1, 2]` không được nhận → mất nguồn | Đã sửa (BE + FE) |
 | BUG-10 | Engine tự viết link giả `[Mở trang…](navigate)` | Đã sửa (lọc đầu ra + prompt) |
 | BUG-11 | Engine bận → câu hỏi quy trình chỉ nhận "đang bận" | Đã sửa (fallback trích tài liệu kèm nguồn) |
+| BUG-12 | Embedding 429 lúc khởi động → lập chỉ mục tri thức thất bại, trợ lý không có tài liệu | Đã sửa (hạ cấp chỉ mục từ khoá, lần khởi động sau thử lại) |
+| BUG-13 | Thẻ duyệt/giải ngân chỉ có khi engine chọn gọi tool | Đã sửa (lệnh có mã REQ tạo thẻ tất định) |
+| BUG-14 | Proxy `/api` của Next.js ngắt sau 30s, ngắn hơn thời gian đọc chứng từ khi phải đổi model | Đã sửa (`proxyTimeout` 120s) |
+| BUG-15 | Prompt đọc chứng từ: ảnh tài liệu mờ bị coi là "không phải hoá đơn"; engine tự cộng các dòng thành tổng | Đã sửa (làm rõ prompt) |
+| Test | 4 test tích hợp Excel FAIL sẵn trên main (dòng "TỔNG" trong mẫu nhập bị đọc lại thành dòng lỗi + test lỗi thời) | Đã sửa — `mvn test` 32/32 |
 
 - Ghi nhận thêm (*đã sửa ở đợt 2026-12-06, xem §4*), từ rà soát tài liệu tri thức: thời gian khoá PIN mặc định lệch giữa `application.yml` (5 phút)
   và seed SystemConfig (30 phút) — sau AUD-05 giá trị SystemConfig là giá trị có hiệu lực; độ dài mật khẩu tối thiểu
   lệch giữa đổi mật khẩu (6) và quên mật khẩu (8); `financial-architecture.md` mô tả Flow 2/3 chi tiền qua scheduler
   trong khi code chi ngay khi duyệt (đã ghi ở §5).
+
+- Lần chạy cuối trên nhánh đã gộp đủ (DB mới): harness **388 PASS / 0 FAIL** (`out/api_audit_final_5_full_merge.txt`),
+  `TONG_VI_PHAM=0`. Các mục O-1..O-11 ở §4 đã đóng (xem §4); còn lại chỉ là lệch quy ước nhỏ ghi ở §4.
