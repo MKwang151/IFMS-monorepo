@@ -100,3 +100,4 @@ từ migration + `DataInitializer` + `DataSeeder` (profile `demo`).
 - Tại 94551c6: key sai — thẻ **5/5**, quét lộ **0**; quota = 1 — quét lộ **0** (`chatbot-cards-bad-key.md`, `leak-sweep-bad-key.md`, `leak-sweep-quota-1.md`). Engine thật: hết quota NGÀY (20 lượt/ngày/model, gói miễn phí; chờ ~11,8 giờ) → đã dừng gọi; hẹn chạy lại Q/A, E2E, thẻ, chứng từ, quét lộ engine thật khi quota hồi.
 - 2026-12-07, quota ngày hồi: Q/A engine thật tại 2fba2e7 **26/26** (21 AI / 5 FIXED, 0 RULE) → `out/chatbot-qa-gemini.md`.
 - E2E engine thật tại 20e7578 **45/45** + TONG_VI_PHAM=0 → `out/e2e-report-gemini.md` (lượt đầu hỏng vì E2E chỉ chờ đọc hoá đơn 30s trong khi engine mất ~48s; nâng lên 90s, 20e7578).
+- Engine thật tại 7cd6687 (2026-12-07): thẻ **5/5**, quét lộ **0**, đọc chứng từ **ĐẠT** (29 PASS; lượt đầu 1 ảnh 502 do 429/503 ở mọi model, chạy lại ĐẠT). Cùng Q/A 26/26 và E2E 45/45 ở trên → tiêu chí 3, 4, 5 có bằng chứng engine thật tại HEAD.
