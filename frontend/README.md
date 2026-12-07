@@ -180,4 +180,4 @@ Open [http://localhost:3000](http://localhost:3000). Protected workflows require
 - **Source code:** [Quoosc / Internal Financial Management System](https://github.com/Quoosc/Internal_Financial_Management_System)
 - **Portfolio:** [quoc-portfolio-roan.vercel.app](https://quoc-portfolio-roan.vercel.app/)
 - **GitHub:** [github.com/Quoosc](https://github.com/Quoosc)
-- **Email:** [phamquoc896@gmail.com](mailto:phamquoc896@gmail.com)
+- **Email:** [phamquoc896@gmail.com | 23521309@gmail.com](mailto:phamquoc896@gmail.com | 23521309@gm.uit.edu.vn)
