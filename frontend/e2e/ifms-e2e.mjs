@@ -136,7 +136,8 @@ let createdRequestId = null, createdCode = null;
   if (active) await selects.nth(1).selectOption(String(active.id));
   await page.setInputFiles('input[type="file"]', RECEIPT);
   const badge = page.getByText("IFMS AI", { exact: false }).first();
-  const scanned = await badge.waitFor({ timeout: 30000 }).then(() => true).catch(() => false);
+  // ≥ app.ai.timeout-ms (45s) + model dự phòng: engine thật có lúc mất ~50s
+  const scanned = await badge.waitFor({ timeout: 90000 }).then(() => true).catch(() => false);
   check("Tải hoá đơn → IFMS AI tự điền (badge ✨ IFMS AI)", scanned);
   const amount = await page.locator('input[placeholder="Nhập số tiền"]').inputValue().catch(() => "");
   check("Số tiền được điền từ hoá đơn (mock 1.250.000 / tổng thật trên ảnh 1.026.000)", /1[.,]?(250|026)[.,]?000/.test(amount), `ô số tiền = "${amount}"`);
