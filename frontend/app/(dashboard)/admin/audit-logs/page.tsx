@@ -436,7 +436,7 @@ export default function AuditLogsPage() {
         const apiTotal = getTotal(res.data);
         const apiTotalPages = Array.isArray(res.data)
           ? Math.max(1, Math.ceil(apiTotal / PAGE_LIMIT))
-          : res.data.totalPages;
+          : Math.max(1, res.data.totalPages);
 
         setItems(Array.isArray(res.data) ? list.slice((page - 1) * PAGE_LIMIT, page * PAGE_LIMIT) : list);
         setTotal(apiTotal);

@@ -1,13 +1,12 @@
 package com.mkwang.backend.config;
 
 import com.mkwang.backend.modules.auth.security.UserDetailsAdapter;
-import com.mkwang.backend.modules.user.entity.User;
-import com.mkwang.backend.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,7 +19,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class JpaAuditingConfig {
 
-    private final UserRepository userRepository;
+    private final JdbcTemplate jdbc;
 
     @Bean
     public AuditorAware<Long> auditorProvider() {
@@ -50,20 +49,24 @@ public class JpaAuditingConfig {
                     String email = oauth2User.getAttribute("email");
 
                     if (email != null) {
-                        return userRepository.findByEmail(email)
-                                .map(User::getId);
+                        return findAuditorId(email);
                     }
                 }
 
                 // 3. Fallback - try to get from username (email)
                 String username = authentication.getName();
                 if (username != null && !"anonymousUser".equals(username)) {
-                    return userRepository.findByEmail(username)
-                            .map(User::getId);
+                    return findAuditorId(username);
                 }
 
                 return Optional.empty();
             }
         };
+    }
+
+    private Optional<Long> findAuditorId(String email) {
+        // Audit callbacks run during a flush. A JPA query here can flush again recursively.
+        return jdbc.query("select id from users where email = ?", (rs, row) -> rs.getLong("id"), email)
+                .stream().findFirst();
     }
 }

@@ -12,11 +12,16 @@ public class AuditLogSpecification {
     private AuditLogSpecification() {}
 
     public static Specification<AuditLog> matchesActor(String text) {
-        return (root, query, cb) -> {
+        Specification<AuditLog> byNameOrEmail = (root, query, cb) -> {
             var actor=root.join("actor",JoinType.LEFT);
             String pattern="%"+text.toLowerCase(java.util.Locale.ROOT)+"%";
             return cb.or(cb.like(cb.lower(actor.get("fullName")),pattern),cb.like(cb.lower(actor.get("email")),pattern));
         };
+        try {
+            return hasActor(Long.parseLong(text)).or(byNameOrEmail);
+        } catch (NumberFormatException ignored) {
+            return byNameOrEmail;
+        }
     }
     public static Specification<AuditLog> filtered(Long actorId, String actor, AuditAction action, String entityName,
             LocalDateTime from, LocalDateTime to) {
