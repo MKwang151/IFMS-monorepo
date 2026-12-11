@@ -21,6 +21,12 @@ import java.util.Optional;
  * </ul>
  */
 public interface SystemConfigService {
+    String MAINTENANCE_MODE = "SYSTEM_MAINTENANCE_MODE";
+    String MAX_ATTACHMENT_COUNT = "MAX_ATTACHMENT_COUNT";
+    String MAX_ATTACHMENT_SIZE_MB = "MAX_ATTACHMENT_SIZE_MB";
+    String NOTIFICATION_RETAIN_DAYS = "NOTIFICATION_RETAIN_DAYS";
+
+    Optional<String> deploymentValue(String key);
 
     /**
      * Lấy toàn bộ danh sách config (không cache — dùng cho admin list).

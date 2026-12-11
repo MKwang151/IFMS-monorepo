@@ -1,10 +1,12 @@
 package com.mkwang.backend.modules.config.service;
 
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
+import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.modules.config.entity.SystemConfig;
 import com.mkwang.backend.modules.config.repository.SystemConfigRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +44,45 @@ public class SystemConfigServiceImpl implements SystemConfigService {
 
     private final SystemConfigRepository systemConfigRepository;
     private final CacheManager cacheManager;
+
+    @Value("${application.security.pin.max-retry:5}")
+    private int pinMaxRetry;
+    @Value("${application.security.pin.lock-minutes:30}")
+    private int pinLockMinutes;
+    @Value("${application.security.jwt.refresh-token.expiration}")
+    private long refreshExpirationMillis;
+
+    @Override
+    public Optional<String> deploymentValue(String key) {
+        return Optional.ofNullable(switch (key) {
+            case "PIN_MAX_RETRY" -> Integer.toString(pinMaxRetry);
+            case "PIN_LOCK_MINUTES" -> Integer.toString(pinLockMinutes);
+            case "JWT_REFRESH_EXPIRY_DAYS" -> BigDecimal.valueOf(refreshExpirationMillis)
+                    .divide(BigDecimal.valueOf(86_400_000), 8, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+            case "DEFAULT_CURRENCY" -> "VND";
+            default -> null;
+        });
+    }
+
+    private String validateValue(String key, String value) {
+        if (deploymentValue(key).isPresent()) {
+            throw new BadRequestException("Cấu hình chỉ đọc: " + key);
+        }
+        int maximum = switch (key) {
+            case MAX_ATTACHMENT_COUNT -> 20;
+            case MAX_ATTACHMENT_SIZE_MB -> 100;
+            case NOTIFICATION_RETAIN_DAYS -> 365;
+            default -> 0;
+        };
+        if (maximum == 0) return value;
+        try {
+            int parsed = Integer.parseInt(value.trim());
+            if (parsed >= 1 && parsed <= maximum) return Integer.toString(parsed);
+        } catch (NumberFormatException ignored) {
+            // Use the same range message for a malformed value.
+        }
+        throw new BadRequestException(key + " phải là số nguyên từ 1 đến " + maximum + ".");
+    }
 
     // ══════════════════════════════════════════════════════════════════
     // LIST ALL (no cache — always fresh for admin)
@@ -147,6 +189,7 @@ public class SystemConfigServiceImpl implements SystemConfigService {
     @CachePut(cacheNames = CACHE_NAME, key = "#key")
     @Transactional
     public String set(String key, String value, String description) {
+        value = validateValue(key, value);
         SystemConfig config = systemConfigRepository.findById(key)
                 .orElse(SystemConfig.builder()
                         .key(key)
@@ -166,6 +209,7 @@ public class SystemConfigServiceImpl implements SystemConfigService {
     @CachePut(cacheNames = CACHE_NAME, key = "#key")
     @Transactional
     public String update(String key, String value) {
+        value = validateValue(key, value);
         SystemConfig config = systemConfigRepository.findById(key)
                 .orElseThrow(() -> new ResourceNotFoundException("SystemConfig", "key", key));
         config.setValue(value);
@@ -201,7 +245,9 @@ public class SystemConfigServiceImpl implements SystemConfigService {
     @PreAuthorize("hasAuthority('SYSTEM_CONFIG_MANAGE')")
     @Transactional
     public List<SystemConfig> batchUpdate(Map<String, String> configs) {
-        configs.forEach((key, value) -> {
+        Map<String, String> validated = new java.util.LinkedHashMap<>();
+        configs.forEach((key, value) -> validated.put(key, validateValue(key, value)));
+        validated.forEach((key, value) -> {
             SystemConfig config = systemConfigRepository.findById(key)
                     .orElseThrow(() -> new ResourceNotFoundException("SystemConfig", "key", key));
             config.setValue(value);

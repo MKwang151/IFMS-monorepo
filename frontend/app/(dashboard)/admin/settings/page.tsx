@@ -40,8 +40,9 @@ const VISIBLE_SETTING_META: Record<string, SettingDisplayMeta> = {
   },
   NOTIFICATION_RETAIN_DAYS: {
     label: "Thời gian lưu thông báo",
-    description: "Số ngày hệ thống giữ thông báo trước khi tự động dọn dẹp.",
+    description: "Số ngày giữ thông báo kể từ lúc đã đọc. Thông báo chưa đọc được giữ lại.",
   },
+  DEFAULT_CURRENCY: { label: "Đơn vị tiền tệ", description: "IFMS ghi nhận nghiệp vụ bằng đồng Việt Nam." },
   WITHDRAW_LIMIT_EMPLOYEE: {
     label: "Hạn mức rút tự động của Nhân viên",
     description: "Giao dịch rút tiền của Nhân viên không vượt hạn mức này sẽ được xử lý tự động.",
@@ -166,6 +167,7 @@ function normalizeItem(
     category: item.category ?? inferCategory(item.key),
     createdAt: item.createdAt ?? null,
     updatedAt: item.updatedAt ?? null,
+    readOnly: item.readOnly,
   };
 }
 
@@ -387,7 +389,9 @@ function SettingsGroup({
                 <p className="text-sm font-bold text-slate-900">{getSettingMeta(item.key).label}</p>
                 <p className="mt-1 text-sm leading-6 text-slate-500">{getSettingMeta(item.key).description}</p>
               </div>
-              {item.value === "true" || item.value === "false" ? (
+              {item.readOnly ? (
+                <p aria-label={getSettingMeta(item.key).label} className="text-sm font-semibold text-slate-900">{item.value}</p>
+              ) : item.value === "true" || item.value === "false" ? (
                 <select
                   value={item.value}
                   onChange={(event) => onChange(item.key, event.target.value)}
@@ -421,14 +425,14 @@ function SettingsGroup({
                   })()}
                 </div>
               )}
-              <button
+              {item.readOnly ? <span className="text-sm text-slate-500">Chỉ đọc</span> : <button
                 type="button"
                 onClick={() => void onSave(item.key)}
                 disabled={savingKey !== null}
                 className="rounded-2xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {savingKey === item.key ? "Đang lưu..." : "Lưu"}
-              </button>
+              </button>}
             </div>
           ))}
         </div>

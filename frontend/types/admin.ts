@@ -150,6 +150,7 @@ export interface UpdateUserBody {
   fullName?: string;
   roleId?: number;
   departmentId?: number;
+  clearDepartment?: boolean;
 }
 
 /** POST /admin/users — response */
@@ -190,6 +191,7 @@ export interface SystemConfigResponse {
   description: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  readOnly?: boolean;
 }
 
 /**
@@ -209,6 +211,7 @@ export interface SystemConfigItem {
   category: "SECURITY" | "MAIL" | "SYSTEM";
   createdAt: string | null;
   updatedAt: string | null;
+  readOnly?: boolean;
 }
 
 /** GET /api/v1/admin/settings — response */

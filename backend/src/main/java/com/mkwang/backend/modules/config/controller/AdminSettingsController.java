@@ -28,7 +28,7 @@ public class AdminSettingsController {
     @GetMapping("/settings")
     public ResponseEntity<ApiResponse<SettingsListResponse>> getSettings() {
         List<SystemConfigResponse> items = systemConfigService.getAllForAdmin().stream()
-                .map(SystemConfigResponse::from)
+                .map(config -> SystemConfigResponse.from(config, systemConfigService.deploymentValue(config.getKey())))
                 .toList();
         return ResponseEntity.ok(ApiResponse.success(new SettingsListResponse(items)));
     }
@@ -41,7 +41,7 @@ public class AdminSettingsController {
                         UpdateSettingsRequest.ConfigEntry::key,
                         UpdateSettingsRequest.ConfigEntry::value));
         List<SystemConfigResponse> items = systemConfigService.batchUpdate(configMap).stream()
-                .map(SystemConfigResponse::from)
+                .map(config -> SystemConfigResponse.from(config, systemConfigService.deploymentValue(config.getKey())))
                 .toList();
         return ResponseEntity.ok(ApiResponse.success(new SettingsListResponse(items)));
     }

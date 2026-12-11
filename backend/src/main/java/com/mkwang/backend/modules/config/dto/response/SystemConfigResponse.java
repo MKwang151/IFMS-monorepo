@@ -12,15 +12,17 @@ public record SystemConfigResponse(
         String value,
         String description,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        boolean readOnly
 ) {
-    public static SystemConfigResponse from(SystemConfig config) {
+    public static SystemConfigResponse from(SystemConfig config, java.util.Optional<String> deploymentValue) {
         return new SystemConfigResponse(
                 config.getKey(),
-                config.getValue(),
+                deploymentValue.orElse(config.getValue()),
                 config.getDescription(),
                 config.getCreatedAt(),
-                config.getUpdatedAt()
+                config.getUpdatedAt(),
+                deploymentValue.isPresent()
         );
     }
 }

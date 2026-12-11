@@ -42,7 +42,7 @@ public class SystemConfigController {
     public ResponseEntity<ApiResponse<List<SystemConfigResponse>>> getAll() {
         List<SystemConfigResponse> configs = systemConfigService.getAll()
                 .stream()
-                .map(SystemConfigResponse::from)
+                .map(config -> SystemConfigResponse.from(config, systemConfigService.deploymentValue(config.getKey())))
                 .toList();
         return ResponseEntity.ok(ApiResponse.success(configs));
     }
@@ -53,12 +53,13 @@ public class SystemConfigController {
      */
     @GetMapping("/{key}")
     public ResponseEntity<ApiResponse<SystemConfigResponse>> getByKey(@PathVariable String key) {
-        String value = systemConfigService.getOrDefault(key, null);
+        var deploymentValue = systemConfigService.deploymentValue(key);
+        String value = deploymentValue.orElseGet(() -> systemConfigService.getOrDefault(key, null));
         if (value == null) {
             return ResponseEntity.ok(ApiResponse.error("Config key không tồn tại: " + key));
         }
         // Build lightweight DTO from cached value (no DB hit)
-        SystemConfigResponse dto = new SystemConfigResponse(key, value, null, null, null);
+        SystemConfigResponse dto = new SystemConfigResponse(key, value, null, null, null, deploymentValue.isPresent());
         return ResponseEntity.ok(ApiResponse.success(dto));
     }
 
@@ -71,10 +72,10 @@ public class SystemConfigController {
     public ResponseEntity<ApiResponse<String>> update(
             @PathVariable String key,
             @Valid @RequestBody SystemConfigRequest request) {
-        systemConfigService.update(key, request.value());
+        String savedValue = systemConfigService.update(key, request.value());
         return ResponseEntity.ok(ApiResponse.success(
                 "Config [" + key + "] đã được cập nhật",
-                request.value()));
+                savedValue));
     }
 
     /**
@@ -85,10 +86,10 @@ public class SystemConfigController {
     public ResponseEntity<ApiResponse<String>> set(
             @PathVariable String key,
             @Valid @RequestBody SystemConfigRequest request) {
-        systemConfigService.set(key, request.value(), request.description());
+        String savedValue = systemConfigService.set(key, request.value(), request.description());
         return ResponseEntity.ok(ApiResponse.success(
                 "Config [" + key + "] đã được lưu",
-                request.value()));
+                savedValue));
     }
 
     /**
