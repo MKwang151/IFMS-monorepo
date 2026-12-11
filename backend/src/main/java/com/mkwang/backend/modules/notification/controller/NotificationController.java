@@ -7,6 +7,7 @@ import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
 import com.mkwang.backend.modules.notification.publisher.NotificationEvent;
 import com.mkwang.backend.modules.notification.publisher.NotificationPublisher;
 import com.mkwang.backend.modules.notification.service.NotificationService;
+import com.mkwang.backend.modules.notification.service.WithdrawalPendingNotificationService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,12 @@ public class NotificationController {
 
     private final NotificationService notificationService;
     private final NotificationPublisher notificationPublisher;
+    private final WithdrawalPendingNotificationService withdrawalNotifications;
+
+    @GetMapping("/withdrawals/{id}")
+    public ApiResponse<WithdrawalPendingNotificationService.Detail> withdrawalDetail(@PathVariable Long id) {
+        return ApiResponse.success(withdrawalNotifications.detail(id));
+    }
     /**
      * GET /notifications
      * Lấy danh sách notifications của user hiện tại (mới nhất trước).

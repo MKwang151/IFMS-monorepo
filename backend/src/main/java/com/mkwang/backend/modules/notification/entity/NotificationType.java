@@ -28,6 +28,7 @@ public enum NotificationType {
 
     // ─── Payroll ───────────────────────────────────────────────────────────
     SALARY_PAID,                    // Lương đã được chuyển khoản vào tài khoản → notify employee
+    WITHDRAWAL_PENDING,
 
     // ─── System ────────────────────────────────────────────────────────────
     SYSTEM,                         // Thông báo hệ thống chung (maintenance, announcements)
