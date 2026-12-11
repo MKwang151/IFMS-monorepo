@@ -38,11 +38,17 @@ import java.math.BigDecimal;
 import java.util.List;
 
 public interface RequestService {
+    com.mkwang.backend.modules.request.dto.response.RequestAttachmentLimitsResponse getAttachmentLimits();
     void lockEmployeeFinancialScope(Long userId);
     void validateImportRequest(com.mkwang.backend.modules.request.dto.request.CreateRequestRequest request,Long actorId);
 
+    default PageResponse<RequestSummaryResponse> getMyRequests(Long userId, RequestType type, RequestStatus status,
+            String search, int page, int limit) {
+        return getMyRequests(userId, type, status, search, null, null, page, limit);
+    }
+
     PageResponse<RequestSummaryResponse> getMyRequests(
-            Long userId, RequestType type, RequestStatus status, String search, int page, int limit);
+            Long userId, RequestType type, RequestStatus status, String search,java.time.LocalDate from, java.time.LocalDate to, int page, int limit);
 
     Object getMyRequestSummary(Long userId, String roleName);
 

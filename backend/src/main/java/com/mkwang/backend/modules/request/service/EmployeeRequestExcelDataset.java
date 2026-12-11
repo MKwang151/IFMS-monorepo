@@ -77,7 +77,7 @@ public class EmployeeRequestExcelDataset implements ExcelDataset {
             var phase=phases.findById(phaseId).orElse(null);
             if(phase==null||!"ACTIVE".equals(phase.getStatus().name()))continue;
             var budget=categoryBudgets.findById(new PhaseCategoryBudgetId(phaseId,categoryId)).orElse(null);
-            if(budget==null||budget.getAvailableBalance().signum()<=0)continue;
+            if(budget==null||budget.getAvailableBalance().compareTo(Request.MINIMUM_SUBMITTED_AMOUNT)<0)continue;
             var amount=budget.getAvailableBalance().min(new java.math.BigDecimal("650000"));
             return List.of(values("type","EXPENSE","projectId",String.valueOf(category.get("projectId")),"phaseId",String.valueOf(phaseId),
                     "categoryId",String.valueOf(categoryId),"advanceBalanceId","","amount",amount,

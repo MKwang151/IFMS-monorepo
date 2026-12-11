@@ -9,6 +9,7 @@ import com.mkwang.backend.modules.request.dto.request.AdvanceReturnRequest;
 import com.mkwang.backend.modules.request.dto.response.AdvanceBalanceItem;
 import com.mkwang.backend.modules.request.dto.response.AdvanceReturnResponse;
 import com.mkwang.backend.modules.request.dto.response.RequestDetailResponse;
+import com.mkwang.backend.modules.request.dto.response.RequestAttachmentLimitsResponse;
 import com.mkwang.backend.modules.request.dto.response.RequestSummaryResponse;
 import com.mkwang.backend.modules.request.entity.RequestStatus;
 import com.mkwang.backend.modules.request.entity.RequestType;
@@ -43,6 +44,11 @@ public class RequestController {
 
     private final RequestService requestService;
 
+    @GetMapping("/attachment-limits")
+    public ResponseEntity<ApiResponse<RequestAttachmentLimitsResponse>> getAttachmentLimits() {
+        return ResponseEntity.ok(ApiResponse.success(requestService.getAttachmentLimits()));
+    }
+
     @GetMapping
     @Operation(
         summary = "List my requests",
@@ -53,10 +59,12 @@ public class RequestController {
             @RequestParam(required = false) RequestType type,
             @RequestParam(required = false) RequestStatus status,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int limit) {
         return ResponseEntity.ok(ApiResponse.success(
-                requestService.getMyRequests(principal.getUser().getId(), type, status, search, page, limit)
+                requestService.getMyRequests(principal.getUser().getId(), type, status, search, from, to, page, limit)
         ));
     }
 

@@ -30,6 +30,7 @@ public class RequestDetailResponse {
     private Long categoryId;
     private String categoryName;
     private Long advanceBalanceId;
+    private BigDecimal advanceRemainingAmount;
     private Long requesterId;
     private String requesterName;
     private List<AttachmentResponse> attachments;

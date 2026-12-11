@@ -58,6 +58,22 @@ public class RequestSpecification {
                 .and(matchesSearch(search));
     }
 
+    public static Specification<Request> filterMine(Long userId, RequestType type, RequestStatus status, String search,
+            java.time.LocalDate from, java.time.LocalDate to) {
+        var spec = filter(userId, type, status, search);
+        if (from != null) spec = spec.and(createdAtOrAfter(from.atStartOfDay()));
+        if (to != null) spec = spec.and(createdBefore(to.plusDays(1).atStartOfDay()));
+        return spec;
+    }
+
+    private static Specification<Request> createdAtOrAfter(java.time.LocalDateTime boundary) {
+        return (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("createdAt"), boundary);
+    }
+
+    private static Specification<Request> createdBefore(java.time.LocalDateTime boundary) {
+        return (root, query, cb) -> cb.lessThan(root.get("createdAt"), boundary);
+    }
+
     public static Specification<Request> hasTypeIn(List<RequestType> types) {
         return (root, query, cb) ->
                 (types == null || types.isEmpty()) ? null : root.get("type").in(types);
@@ -98,12 +114,16 @@ public class RequestSpecification {
         List<RequestType> allowedTypes = (type != null)
                 ? List.of(type)
                 : List.of(RequestType.ADVANCE, RequestType.EXPENSE, RequestType.REIMBURSE);
-        List<RequestStatus> allowedStatuses =
-                status == RequestStatus.APPROVED_BY_TEAM_LEADER
-                        ? List.of(RequestStatus.APPROVED_BY_TEAM_LEADER, RequestStatus.PAID)
-                        : List.of(status != null ? status : RequestStatus.PENDING);
+        // This filter backs the leader's decision history. Later accounting actions
+        // keep the original approval, including a subsequent rejection by Accounting.
+        Specification<Request> statusFilter = status == RequestStatus.APPROVED_BY_TEAM_LEADER
+                ? hasStatusIn(List.of(RequestStatus.APPROVED_BY_TEAM_LEADER, RequestStatus.ACCOUNTANT_VERIFIED,
+                        RequestStatus.PAID, RequestStatus.REVERSED))
+                    .or((root, query, cb) -> cb.and(cb.equal(root.get("status"), RequestStatus.REJECTED),
+                            cb.isNotNull(root.get("approvedAmount"))))
+                : hasStatus(status != null ? status : RequestStatus.PENDING);
 
-        return Specification.where(hasStatusIn(allowedStatuses))
+        return Specification.where(statusFilter)
                 .and(hasTypeIn(allowedTypes))
                 .and(projectIdIn(leaderProjectIds))
                 .and(requesterIsNot(leaderId))

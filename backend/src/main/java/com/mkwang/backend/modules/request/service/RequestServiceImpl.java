@@ -3,6 +3,7 @@ package com.mkwang.backend.modules.request.service;
 import com.mkwang.backend.common.dto.PageResponse;
 import com.mkwang.backend.common.exception.AdvanceBalanceAlreadySettledException;
 import com.mkwang.backend.common.exception.BadRequestException;
+import com.mkwang.backend.common.exception.BaseException;
 import com.mkwang.backend.common.exception.LockedException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
 import com.mkwang.backend.common.exception.UnauthorizedException;
@@ -48,6 +49,8 @@ import com.mkwang.backend.modules.request.dto.response.ManagerApproveResponse;
 import com.mkwang.backend.modules.request.dto.response.ManagerRejectResponse;
 import com.mkwang.backend.modules.request.dto.response.ManagerRequestSummaryResponse;
 import com.mkwang.backend.modules.request.dto.response.RequestDetailResponse;
+import com.mkwang.backend.modules.request.dto.response.RequestAttachmentLimitsResponse;
+import com.mkwang.backend.modules.config.service.SystemConfigService;
 import com.mkwang.backend.modules.request.dto.response.RequestHistoryResponse;
 import com.mkwang.backend.modules.request.dto.response.RequestSummaryResponse;
 import com.mkwang.backend.modules.request.dto.response.TeamLeaderRequestSummaryResponse;
@@ -75,6 +78,8 @@ import com.mkwang.backend.modules.wallet.entity.ReferenceType;
 import com.mkwang.backend.modules.wallet.entity.TransactionType;
 import com.mkwang.backend.modules.wallet.entity.WalletOwnerType;
 import com.mkwang.backend.modules.wallet.service.WalletService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -95,22 +100,25 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class RequestServiceImpl implements RequestService {
+    @PersistenceContext
+    private EntityManager entityManager;
+
     @Override
     @Transactional
     public void lockEmployeeFinancialScope(Long userId) { userService.lockFinancialScope(userId); }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = BaseException.class)
     @PreAuthorize("hasAuthority('REQUEST_CREATE')")
     public void validateImportRequest(CreateRequestRequest req, Long actorId) {
         User requester = userService.getUserById(actorId);
         validateCreateRequest(req,requester);
-        Request request = Request.builder().requester(requester).type(req.getType()).amount(req.getAmount())
+        Request request = Request.builder().requester(requester).type(req.getType())
                 .project(projectQueryService.getProjectEntityById(req.getProjectId()))
                 .phase(projectQueryService.getPhaseEntityById(req.getPhaseId()))
                 .category(projectQueryService.getCategoryEntityById(req.getCategoryId()))
-                .advanceBalance(req.getAdvanceBalanceId() == null ? null : advanceBalanceRepository.findById(req.getAdvanceBalanceId())
-                        .orElseThrow(() -> new ResourceNotFoundException("AdvanceBalance not found"))).build();
+                .advanceBalance(req.getAdvanceBalanceId() == null ? null : advanceBalanceRepository.getReferenceById(req.getAdvanceBalanceId())).build();
+        request.setSubmittedAmount(req.getAmount());
         validateFinancialRequest(request,req.getAmount(),true);
     }
 
@@ -120,8 +128,10 @@ public class RequestServiceImpl implements RequestService {
 
     private final RequestRepository requestRepository;
     private final com.mkwang.backend.modules.organization.service.DepartmentService departmentService;
+    private final RequestExposureService requestExposure;
     private final AdvanceBalanceRepository advanceBalanceRepository;
     private final FileStorageService fileStorageService;
+    private final SystemConfigService settings;
     private final UserService userService;
     private final ProfileService profileService;
     private final ProjectQueryService projectQueryService;
@@ -139,12 +149,15 @@ public class RequestServiceImpl implements RequestService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('REQUEST_VIEW_SELF')")
-    public PageResponse<RequestSummaryResponse> getMyRequests(Long userId, RequestType type, RequestStatus status, String search, int page, int limit) {
+    public PageResponse<RequestSummaryResponse> getMyRequests(Long userId, RequestType type, RequestStatus status, String search,
+            java.time.LocalDate from, java.time.LocalDate to, int page, int limit) {
+        if (from != null && to != null && from.isAfter(to)) throw new BadRequestException("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc");
         int safePage = Math.max(page, 1);
         int safeLimit = Math.max(limit, 1);
-        Pageable pageable = PageRequest.of(safePage - 1, safeLimit);
+        Pageable pageable = PageRequest.of(safePage - 1, safeLimit, org.springframework.data.domain.Sort.by(
+                org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id"));
 
-        Specification<Request> spec = RequestSpecification.filter(userId, type, status, search);
+        Specification<Request> spec = RequestSpecification.filterMine(userId, type, status, search, from, to);
 
         Page<RequestSummaryResponse> result = requestRepository
                 .findAll(spec, pageable)
@@ -169,10 +182,15 @@ public class RequestServiceImpl implements RequestService {
                         row -> (RequestStatus) row[0],
                         row -> (Long) row[1]));
 
-        String normalizedRole = roleName == null ? "" : roleName.toUpperCase();
+        String normalizedRole = roleName == null ? "" : roleName.toUpperCase(java.util.Locale.ROOT);
+        long total = countsByStatus.values().stream().mapToLong(Long::longValue).sum();
+        long pending = countsByStatus.getOrDefault(RequestStatus.PENDING, 0L);
+        long verified = countsByStatus.getOrDefault(RequestStatus.ACCOUNTANT_VERIFIED, 0L);
+        long reversed = countsByStatus.getOrDefault(RequestStatus.REVERSED, 0L);
 
         return switch (normalizedRole) {
             case "EMPLOYEE" -> EmployeeRequestSummaryResponse.builder()
+                    .totalRequests(total).pendingApproval(pending).totalVerified(verified).totalReversed(reversed)
                     .totalPendingApproval(countsByStatus.getOrDefault(RequestStatus.PENDING, 0L))
                     .totalApproved(countsByStatus.getOrDefault(RequestStatus.APPROVED_BY_TEAM_LEADER, 0L))
                     .totalRejected(countsByStatus.getOrDefault(RequestStatus.REJECTED, 0L))
@@ -181,6 +199,7 @@ public class RequestServiceImpl implements RequestService {
                     .build();
 
             case "TEAM_LEADER", "TEAMLEADER" -> TeamLeaderRequestSummaryResponse.builder()
+                    .totalRequests(total).pendingApproval(pending).totalVerified(verified).totalReversed(reversed)
                     .totalPendingManagerApproval(countsByStatus.getOrDefault(RequestStatus.PENDING, 0L))
                     .totalApproved(countsByStatus.getOrDefault(RequestStatus.APPROVED_BY_MANAGER, 0L))
                     .totalRejected(countsByStatus.getOrDefault(RequestStatus.REJECTED, 0L))
@@ -189,6 +208,7 @@ public class RequestServiceImpl implements RequestService {
                     .build();
 
             case "MANAGER" -> ManagerRequestSummaryResponse.builder()
+                    .totalRequests(total).pendingApproval(pending).totalVerified(verified).totalReversed(reversed)
                     .totalPendingCfoApproval(countsByStatus.getOrDefault(RequestStatus.PENDING, 0L))
                     .totalApproved(countsByStatus.getOrDefault(RequestStatus.APPROVED_BY_CFO, 0L))
                     .totalRejected(countsByStatus.getOrDefault(RequestStatus.REJECTED, 0L))
@@ -212,7 +232,8 @@ public class RequestServiceImpl implements RequestService {
                 .map(requestMapper::toHistoryResponse)
                 .toList();
 
-        return requestMapper.toDetailResponse(request, timeline);
+        return requestMapper.toDetailResponse(request, timeline, request.getAttachments().isEmpty()
+                ? List.of() : receiptExtractionService.getLinkedReceipts(userId, id));
     }
 
     @Override
@@ -226,43 +247,24 @@ public class RequestServiceImpl implements RequestService {
         ProjectPhase phase = req.getPhaseId() != null ? projectQueryService.getPhaseEntityById(req.getPhaseId()) : null;
         ExpenseCategory category = req.getCategoryId() != null ? projectQueryService.getCategoryEntityById(req.getCategoryId()) : null;
 
-        AdvanceBalance advanceBalance = null;
-        if (req.getType() == RequestType.REIMBURSE) {
-            advanceBalance = advanceBalanceRepository.findById(req.getAdvanceBalanceId())
-                    .orElseThrow(() -> new ResourceNotFoundException("AdvanceBalance not found"));
-
-            if (!advanceBalance.getUser().getId().equals(userId)) {
-                throw new BadRequestException("Advance balance does not belong to you");
-            }
-            if (advanceBalance.getAdvanceRequest().getProject() == null
-                    || !advanceBalance.getAdvanceRequest().getProject().getId().equals(req.getProjectId())) {
-                throw new BadRequestException("A reimbursement must use the project linked to its advance");
-            }
-            if (advanceBalance.isSettled()) {
-                throw new AdvanceBalanceAlreadySettledException(advanceBalance.getId());
-            }
-            if (req.getAmount().compareTo(advanceBalance.getRemainingAmount()) > 0) {
-                throw new BadRequestException("Reimbursement amount exceeds the remaining advance balance");
-            }
-        }
-
-        String requestCode = codeGenerator.generate(BusinessCodeType.REQUEST, resolveDepartmentCode(requester));
-        List<FileStorage> savedFiles = fileStorageService.saveAll(toFileStorageRequests(req.getAttachments()));
+        AdvanceBalance advanceBalance = req.getType() == RequestType.REIMBURSE
+                ? advanceBalanceRepository.getReferenceById(req.getAdvanceBalanceId()) : null;
 
         Request request = Request.builder()
-                .requestCode(requestCode)
                 .requester(requester)
                 .project(project)
                 .phase(phase)
                 .category(category)
                 .advanceBalance(advanceBalance)
                 .type(req.getType())
-                .amount(req.getAmount())
                 .description(req.getDescription())
                 .status(RequestStatus.PENDING)
                 .build();
 
+        request.setSubmittedAmount(req.getAmount());
+        request.setRequestCode(codeGenerator.generate(BusinessCodeType.REQUEST, resolveDepartmentCode(requester)));
         validateFinancialRequest(request, request.getAmount(), true);
+        List<FileStorage> savedFiles = fileStorageService.saveAll(toFileStorageRequests(req.getAttachments()));
         savedFiles.forEach(request::addAttachment);
         Request saved = requestRepository.save(request);
         linkReceiptExtractions(req.getAttachments(), savedFiles, saved, userId);
@@ -304,7 +306,8 @@ public class RequestServiceImpl implements RequestService {
                     saved.getId());
         }
 
-        return requestMapper.toDetailResponse(saved, List.of());
+        return requestMapper.toDetailResponse(saved, List.of(), saved.getAttachments().isEmpty()
+                ? List.of() : receiptExtractionService.getLinkedReceipts(userId, saved.getId()));
     }
 
     @Override
@@ -319,8 +322,8 @@ public class RequestServiceImpl implements RequestService {
             throw new BadRequestException("Request cannot be modified after approval");
         }
 
-        if (req.getAmount() != null) {
-            request.setAmount(req.getAmount());
+        if (req.getAmount() != null && req.getAmount().compareTo(request.getAmount()) != 0) {
+            request.setSubmittedAmount(req.getAmount());
         }
         if (req.getDescription() != null) {
             request.setDescription(req.getDescription());
@@ -331,9 +334,14 @@ public class RequestServiceImpl implements RequestService {
                 throw new BadRequestException("Attachments required for " + request.getType());
             }
 
+            validateAttachments(req.getAttachments());
             request.getAttachments().clear();
             List<FileStorage> files = fileStorageService.saveAll(toFileStorageRequests(req.getAttachments()));
             files.forEach(request::addAttachment);
+            linkReceiptExtractions(req.getAttachments(), files, request, userId);
+        } else if (req.getAmount() != null) {
+            receiptExtractionService.refreshAmountCheck(userId, id, request.getAmount(),
+                    request.getAttachmentFiles().stream().map(FileStorage::getId).toList());
         }
 
         validateFinancialRequest(request, request.getAmount(), true);
@@ -656,6 +664,8 @@ public class RequestServiceImpl implements RequestService {
 
         Long projectId = request.getProject().getId();
         Project lockedProject = projectQueryService.lockFinancialProject(projectId);
+        // The scoped detail query may have hydrated Project before a concurrent approver released the lock.
+        entityManager.refresh(lockedProject);
         // validateFinancialRequest already blocks submitting a PROJECT_TOPUP for a non-ACTIVE project,
         // but the project's status can change while this request sits PENDING — re-check at approval time.
         if (lockedProject.getStatus() != com.mkwang.backend.modules.project.entity.ProjectStatus.ACTIVE) {
@@ -674,7 +684,7 @@ public class RequestServiceImpl implements RequestService {
         );
         departmentService.allocateToProject(departmentId, effectiveAmount);
 
-        request.getProject().addBudget(effectiveAmount);
+        lockedProject.addBudget(effectiveAmount);
 
         request.setStatus(RequestStatus.PAID);
         request.setPaidAt(LocalDateTime.now());
@@ -1066,11 +1076,7 @@ public class RequestServiceImpl implements RequestService {
             accountingJournalService.recordAdvanceDisbursed(request, advanceBalance, txn);
         } else if (request.getType() == RequestType.REIMBURSE) {
             financialDocuments.allocate(request.getId(), amount, accountantId, req.getDocuments());
-            AdvanceBalance advanceBalance = request.getAdvanceBalance() == null ? null : advanceBalanceRepository.findByIdForUpdate(request.getAdvanceBalance().getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("AdvanceBalance not found"));
-            if (advanceBalance == null) {
-                throw new BadRequestException("REIMBURSE request must have a linked advance balance");
-            }
+            AdvanceBalance advanceBalance = request.getAdvanceBalance(); // locked by validateFinancialRequest
             advanceBalance.reimburse(amount);
             advanceBalanceRepository.save(advanceBalance);
             request.getProject().deductBudget(amount);
@@ -1252,6 +1258,33 @@ public class RequestServiceImpl implements RequestService {
         if ((type == RequestType.EXPENSE || type == RequestType.REIMBURSE) && !hasAttachments) {
             throw new BadRequestException("Attachments required for " + type);
         }
+        if (hasAttachments) validateAttachments(req.getAttachments());
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority('REQUEST_CREATE')")
+    public RequestAttachmentLimitsResponse getAttachmentLimits() {
+        int count = settings.getAsInt(SystemConfigService.MAX_ATTACHMENT_COUNT, 5);
+        int sizeMb = settings.getAsInt(SystemConfigService.MAX_ATTACHMENT_SIZE_MB, 10);
+        return new RequestAttachmentLimitsResponse(count >= 1 && count <= 20 ? count : 5,
+                sizeMb >= 1 && sizeMb <= 100 ? sizeMb : 10);
+    }
+
+    private void validateAttachments(List<AttachmentRequest> attachments) {
+        if (attachments.isEmpty()) return;
+        var limits = getAttachmentLimits();
+        if (attachments.size() > limits.maxCount()) {
+            throw new BadRequestException("Mỗi yêu cầu được đính kèm tối đa " + limits.maxCount() + " tệp.");
+        }
+        long maxBytes = limits.maxSizeMb() * 1024L * 1024;
+        for (var attachment : attachments) {
+            if (attachment == null || attachment.getSize() == null || attachment.getSize() <= 0) {
+                throw new BadRequestException("Cần dung lượng hợp lệ cho từng tệp đính kèm.");
+            }
+            if (attachment.getSize() > maxBytes) {
+                throw new BadRequestException("Mỗi tệp đính kèm được tối đa " + limits.maxSizeMb() + " MB.");
+            }
+        }
     }
 
     private void validateRoleAllowedType(RequestType type, User requester) {
@@ -1286,9 +1319,7 @@ public class RequestServiceImpl implements RequestService {
         List<ExtractionAttachmentLinkRequest> links = new java.util.ArrayList<>();
         for (int i = 0; i < attachments.size() && i < savedFiles.size(); i++) {
             Long extractionId = attachments.get(i).getExtractionId();
-            if (extractionId != null) {
-                links.add(new ExtractionAttachmentLinkRequest(extractionId, savedFiles.get(i).getId()));
-            }
+            links.add(new ExtractionAttachmentLinkRequest(extractionId, savedFiles.get(i).getId()));
         }
         if (!links.isEmpty()) {
             receiptExtractionService.linkToRequest(userId, saved.getId(), saved.getAmount(), links);
@@ -1371,41 +1402,41 @@ public class RequestServiceImpl implements RequestService {
                 requireActive && request.getType() != RequestType.REIMBURSE);
         boolean settlement = request.getType() == RequestType.REIMBURSE;
         if (settlement) {
+            if (request.getAdvanceBalance() == null) {
+                throw new BadRequestException("Hồ sơ quyết toán thiếu khoản tạm ứng gốc.");
+            }
             AdvanceBalance balance = advanceBalanceRepository.findByIdForUpdate(request.getAdvanceBalance().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("AdvanceBalance not found"));
+            // The request graph may already contain an advance read before acquiring its lock.
+            entityManager.refresh(balance);
             Request original = balance.getAdvanceRequest();
             if (!balance.getUser().getId().equals(request.getRequester().getId())
-                    || !original.getProject().getId().equals(projectId)
-                    || !original.getPhase().getId().equals(phaseId)
-                    || !original.getCategory().getId().equals(categoryId)) {
+                    || original.getProject() == null || !original.getProject().getId().equals(projectId)
+                    || original.getPhase() == null || !original.getPhase().getId().equals(phaseId)
+                    || original.getCategory() == null || !original.getCategory().getId().equals(categoryId)) {
                 throw new BadRequestException("Quyết toán phải đúng nhân viên, dự án, giai đoạn và danh mục của tạm ứng gốc");
+            }
+            if (balance.isSettled()) throw new AdvanceBalanceAlreadySettledException(balance.getId());
+            if (request.isFullAdvanceSettlementRequired()
+                    && (request.getAmount().compareTo(balance.getRemainingAmount()) != 0
+                    || amount.compareTo(balance.getRemainingAmount()) != 0)) {
+                throw new BadRequestException("Quyết toán dưới 1.000 đồng phải bằng toàn bộ số dư hiện tại của khoản tạm ứng.");
             }
             if (amount.compareTo(balance.getRemainingAmount()) > 0) throw new BadRequestException("Quyết toán vượt số tạm ứng còn lại");
         }
         BigDecimal categoryRemaining = categoryBudgetService.getRemainingBudget(phaseId, categoryId);
         BigDecimal phaseRemaining = request.getPhase().getRemainingBudget();
-        BigDecimal projectRemaining = project.getAvailableBudget().min(project.getTotalBudget().subtract(project.getTotalSpent()));
+        BigDecimal projectRemaining = com.mkwang.backend.modules.project.service.ProjectFinancialGuard.projectLimitRemaining(project);
         if (amount.compareTo(categoryRemaining) > 0 || amount.compareTo(phaseRemaining) > 0 || amount.compareTo(projectRemaining) > 0) {
             throw new BadRequestException("Số tiền vượt ngân sách còn lại của dự án, giai đoạn hoặc danh mục");
         }
         BigDecimal projectExposure = BigDecimal.ZERO, phaseExposure = BigDecimal.ZERO, categoryExposure = BigDecimal.ZERO;
-        for (Request pending : requestRepository.findByProject_IdAndStatusIn(projectId, List.of(RequestStatus.APPROVED_BY_TEAM_LEADER))) {
-            if (java.util.Objects.equals(pending.getId(), request.getId())) continue;
-            BigDecimal held = pending.getReservedAmount() == null ? BigDecimal.ZERO : pending.getReservedAmount();
-            projectExposure = projectExposure.add(held);
-            if (pending.getPhase() != null && pending.getPhase().getId().equals(phaseId)) {
-                phaseExposure = phaseExposure.add(held);
-                if (pending.getCategory() != null && pending.getCategory().getId().equals(categoryId)) categoryExposure = categoryExposure.add(held);
-            }
-        }
-        for (AdvanceBalance balance : advanceBalanceRepository.findByAdvanceRequest_Project_IdAndStatusNot(projectId,
-                com.mkwang.backend.modules.request.entity.AdvanceBalanceStatus.SETTLED)) {
-            Request original = balance.getAdvanceRequest();
-            BigDecimal open = balance.getRemainingAmount();
-            projectExposure = projectExposure.add(open);
-            if (original.getPhase() != null && original.getPhase().getId().equals(phaseId)) {
-                phaseExposure = phaseExposure.add(open);
-                if (original.getCategory() != null && original.getCategory().getId().equals(categoryId)) categoryExposure = categoryExposure.add(open);
+        for (var row : requestExposure.get(projectId, request.getId())) {
+            BigDecimal used = row.committed().add(row.openAdvance());
+            projectExposure = projectExposure.add(used);
+            if (phaseId.equals(row.phaseId())) {
+                phaseExposure = phaseExposure.add(used);
+                if (categoryId.equals(row.categoryId())) categoryExposure = categoryExposure.add(used);
             }
         }
         BigDecimal additional = settlement ? BigDecimal.ZERO : amount;

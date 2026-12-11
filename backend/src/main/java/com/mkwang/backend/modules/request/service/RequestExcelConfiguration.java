@@ -35,7 +35,7 @@ public class RequestExcelConfiguration {
     private List<ExcelColumnResponse> advanceColumns(boolean personal){
         var columns=new ArrayList<ExcelColumnResponse>();
         if(!personal)columns.addAll(List.of(column("employee","Nhân viên","TEXT",false),column("department","Phòng ban","TEXT",false)));
-        columns.addAll(List.of(column("request","Tạm ứng gốc","TEXT",false),column("project","Dự án","TEXT",false),column("original","Đã giải ngân","MONEY",false),column("receipts","Chứng từ đã xác nhận","MONEY",false),column("cashReturned","Tiền hoàn thật","MONEY",false),column("payrollOffset","Bù trừ lương","MONEY",false),column("legacyUnknown","Lịch sử chưa phân loại","MONEY",false),column("remaining","Còn phải quyết toán","MONEY",false),column("status","Trạng thái","TEXT",false)));
+        columns.addAll(List.of(column("request","Tạm ứng gốc","TEXT",false),column("project","Dự án","TEXT",false),column("original","Đã giải ngân","MONEY",false),column("receipts","Chứng từ đã xác nhận","MONEY",false),column("cashReturned","Tiền hoàn thật","MONEY",false),column("disbursementReversed","Đảo giải ngân","MONEY",false),column("payrollOffset","Bù trừ lương","MONEY",false),column("legacyUnknown","Lịch sử chưa phân loại","MONEY",false),column("remaining","Còn phải quyết toán","MONEY",false),column("status","Trạng thái","TEXT",false)));
         return columns;
     }
     private ExcelDataset advanceExport(String code,String label,Set<String> roles,boolean personal){
@@ -43,7 +43,7 @@ public class RequestExcelConfiguration {
             var spec=ExcelExportSpecification.<AdvanceBalance>filter(filters,personal?Map.of("user.id",actor.getId()):Map.of());
             return advances.findAll(spec,PageRequest.of(0,max+1,Sort.by("id"))).stream().map(a->values("employee",a.getUser().getFullName(),
                     "department",a.getUser().getDepartment()==null?null:a.getUser().getDepartment().getName(),"request",a.getAdvanceRequest().getRequestCode(),"project",a.getAdvanceRequest().getProject()==null?null:a.getAdvanceRequest().getProject().getName(),
-                    "original",a.getOriginalAmount(),"receipts",a.getReimbursedAmount(),"cashReturned",a.getCashReturnedAmount(),"payrollOffset",a.getPayrollOffsetAmount(),"legacyUnknown",a.getLegacyUnclassifiedAmount(),"remaining",a.getRemainingAmount(),"status",a.getStatus())).toList();
+                    "original",a.getOriginalAmount(),"receipts",a.getReimbursedAmount(),"cashReturned",a.getCashReturnedAmount(),"disbursementReversed",a.getDisbursementReversedAmount(),"payrollOffset",a.getPayrollOffsetAmount(),"legacyUnknown",a.getLegacyUnclassifiedAmount(),"remaining",a.getRemainingAmount(),"status",a.getStatus())).toList();
         });
     }
     @Bean ExcelDataset myAdvanceExcel(){return advanceExport("my-advances","Tạm ứng và quyết toán của tôi",ALL,true);}

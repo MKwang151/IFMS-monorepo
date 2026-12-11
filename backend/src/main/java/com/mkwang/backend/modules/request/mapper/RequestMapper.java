@@ -1,6 +1,7 @@
 package com.mkwang.backend.modules.request.mapper;
 
 import com.mkwang.backend.modules.request.dto.response.AttachmentResponse;
+import com.mkwang.backend.modules.ai.dto.response.LinkedReceiptResponse;
 import com.mkwang.backend.modules.request.dto.response.AccountantDisbursementDetailResponse;
 import com.mkwang.backend.modules.request.dto.response.AccountantDisbursementSummaryResponse;
 import com.mkwang.backend.modules.request.dto.response.AccountantRejectResponse;
@@ -31,6 +32,9 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 public class RequestMapper {
@@ -56,7 +60,10 @@ public class RequestMapper {
                 .build();
     }
 
-    public RequestDetailResponse toDetailResponse(Request request, List<RequestHistoryResponse> timeline) {
+    public RequestDetailResponse toDetailResponse(Request request, List<RequestHistoryResponse> timeline,
+                                                  List<LinkedReceiptResponse> receipts) {
+        Map<Long, LinkedReceiptResponse> byFile = receipts.stream().collect(Collectors.toMap(
+                LinkedReceiptResponse::fileId, Function.identity(), (older, newer) -> newer));
         return RequestDetailResponse.builder()
                 .id(request.getId())
                 .requestCode(request.getRequestCode())
@@ -76,9 +83,11 @@ public class RequestMapper {
                 .categoryId(request.getCategory() != null ? request.getCategory().getId() : null)
                 .categoryName(request.getCategory() != null ? request.getCategory().getName() : null)
                 .advanceBalanceId(request.getAdvanceBalance() != null ? request.getAdvanceBalance().getId() : null)
+                .advanceRemainingAmount(request.getAdvanceBalance() != null ? request.getAdvanceBalance().getRemainingAmount() : null)
                 .requesterId(request.getRequester() != null ? request.getRequester().getId() : null)
                 .requesterName(request.getRequester() != null ? request.getRequester().getFullName() : null)
-                .attachments(request.getAttachments().stream().map(this::toAttachmentResponse).toList())
+                .attachments(request.getAttachments().stream()
+                        .map(a -> toAttachmentResponse(a, byFile.get(a.getFile().getId()))).toList())
                 .timeline(timeline)
                 .createdAt(request.getCreatedAt())
                 .updatedAt(request.getUpdatedAt())
@@ -98,7 +107,12 @@ public class RequestMapper {
     }
 
     public AttachmentResponse toAttachmentResponse(RequestAttachment attachment) {
+        return toAttachmentResponse(attachment, null);
+    }
+
+    private AttachmentResponse toAttachmentResponse(RequestAttachment attachment, LinkedReceiptResponse scan) {
         return AttachmentResponse.builder()
+                .receiptScan(scan)
                 .fileId(attachment.getFile().getId())
                 .fileName(attachment.getFile().getFileName())
                 .cloudinaryPublicId(attachment.getFile().getCloudinaryPublicId())

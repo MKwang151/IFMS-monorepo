@@ -92,6 +92,24 @@ public class Request extends BaseEntity {
   @Column(name = "amount", precision = 19, scale = 2, nullable = false)
   private BigDecimal amount;
 
+  public static final BigDecimal MINIMUM_SUBMITTED_AMOUNT = BigDecimal.valueOf(1000);
+
+  // Only new or repriced sub-minimum reimbursements must close their source advance.
+  @Column(name = "full_advance_settlement_required", nullable = false)
+  private boolean fullAdvanceSettlementRequired;
+
+  public void setSubmittedAmount(BigDecimal submittedAmount) {
+    if (submittedAmount == null || submittedAmount.signum() <= 0) {
+      throw new BadRequestException("Số tiền phải lớn hơn 0.");
+    }
+    boolean belowMinimum = submittedAmount.compareTo(MINIMUM_SUBMITTED_AMOUNT) < 0;
+    if (belowMinimum && type != RequestType.REIMBURSE) {
+      throw new BadRequestException("Số tiền yêu cầu tối thiểu là 1.000 đồng.");
+    }
+    amount = submittedAmount;
+    fullAdvanceSettlementRequired = belowMinimum;
+  }
+
   /**
    * Set by the approver. May be less than amount (partial approval).
    * This is the amount actually disbursed / allocated.
