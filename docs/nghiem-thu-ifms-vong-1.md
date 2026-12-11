@@ -1,0 +1,31 @@
+# Nghiệm thu gói cũ IFMS và prompt sửa vòng 1
+
+## Kết quả đối chiếu
+
+Phiên bản kiểm là diff trên nhánh `Quoosc` từ `221add4` mà Agent vừa bàn giao. Tổng đếm trong Surefire XML là 40 test đạt. Hai báo cáo Playwright JSON ghi 20 ca fixture và 14 ca live đạt, không có ca bỏ qua. Các số này phản ánh phạm vi của từng bài. Bộ live có ca liên vai trò gọi API thật rồi kiểm kết quả trên giao diện. Báo cáo bàn giao ghi production build thành công và còn 10 lỗi ESLint đã có ở phiên bản cơ sở. [Bằng chứng của Agent](ket-qua-sua-va-nghiem-thu-ifms.md)
+
+| Gói | Kết quả vòng này | Việc còn lại |
+|---|---|---|
+| A0 | Đạt phần fixture, DB trống và nâng schema giả lập. | Số hồ sơ ảnh hưởng trong dữ liệu vận hành chờ bản sao có phép, tách khỏi nghiệm thu code. |
+| A2/A3 | Có đối chứng cấp vốn, đảo, dư ứng và tiền hoàn thật. | Thêm ca hai yêu cầu cấp cùng dự án và ca xem dư ứng ở kỳ trước khi đảo. |
+| A4 | Cần sửa giao diện. | Dữ liệu đã lưu có hai căn cứ khấu trừ, nhưng khi render trang journal với snapshot mẫu, cả hai căn cứ đều không xuất hiện. |
+| A5 | Cần sửa đường xử lý sau mở sổ. | Màn khóa kỳ hướng người dùng sang ghi bù trong khi dịch vụ ghi bù chặn mọi lô sau khi đã có bút toán mở sổ. |
+| A6 và thông báo nội bộ đã thống nhất | Phép tính lương có bằng chứng. | Thiếu ca Accountant chạy lương → Employee nhận thông báo và mở đúng phiếu. Chưa có bằng chứng chức năng báo kế toán cho phiếu rút đã lưu và đang chờ. |
+| A7 | Có bằng chứng chi phí theo kỳ và lọc ngày qua nhiều trang. | Kiểm trực tiếp các thẻ số chờ và tổng theo vai trò với phiếu đã xác nhận và đã đảo. |
+| A8 | Đạt ca 2.001 dòng và giữ khoảng ngày khi xuất. Cần sửa thêm hai tình huống đối soát. | Bước xem trước có thể bỏ lọt hai dòng cùng ghép một giao dịch. Khi xác nhận ở kỳ sau, danh sách hiện hành lọc theo ngày xác nhận, còn báo cáo chốt kỳ trước chỉ ra một dòng chờ mà người dùng khó truy lại. |
+| A9 | Đã có bộ test xanh, còn thiếu một phần đối chứng. | Kiểm các báo cáo trong phạm vi bằng dữ liệu nguồn độc lập và kiểm nút/liên kết thật của các tình huống còn thiếu. |
+
+## Prompt giao Agent triển khai
+
+Tiếp tục trên diff hiện tại. Hoàn thiện riêng gói cũ theo các mục dưới đây. Dùng mã ca R1–R8 trong báo cáo để người review có thể kiểm lại. Với ca mới mà code hiện tại đã xử lý đúng, gửi test và kết quả. Giữ nguyên năm vấn đề ổn định chung và đợt nghiệm thu toàn ứng dụng cho các giai đoạn sau.
+
+1. **R1 · A4, căn cứ khấu trừ.** Từ trang chi tiết bút toán hoặc phiếu, Accountant xem được đúng mã khoản ứng, số tiền và căn cứ riêng của từng phân bổ, kể cả sau tải lại. Dùng snapshot lịch sử đã lưu. Test qua trình duyệt với hai khoản ứng và hai căn cứ khác nhau, cùng ca snapshot cũ thiếu dữ liệu. Đối chiếu `AccountingJournalServiceImpl.java` và trang `accountant/ledger/journals/[journalId]`.
+2. **R2 · A5, kỳ bị chặn sau mốc mở sổ.** Dựng một mốc mở sổ, sau đó tạo nguồn đủ chứng từ nhưng thiếu journal. Qua luồng của Accountant, từ ngoại lệ trong preview truy đến đúng nguồn, xử lý được theo cơ chế có căn cứ rồi kiểm lại và khóa được kỳ. Xử lý riêng dữ liệu trước mốc chuyển đổi, kỳ đã khóa và thao tác thử lại. Bảo toàn journal bất biến, tránh ghi trùng, giữ nguyên tiền ví và chi phí đã thực sự phát sinh. Đối chiếu hướng dẫn trong `AccountingPeriodService.java` với điều kiện trong `AccountingBackfillService.java`.
+3. **R3 · A8, kiểm tra lô sao kê.** Hai dòng Excel có mã sao kê khác nhau, cùng chiều và số tiền, cùng chọn một giao dịch đang rảnh. Báo chính xác dòng trùng ngay lúc xem trước. Hai giao dịch khác nhau phải ghi được toàn lô. Giữ kiểm tra khi ghi để bảo vệ trường hợp có thay đổi sau lúc xem trước.
+4. **R4 · A5/A8, truy vết qua hai kỳ.** Dòng ST-1 chờ 31/10, xác nhận ghi ngày 02/11. Đảm bảo từ kết quả chốt tháng 10 có đường tìm lại đúng ST-1 và căn cứ tại mốc đó. Phân biệt ngày dòng sao kê gốc với ngày xác nhận, giữ ý nghĩa hiện tại của bộ lọc ngày ghi nhận cho người đang dùng. Danh sách, chi tiết và file Excel phải thể hiện đúng loại ngày đang chọn, không cộng hai lần một dòng. Test cả hai kỳ.
+5. **R5 · A6, nhận lương và thông báo nội bộ.** Chạy một ca có Accountant và Employee trên backend thật. Thu nhập 10 triệu, nợ ứng 6 triệu, khấu trừ 5 triệu. Ví Employee tăng 5 triệu một lần. Sau commit, chuông Employee nhận đúng thông báo `SALARY_PAID` và mở đúng phiếu, kể cả sau khi tải lại. Với phần báo kế toán khi có phiếu rút đã lưu và còn chờ, chỉ làm phía nhận biết phiếu chờ và thông báo nội bộ. Dùng phiếu chờ mẫu, kiểm đúng người có quyền, bấm mở được phiếu và số dư/số tiền đang giữ vẫn nguyên. Thông báo lại cùng một phiếu không tạo bản ghi trùng. Mọi thao tác tạo phiếu rút, giữ tiền, chuyển tiền, cấu hình hạn mức, callback, VNPay và MockBank thuộc chủ luồng khác. Nếu cần một sự kiện bàn giao từ chủ luồng, ghi rõ hợp đồng và phần kiểm được bằng fixture.
+6. **R6 · A7, thẻ thống kê theo vai trò.** Kiểm tra Employee, Team Leader, Manager với các trạng thái chờ, kế toán đã xác nhận và đã đảo. Với từng người, so số chờ và tổng số cá nhân trên UI với số kỳ vọng độc lập. Kiểm thẻ và bảng đúng theo phạm vi ghi trên màn hình sau lọc, qua trang và tải lại.
+7. **R7 · A2/A3, hai ca còn hở.** Hai yêu cầu Manager cấp 20 và 30 triệu đồng thời cho cùng một dự án đủ vốn thì tiền ví, ngân sách và sổ tăng tổng cộng 50 triệu đúng một lần cho mỗi yêu cầu. Thêm ca hạn mức chỉ cho phép một yêu cầu thành công, kiểm kết quả trên PostgreSQL. Với tạm ứng 5 triệu tháng 10 và đảo toàn bộ tháng 11, cuối tháng 10 còn dư 5 triệu, sau đảo dư về 0, không ghi thành tiền nhân viên hoàn thật. Nếu phát hiện sai, sửa ở đường nghiệp vụ thực tế.
+8. **R8 · A9, bằng chứng độc lập.** Đối chiếu các dataset trong phạm vi cũ còn thiếu bằng chứng bằng danh sách mã, số dòng, tiền và phạm vi phòng ban lấy từ fixture độc lập. Bổ sung đủ vai trò được phép và một phạm vi bị loại. Tái sử dụng các ca A4, A6, A8 đã đọc workbook. Tổng tính từ chính workbook và hai byte đầu ZIP không đủ chứng minh file có toàn bộ bản ghi đúng. Nêu rõ bước thực hiện bằng click UI và bước gọi API thật. Đợt này chỉ kiểm các luồng cũ đã nêu.
+
+Bàn giao diff, danh sách file thay đổi, kết quả thực tế của từng R1–R8, mã phiếu/journal liên quan, lệnh chạy và số pass/fail/skip. Ghi riêng kết quả trên fixture, yêu cầu dữ liệu vận hành, kết quả build và lỗi lint có từ trước. Chuyển lại cho người review sau khi đã chạy xong.
