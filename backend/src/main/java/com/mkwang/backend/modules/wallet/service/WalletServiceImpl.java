@@ -325,10 +325,13 @@ public class WalletServiceImpl implements WalletService {
         Wallet wallet = walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.USER, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Wallet", "owner", "USER:" + userId));
 
-        Transaction txn = transactionRepository.findOwnedTransactionById(transactionId, wallet.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Transaction", "id", transactionId));
-
-        return walletMapper.toTransactionResponse(txn);
+        List<LedgerEntry> entries = ledgerEntryRepository.findByTransactionIdsAndWalletId(List.of(transactionId), wallet.getId());
+        if (entries.isEmpty()) throw new ResourceNotFoundException("Transaction", "id", transactionId);
+        TransactionResponse detail = walletMapper.toTransactionResponse(entries.getFirst().getTransaction());
+        detail.setWalletImpact(entries.stream()
+                .map(entry -> entry.getDirection() == TransactionDirection.CREDIT ? entry.getAmount() : entry.getAmount().negate())
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        return detail;
     }
 
     // ══════════════════════════════════════════════════════════════════

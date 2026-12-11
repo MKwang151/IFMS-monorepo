@@ -137,6 +137,7 @@ export interface TransactionResponse {
   id: number;
   transactionCode: string;
   amount: number;
+  walletImpact?: number;
   type: TransactionType;
   status: TransactionStatus;
   referenceType: ReferenceType;

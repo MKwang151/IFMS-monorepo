@@ -143,8 +143,8 @@ export default function TransactionDetailPage({ params }: TransactionDetailPageP
           <DetailRow label="Loại giao dịch" value={getTypeLabel(transaction.type)} />
           <DetailRow
             label="Số tiền"
-            value={`${transaction.amount >= 0 ? "+" : ""}${formatCurrency(transaction.amount)}`}
-            highlight={transaction.amount >= 0 ? "positive" : "negative"}
+            value={`${(transaction.walletImpact ?? 0) > 0 ? "+" : ""}${formatCurrency(transaction.walletImpact ?? transaction.amount)}`}
+            highlight={transaction.walletImpact ? (transaction.walletImpact > 0 ? "positive" : "negative") : undefined}
           />
           <DetailRow label="Mô tả" value={transaction.description || "—"} />
           <DetailRow label="Thời gian tạo" value={formatDateTime(transaction.createdAt)} />
