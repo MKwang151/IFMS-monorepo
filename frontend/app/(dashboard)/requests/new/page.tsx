@@ -7,9 +7,9 @@ import Image from "next/image";
 import { z } from "zod";
 import { ApiError, api } from "@/lib/api-client";
 import { extractReceipt, getAiStatus, suggestReceiptCategory } from "@/lib/api/ai";
-import { formatCurrency } from "@/lib/format";
+import { formatRequestAmount, requestAmountError } from "@/lib/request-amount";
 import { useToast } from "@/contexts/toast-context";
-import { CurrencyInput } from "@/components/ui/currency-input";
+import { RequestAmountInput } from "@/components/ui/request-amount-input";
 import { AiFilledBadge } from "@/components/request/ai-filled-badge";
 import { ReceiptScanStatus, type ReceiptScanState } from "@/components/request/receipt-scan-status";
 import { ReceiptPreviewModal } from "@/components/request/receipt-preview-modal";
@@ -35,6 +35,24 @@ interface UploadFileItem {
   previewUrl: string | null;
   /** Trạng thái AI đọc chứng từ; undefined = chưa đọc (AI tắt hoặc loại yêu cầu không dùng AI) */
   scan?: ReceiptScanState;
+}
+
+type AttachmentLimits = { maxCount: number; maxSizeMb: number };
+
+async function loadAttachmentLimits() {
+  const { data } = await api.get<AttachmentLimits>("/api/v1/requests/attachment-limits");
+  if (!Number.isInteger(data?.maxCount) || !Number.isInteger(data?.maxSizeMb)) {
+    throw new Error("Không tải được giới hạn tệp đính kèm.");
+  }
+  return data;
+}
+
+function attachmentLimitError(files: File[], limits: AttachmentLimits) {
+  if (files.length > limits.maxCount) return `Mỗi yêu cầu được đính kèm tối đa ${limits.maxCount} tệp.`;
+  if (files.some(file => file.size === 0)) return "Tệp đính kèm phải có dữ liệu.";
+  if (files.some(file => file.size > limits.maxSizeMb * 1024 * 1024)) {
+    return `Mỗi tệp đính kèm được tối đa ${limits.maxSizeMb} MB.`;
+  }
 }
 
 /** Các ô AI có thể tự điền. Ô nằm trong tập này nghĩa là giá trị hiện tại do AI điền. */
@@ -222,10 +240,23 @@ export default function NewRequestPage() {
   const [advanceOptions, setAdvanceOptions] = useState<AdvanceBalanceItem[]>([]);
   const [advanceBalanceId, setAdvanceBalanceId] = useState<number | undefined>(undefined);
   const [loadingAdvances, setLoadingAdvances] = useState(false);
+  const [advanceLoadError, setAdvanceLoadError] = useState(false);
+  const [advanceRefresh, setAdvanceRefresh] = useState(0);
+  const [amountTouched, setAmountTouched] = useState(false);
   const [loadingPhases, setLoadingPhases] = useState(false);
   const [loadingCategories, setLoadingCategories] = useState(false);
 
   const [files, setFiles] = useState<UploadFileItem[]>([]);
+  const [attachmentLimits, setAttachmentLimits] = useState<AttachmentLimits | null>(null);
+
+  useEffect(() => {
+    if (!canCreatePersonalRequest) return;
+    let active = true;
+    void loadAttachmentLimits().then(limits => { if (active) setAttachmentLimits(limits); }).catch(() => {
+      // Check again before upload when the user submits the form.
+    });
+    return () => { active = false; };
+  }, [canCreatePersonalRequest]);
 
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -394,6 +425,7 @@ export default function NewRequestPage() {
 
     const loadAdvanceBalances = async () => {
       setLoadingAdvances(true);
+      setAdvanceLoadError(false);
 
       try {
         const res = await api.get<AdvanceBalanceItem[]>("/api/v1/requests/my-advance-balances");
@@ -401,10 +433,12 @@ export default function NewRequestPage() {
         if (cancelled) return;
 
         setAdvanceOptions(res.data);
+        setAdvanceBalanceId(current => res.data.some(item => item.id === current) ? current : undefined);
       } catch (err) {
         if (cancelled) return;
 
         setAdvanceOptions([]);
+        setAdvanceLoadError(true);
 
         if (err instanceof ApiError) {
           toast.error(err.apiMessage);
@@ -421,7 +455,7 @@ export default function NewRequestPage() {
     return () => {
       cancelled = true;
     };
-  }, [isReimburseType, toast]);
+  }, [isReimburseType, advanceRefresh, toast]);
 
   // Thu hồi object URL khi rời trang. Không chạy theo mỗi lần `files` đổi: trạng thái AI
   // cập nhật `files` liên tục, làm vậy sẽ thu hồi URL của ảnh vẫn đang hiển thị.
@@ -467,8 +501,8 @@ export default function NewRequestPage() {
   const aiEnabled = !!aiStatus?.enabled;
   const scanEligible =
     aiEnabled && (form.type === RequestType.EXPENSE || form.type === RequestType.REIMBURSE);
-  const linkedLocked = isReimburseType && linkedToAdvance;
-  const selectedAdvance = advanceOptions.find((a) => a.id === advanceBalanceId);
+  const selectedAdvance = loadingAdvances || advanceLoadError ? undefined : advanceOptions.find((a) => a.id === advanceBalanceId);
+  const linkedLocked = isReimburseType && linkedToAdvance && selectedAdvance != null;
 
   const markAiFilled = useCallback((fields: AiField[], filled: boolean) => {
     if (fields.length === 0) return;
@@ -703,23 +737,17 @@ export default function NewRequestPage() {
     if (item) void scanFile(item.id, item.file);
   };
 
-  const exceedsAdvance =
-    isReimburseType &&
-    selectedAdvance != null &&
-    form.amount != null &&
-    form.amount > selectedAdvance.remainingAmount;
+  const amountMessage = requestAmountError(form.type, form.amount, selectedAdvance?.remainingAmount);
 
   const handleAmountChange = (amount: number | null) => {
+    setAmountTouched(false);
     setForm((prev) => ({ ...prev, amount: amount ?? undefined }));
     markAiFilled(["amount"], false);
     if (fieldErrors.amount) setFieldErrors((prev) => ({ ...prev, amount: undefined }));
   };
 
   const handleAmountBlur = () => {
-    const amt = form.amount;
-    if (amt !== undefined && amt < 1_000) {
-      setFieldErrors((p) => ({ ...p, amount: "Số tiền tối thiểu là 1.000 ₫." }));
-    }
+    setAmountTouched(true);
   };
 
   const handleTitleBlur = () => {
@@ -751,6 +779,12 @@ export default function NewRequestPage() {
     const accepted = selected.filter(
       (file) => file.type === "application/pdf" || file.type.startsWith("image/")
     );
+    event.target.value = "";
+    const limitError = attachmentLimits && attachmentLimitError([...files.map(item => item.file), ...accepted], attachmentLimits);
+    if (limitError) {
+      toast.error(limitError);
+      return;
+    }
 
     const mapped = accepted.map((file) => ({
       id: `${file.name}-${file.lastModified}-${Math.random().toString(16).slice(2)}`,
@@ -761,7 +795,6 @@ export default function NewRequestPage() {
 
     setFiles((prev) => [...prev, ...mapped]);
 
-    event.target.value = "";
   };
 
   const removeFile = (id: string) => {
@@ -778,7 +811,10 @@ export default function NewRequestPage() {
         [RequestType.ADVANCE, RequestType.EXPENSE, RequestType.REIMBURSE] as const,
         { error: "Vui lòng chọn loại yêu cầu." }
       ),
-      amount: z.number({ error: "Vui lòng nhập số tiền hợp lệ." }).min(1_000, "Số tiền tối thiểu là 1.000 ₫."),
+      amount: z.number({ error: "Vui lòng nhập số tiền hợp lệ." }).superRefine((amount, ctx) => {
+        const message = requestAmountError(form.type, amount, selectedAdvance?.remainingAmount);
+        if (message) ctx.addIssue({ code: "custom", message });
+      }),
       title: z.string().min(3, "Tiêu đề cần ít nhất 3 ký tự.").max(200, "Tiêu đề quá dài."),
       description: z.string().min(10, "Mô tả cần ít nhất 10 ký tự.").max(1000, "Mô tả không được vượt quá 1.000 ký tự."),
       projectId: isProjectBasedType
@@ -819,7 +855,7 @@ export default function NewRequestPage() {
       return false;
     }
 
-    if (isReimburseType && !advanceBalanceId) {
+    if (isReimburseType && !selectedAdvance) {
       setFieldErrors((prev) => ({
         ...prev,
         advanceBalanceId: "Vui lòng chọn khoản tạm ứng cần quyết toán.",
@@ -846,6 +882,15 @@ export default function NewRequestPage() {
     setSubmitting(true);
 
     try {
+      if (files.length > 0) {
+        const limits = await loadAttachmentLimits();
+        setAttachmentLimits(limits);
+        const limitError = attachmentLimitError(files.map(item => item.file), limits);
+        if (limitError) {
+          toast.error(limitError);
+          return;
+        }
+      }
       const uploadedFiles = await uploadAttachments(files);
 
       const descriptionParts = [
@@ -871,6 +916,7 @@ export default function NewRequestPage() {
     } catch (err) {
       if (err instanceof ApiError) {
         toast.error(err.apiMessage);
+        if (isReimburseType && [400, 409, 422].includes(err.status)) setAdvanceRefresh(value => value + 1);
       } else if (err instanceof Error) {
         toast.error(err.message);
       } else {
@@ -1016,15 +1062,16 @@ export default function NewRequestPage() {
                 className={`w-full px-4 py-3 rounded-2xl border bg-white text-slate-900 disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-teal-500/40 ${fieldErrors.advanceBalanceId ? "border-rose-300" : "border-slate-200"}`}
               >
                 <option value="">
-                  {loadingAdvances ? "Đang tải..." : advanceOptions.length === 0 ? "Không có khoản tạm ứng còn dư" : "Chọn khoản tạm ứng"}
+                  {loadingAdvances ? "Đang tải..." : advanceLoadError ? "Chưa tải được khoản tạm ứng" : advanceOptions.length === 0 ? "Không có khoản tạm ứng còn dư" : "Chọn khoản tạm ứng"}
                 </option>
                 {advanceOptions.map((opt) => (
                   <option key={opt.id} value={opt.id}>
-                    {opt.requestCode} — còn {new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(opt.remainingAmount)}
+                    {opt.requestCode} — còn {formatRequestAmount(opt.remainingAmount)}
                     {opt.status === "PARTIALLY_SETTLED" ? " (đã quyết toán một phần)" : ""}
                   </option>
                 ))}
               </select>
+              <button type="button" disabled={loadingAdvances} onClick={() => setAdvanceRefresh(value => value + 1)} className="mt-2 text-sm font-medium text-blue-700 hover:underline">Cập nhật số dư tạm ứng</button>
               {fieldErrors.advanceBalanceId && (
                 <p className="text-xs text-rose-600 mt-1">{fieldErrors.advanceBalanceId}</p>
               )}
@@ -1144,7 +1191,7 @@ export default function NewRequestPage() {
               className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-500 file:cursor-pointer cursor-pointer"
             />
             <p className="text-xs text-slate-500 mt-2">
-              Hỗ trợ nhiều file. Định dạng: JPG, PNG, PDF.
+              JPG, PNG, PDF{attachmentLimits && ` · Tối đa ${attachmentLimits.maxCount} tệp, ${attachmentLimits.maxSizeMb} MB mỗi tệp`}.
             </p>
           </div>
 
@@ -1241,21 +1288,14 @@ export default function NewRequestPage() {
             <label className="block text-sm font-medium text-slate-600 mb-2">
               Số tiền (VND){aiFilled.has("amount") && <AiFilledBadge kind="ai" />}
             </label>
-            <CurrencyInput
-              value={form.amount ?? null}
+            <RequestAmountInput
+              amount={form.amount}
+              type={form.type}
+              remaining={selectedAdvance?.remainingAmount}
               onChange={handleAmountChange}
               onBlur={handleAmountBlur}
-              placeholder="Nhập số tiền"
-              error={fieldErrors.amount}
+              error={amountTouched || fieldErrors.amount ? amountMessage : undefined}
             />
-            {!fieldErrors.amount && (
-              <p className="text-xs text-slate-500 mt-1">{form.amount ? `Giá trị: ${formatCurrency(form.amount)}` : ""}</p>
-            )}
-            {exceedsAdvance && selectedAdvance && (
-              <p className="text-xs text-amber-700 mt-1">
-                ⚠ Vượt số còn lại của khoản tạm ứng ({formatCurrency(selectedAdvance.remainingAmount)}). Quyết toán không được lớn hơn số còn lại.
-              </p>
-            )}
           </div>
 
           <div>

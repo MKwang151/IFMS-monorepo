@@ -1,6 +1,6 @@
 "use client";
 import { CurrencyInput } from "@/components/ui/currency-input";
-import { formatCurrency } from "@/lib/format";
+import { formatExactCurrency as formatCurrency } from "@/lib/format";
 export type DocumentVerificationDraft = {
   fileId: number; fileName: string; issuerCode: string; documentNumber: string; documentDate: string;
   totalAmount: number | null; allocatedAmount: number | null;
@@ -27,8 +27,8 @@ export function FinancialDocumentEditor({ documents, amount, onChange }: {
       <h3 className="break-words text-sm font-semibold text-slate-800">{doc.fileName}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {(["issuerCode", "documentNumber", "documentDate"] as const).map((key) => <label key={key} className="grid gap-1 text-xs text-slate-500">{key === "issuerCode" ? "Mã nhà cung cấp / MST" : key === "documentNumber" ? "Số chứng từ" : "Ngày chứng từ"}<input type={key === "documentDate" ? "date" : "text"} maxLength={100} value={doc[key]} onChange={e => update(index, { [key]: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm" /></label>)}
-        <label className="grid gap-1 text-xs text-slate-500">Tổng tiền chứng từ<CurrencyInput value={doc.totalAmount} onChange={value => update(index, { totalAmount: value })} /></label>
-        <label className="grid gap-1 text-xs text-slate-500">Số tiền dùng cho yêu cầu này<CurrencyInput value={doc.allocatedAmount} onChange={value => update(index, { allocatedAmount: value })} /></label>
+        <label className="grid gap-1 text-xs text-slate-500">Tổng tiền chứng từ<CurrencyInput value={doc.totalAmount} allowDecimals={!Number.isInteger(amount)} onChange={value => update(index, { totalAmount: value })} /></label>
+        <label className="grid gap-1 text-xs text-slate-500">Số tiền dùng cho yêu cầu này<CurrencyInput value={doc.allocatedAmount} allowDecimals={!Number.isInteger(amount)} onChange={value => update(index, { allocatedAmount: value })} /></label>
       </div>
     </div>)}
     <p className={`text-xs font-semibold ${validDocumentAllocation(documents, amount) ? "text-emerald-700" : "text-amber-800"}`}>Đã phân bổ: {formatCurrency(documents.reduce((sum, doc) => sum + (doc.allocatedAmount ?? 0), 0))} / {formatCurrency(amount)}</p>

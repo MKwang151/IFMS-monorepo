@@ -3,7 +3,9 @@
 import React, { use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
-import { formatCurrency, formatDate, formatDateTime, parseApiDate } from "@/lib/format";
+import { RequestAmountInput } from "@/components/ui/request-amount-input";
+import { formatRequestAmount, requestAmountError } from "@/lib/request-amount";
+import { formatDate, formatDateTime, parseApiDate } from "@/lib/format";
 import {
   RequestStatusBadge,
   RequestTypeBadge,
@@ -15,6 +17,7 @@ import {
   RequestAction,
   RequestDetailResponse,
   RequestStatus,
+  RequestType,
   UpdateRequestBody,
 } from "@/types";
 
@@ -63,13 +66,21 @@ function parseDescription(description: string | null): ParsedDescription {
 
 function composeDescription(input: ParsedDescription): string {
   const rows = [
-    `Tiêu đề: ${input.title.trim()}`,
-    `Ngày chi tiêu: ${input.expenseDate.trim()}`,
+    input.title.trim() && `Tiêu đề: ${input.title.trim()}`,
+    input.expenseDate.trim() && `Ngày chi tiêu: ${input.expenseDate.trim()}`,
     input.body.trim(),
   ].filter((line) => Boolean(line && line.trim()));
 
   return rows.join("\n");
 }
+
+const completionByType: Record<RequestType, string> = {
+  [RequestType.ADVANCE]: "Tiền tạm ứng đã được ghi có vào ví cá nhân",
+  [RequestType.EXPENSE]: "Khoản hoàn chi đã được ghi có vào ví cá nhân",
+  [RequestType.REIMBURSE]: "Đã ghi nhận chứng từ và giảm dư tạm ứng",
+  [RequestType.PROJECT_TOPUP]: "Dự án đã nhận vốn từ phòng ban",
+  [RequestType.DEPARTMENT_TOPUP]: "Phòng ban đã nhận ngân sách",
+};
 
 function buildTimelineRows(request: RequestDetailResponse): TimelineRow[] {
   const rows: TimelineRow[] = [
@@ -84,21 +95,18 @@ function buildTimelineRows(request: RequestDetailResponse): TimelineRow[] {
   const sortedTimeline = [...request.timeline].sort(
     (a, b) => (parseApiDate(a.createdAt)?.getTime() ?? 0) - (parseApiDate(b.createdAt)?.getTime() ?? 0),
   );
+  const actionTitles: Record<RequestAction, string> = {
+    [RequestAction.APPROVE]: "Đã duyệt",
+    [RequestAction.REJECT]: "Đã từ chối",
+    [RequestAction.PAYOUT]: completionByType[request.type],
+    [RequestAction.REVERSE]: "Đã đảo nghiệp vụ",
+    [RequestAction.VERIFY]: "Kế toán đã xác nhận chứng từ",
+    [RequestAction.CANCEL]: "Đã hủy yêu cầu",
+  };
 
   sortedTimeline.forEach((entry) => {
     rows.push({
-      title:
-        entry.action === RequestAction.APPROVE
-          ? "Đã duyệt"
-          : entry.action === RequestAction.REJECT
-            ? "Đã từ chối"
-          : entry.action === RequestAction.PAYOUT
-              ? "Đã chi tiền"
-              : entry.action === RequestAction.VERIFY
-                ? "Kế toán đã xác nhận chứng từ"
-              : entry.action === RequestAction.CANCEL
-                ? "Đã hủy yêu cầu"
-                : entry.action,
+      title: actionTitles[entry.action] ?? entry.action,
       subtitle: `${entry.actorName}${entry.comment ? ` • ${entry.comment}` : ""}`,
       time: formatDateTime(entry.createdAt),
       tone:
@@ -113,7 +121,8 @@ function buildTimelineRows(request: RequestDetailResponse): TimelineRow[] {
   switch (request.status) {
     case RequestStatus.PENDING:
       rows.push({
-        title: "Đang chờ Trưởng nhóm duyệt",
+        title: request.type === RequestType.PROJECT_TOPUP ? "Đang chờ Trưởng phòng duyệt"
+          : request.type === RequestType.DEPARTMENT_TOPUP ? "Đang chờ CFO duyệt" : "Đang chờ Trưởng nhóm duyệt",
         subtitle: "Chưa có quyết định phê duyệt",
         time: "Hiện tại",
         tone: "current",
@@ -122,7 +131,8 @@ function buildTimelineRows(request: RequestDetailResponse): TimelineRow[] {
     case RequestStatus.APPROVED_BY_TEAM_LEADER:
       rows.push({
         title: "Trưởng nhóm đã duyệt",
-        subtitle: "Đang chờ Accountant xử lý giải ngân",
+        subtitle: request.type === RequestType.ADVANCE ? "Đang chờ Kế toán giải ngân tạm ứng"
+          : "Đang chờ Kế toán kiểm tra chứng từ",
         time: "Hiện tại",
         tone: "current",
       });
@@ -154,9 +164,17 @@ function buildTimelineRows(request: RequestDetailResponse): TimelineRow[] {
     case RequestStatus.PAID:
       rows.push({
         title: "Yêu cầu đã xử lý đầy đủ",
-        subtitle: "Khoản tiền đã được chi",
+        subtitle: completionByType[request.type],
         time: "Hiện tại",
         tone: "done",
+      });
+      break;
+    case RequestStatus.REVERSED:
+      rows.push({
+        title: "Nghiệp vụ đã được đảo",
+        subtitle: "Yêu cầu đã kết thúc sau khi ghi nhận nghiệp vụ đảo",
+        time: "Hiện tại",
+        tone: "cancelled",
       });
       break;
     case RequestStatus.REJECTED:
@@ -245,7 +263,9 @@ export default function RequestDetailPage({ params }: PageProps) {
     onConfirm: () => void;
   }>({ open: false, message: "", onConfirm: () => {} });
 
-  const [editAmount, setEditAmount] = useState("");
+  const [editAmount, setEditAmount] = useState<number | null>(null);
+  const [originalEditAmount, setOriginalEditAmount] = useState<number | null>(null);
+  const [refreshingBalance, setRefreshingBalance] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editExpenseDate, setEditExpenseDate] = useState("");
   const [editDescription, setEditDescription] = useState("");
@@ -303,12 +323,30 @@ export default function RequestDetailPage({ params }: PageProps) {
   );
 
   const canEditOrCancel = request?.status === RequestStatus.PENDING;
+  const amountChanged = editAmount !== originalEditAmount;
+  const remaining = refreshingBalance ? null : request?.advanceRemainingAmount;
+  const editAmountError = amountChanged ? requestAmountError(request?.type, editAmount, remaining) : undefined;
+
+  const refreshBalance = async () => {
+    setRefreshingBalance(true);
+    try {
+      const response = await api.get<RequestDetailResponse>(`/api/v1/requests/${id}`, { cache: "no-store" });
+      setRequest(response.data);
+      if (response.data.status !== RequestStatus.PENDING) setEditing(false);
+    } catch {
+      setRequest(current => current && { ...current, advanceRemainingAmount: null });
+      toast.error("Không thể cập nhật số dư tạm ứng. Vui lòng thử lại.");
+    } finally {
+      setRefreshingBalance(false);
+    }
+  };
 
   const openEdit = () => {
     if (!request) return;
 
     const parsedLocal = parseDescription(request.description);
-    setEditAmount(String(request.amount));
+    setEditAmount(request.amount);
+    setOriginalEditAmount(request.amount);
     setEditTitle(parsedLocal.title);
     setEditExpenseDate(parsedLocal.expenseDate);
     setEditDescription(parsedLocal.body);
@@ -319,13 +357,12 @@ export default function RequestDetailPage({ params }: PageProps) {
     e.preventDefault();
     if (!request) return;
 
-    const amountNumber = Number(editAmount.replace(/\D/g, ""));
-    if (!amountNumber || amountNumber <= 0) {
-      toast.error("Số tiền cập nhật không hợp lệ.");
+    if (editAmountError) {
+      toast.error(editAmountError);
       return;
     }
 
-    if (!editTitle.trim()) {
+    if (parsed.title && !editTitle.trim()) {
       toast.error("Vui lòng nhập tiêu đề.");
       return;
     }
@@ -335,7 +372,7 @@ export default function RequestDetailPage({ params }: PageProps) {
       return;
     }
 
-    if (!editExpenseDate.trim()) {
+    if (parsed.expenseDate && !editExpenseDate.trim()) {
       toast.error("Vui lòng chọn ngày chi tiêu.");
       return;
     }
@@ -347,15 +384,8 @@ export default function RequestDetailPage({ params }: PageProps) {
     });
 
     const updateBody: UpdateRequestBody = {
-      amount: amountNumber,
+      ...(amountChanged && editAmount != null ? { amount: editAmount } : {}),
       description: mergedDescription,
-      attachments: request.attachments.map((file) => ({
-        fileName: file.fileName,
-        cloudinaryPublicId: file.cloudinaryPublicId || undefined,
-        url: file.url,
-        fileType: file.fileType,
-        size: file.size,
-      })),
     };
 
     setActionLoading(true);
@@ -371,6 +401,7 @@ export default function RequestDetailPage({ params }: PageProps) {
     } catch (err) {
       if (err instanceof ApiError) {
         toast.error(err.apiMessage);
+        if (amountChanged && request.type === RequestType.REIMBURSE && [400, 409, 422].includes(err.status)) await refreshBalance();
       } else {
         toast.error("Không thể cập nhật yêu cầu. Vui lòng thử lại.");
       }
@@ -490,7 +521,7 @@ export default function RequestDetailPage({ params }: PageProps) {
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <p className="text-xs text-slate-500">Số tiền đề nghị</p>
-            <p className="mt-2 text-xl font-bold text-slate-900">{formatCurrency(request.amount)}</p>
+            <p className="mt-2 text-xl font-bold text-slate-900">{formatRequestAmount(request.amount)}</p>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <p className="mb-2 text-xs text-slate-500">Loại yêu cầu</p>
@@ -568,6 +599,18 @@ export default function RequestDetailPage({ params }: PageProps) {
                       <p className="text-xs text-slate-500 mt-1">
                         {file.fileType} • {formatAttachmentSize(file.size)}
                       </p>
+                      {file.receiptScan && (
+                        <div className="mt-1 text-xs text-slate-600">
+                          <p>Kết quả quét{file.receiptScan.invoiceNumber && ` · Hóa đơn ${file.receiptScan.invoiceNumber}`}
+                            {file.receiptScan.totalAmount != null && ` · ${file.receiptScan.totalAmount.toLocaleString("vi-VN")} ${file.receiptScan.currency ?? ""}`}</p>
+                          {file.receiptScan.warnings.includes("RECEIPT_REUSED") && (
+                            <p className="text-amber-700">Chứng từ này đã xuất hiện ở yêu cầu khác.</p>
+                          )}
+                          {file.receiptScan.warnings.includes("RECEIPT_AMOUNT_MISMATCH") && (
+                            <p className="text-amber-700">Số tiền yêu cầu khác tổng tiền trên chứng từ.</p>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <a
@@ -664,22 +707,15 @@ export default function RequestDetailPage({ params }: PageProps) {
 
             <form onSubmit={handleUpdate} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-600 mb-2">
+                <label htmlFor="edit-request-amount" className="block text-sm font-medium text-slate-600 mb-2">
                   Số tiền
                 </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={
-                    editAmount
-                      ? formatCurrency(Number(editAmount.replace(/\D/g, "")))
-                      : ""
-                  }
-                  onChange={(e) =>
-                    setEditAmount(e.target.value.replace(/\D/g, ""))
-                  }
-                  className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-                />
+                <RequestAmountInput id="edit-request-amount" type={request.type} amount={editAmount}
+                  remaining={remaining} onChange={setEditAmount} error={editAmountError} />
+                {request.type === RequestType.REIMBURSE && (
+                  <button type="button" disabled={refreshingBalance || actionLoading} onClick={() => void refreshBalance()}
+                    className="mt-1 text-sm font-medium text-blue-700 hover:underline">{refreshingBalance ? "Đang cập nhật…" : "Cập nhật số dư tạm ứng"}</button>
+                )}
               </div>
 
               <div>

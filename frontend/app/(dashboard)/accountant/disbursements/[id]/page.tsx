@@ -5,7 +5,6 @@ import Link from "next/link";
 import React, { use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
-import { useToast } from "@/contexts/toast-context";
 import {
   DisburseBody,
   DisburseResponse,
@@ -16,7 +15,7 @@ import {
   RequestType,
   VerifyPinResponse,
 } from "@/types";
-import { formatCurrency, formatDateTime } from "@/lib/format";
+import { formatExactCurrency as formatCurrency, formatDateTime } from "@/lib/format";
 import { isAccountantQueueStatus } from "@/lib/adapters/request-status";
 
 interface DisbursementBudgetScope {
@@ -47,6 +46,37 @@ interface PageProps {
 
 // DisburseResponse v3.0: id, requestCode, status, transactionCode, amount, disbursedAt
 type DisburseSuccessView = DisburseResponse;
+
+const accountantActions = {
+  settle: {
+    title: "Ghi nhận quyết toán tạm ứng",
+    instructions: "Xác nhận bằng PIN để ghi nhận chi phí theo chứng từ và giảm số dư tạm ứng tương ứng. Số dư ví nhân viên giữ nguyên.",
+    note: "Ghi chú quyết toán (không bắt buộc)",
+    button: "Ghi nhận quyết toán",
+    progress: "Đang ghi nhận quyết toán...",
+  },
+  verify: {
+    title: "Xác nhận chứng từ hoàn chi",
+    instructions: "Nhập mã PIN để xác nhận chứng từ hợp lệ và ghi nhận chi phí.",
+    note: "Ghi chú xác nhận chứng từ (không bắt buộc)",
+    button: "Xác nhận chứng từ",
+    progress: "Đang xác nhận chứng từ...",
+  },
+  pay: {
+    title: "Thanh toán hoàn chi",
+    instructions: "Nhập mã PIN để chuyển khoản hoàn chi đã được xác nhận.",
+    note: "Ghi chú thanh toán (không bắt buộc)",
+    button: "Thanh toán",
+    progress: "Đang thanh toán...",
+  },
+  advance: {
+    title: "Xác nhận giải ngân tạm ứng",
+    instructions: "Nhập mã PIN để xác nhận giải ngân tạm ứng.",
+    note: "Ghi chú thanh toán (không bắt buộc)",
+    button: "Giải ngân",
+    progress: "Đang thanh toán...",
+  },
+};
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -142,10 +172,11 @@ export default function AccountantDisbursementDetailPage({
 }: PageProps) {
   const router = useRouter();
   const { id } = use(params);
-  const toast = useToast();
 
   const [detail, setDetail] = useState<DisbursementDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reload, setReload] = useState(0);
 
   const [budgetContext, setBudgetContext] = useState<DisbursementBudgetContext | null>(null);
   const [budgetContextOpen, setBudgetContextOpen] = useState(false);
@@ -177,6 +208,8 @@ export default function AccountantDisbursementDetailPage({
 
     const loadDetail = async () => {
       setLoading(true);
+      setLoadError("");
+      let openingHistory = false;
 
       try {
         const res = await api.get<DisbursementDetailResponse>(
@@ -190,13 +223,27 @@ export default function AccountantDisbursementDetailPage({
 
         setDetail(null);
 
-        if (err instanceof ApiError) {
-          toast.error(err.apiMessage);
+        if (err instanceof ApiError && err.status === 404) {
+          try {
+            const sourcePath = `/accountant/ledger/sources/requests/${id}`;
+            const { data } = await api.get<{ type: string; status: string; approvedAmount?: number }>(`/api/v1${sourcePath}`);
+            if (cancelled) return;
+            const wasProcessed = data.status === "PAID" || data.status === "REVERSED"
+              || (data.status === "REJECTED" && Number(data.approvedAmount) > 0);
+            if (["ADVANCE", "EXPENSE", "REIMBURSE"].includes(data.type) && wasProcessed) {
+              openingHistory = true;
+              const journals = `/accountant/ledger?tab=journal&requestId=${encodeURIComponent(id)}`;
+              router.replace(`${sourcePath}?returnTo=${encodeURIComponent(journals)}`);
+            }
+          } catch (sourceError) {
+            if (!cancelled && !(sourceError instanceof ApiError && sourceError.status === 404))
+              setLoadError(sourceError instanceof ApiError ? sourceError.apiMessage : "Không thể tải hồ sơ nguồn.");
+          }
         } else {
-          toast.error("Không thể tải dữ liệu giải ngân.");
+          setLoadError(err instanceof ApiError ? err.apiMessage : "Không thể tải dữ liệu giải ngân.");
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !openingHistory) setLoading(false);
       }
     };
 
@@ -205,7 +252,7 @@ export default function AccountantDisbursementDetailPage({
     return () => {
       cancelled = true;
     };
-  }, [id, toast]);
+  }, [id, reload, router]);
 
   const canProcessDisbursement = useMemo(
     () => (detail ? isAccountantQueueStatus(detail.status) : false),
@@ -217,6 +264,11 @@ export default function AccountantDisbursementDetailPage({
   const isVerifyingExpense = Boolean(
     detail?.type === RequestType.EXPENSE && detail.status === RequestStatus.APPROVED_BY_TEAM_LEADER,
   );
+  const isSettlement = detail?.type === RequestType.REIMBURSE;
+  const action = isSettlement ? accountantActions.settle
+    : isVerifyingExpense ? accountantActions.verify
+    : isVerifiedExpenseWaitingForPayment ? accountantActions.pay : accountantActions.advance;
+  const rejectLabel = isSettlement ? "Từ chối quyết toán" : "Từ chối giải ngân";
   const tlApprovalEntry = useMemo(() => {
     if (!detail) return null;
 
@@ -292,7 +344,7 @@ export default function AccountantDisbursementDetailPage({
   async function handleDisburse() {
     if (!detail) return;
     if (!canProcessDisbursement) {
-      setPinError("Yêu cầu không còn ở trạng thái chờ giải ngân.");
+      setPinError(isSettlement ? "Yêu cầu không còn ở trạng thái chờ quyết toán." : "Yêu cầu không còn ở trạng thái chờ giải ngân.");
       return;
     }
     if (detail && !isVerifiedExpenseWaitingForPayment && (detail.type === "EXPENSE" || detail.type === "REIMBURSE")
@@ -372,7 +424,7 @@ export default function AccountantDisbursementDetailPage({
       if (err instanceof ApiError) {
         setRejectError(err.apiMessage);
       } else {
-        setRejectError("Không thể từ chối giải ngân, vui lòng thử lại.");
+        setRejectError(`Không thể ${rejectLabel.toLocaleLowerCase("vi")}, vui lòng thử lại.`);
       }
     } finally {
       setRejectSubmitting(false);
@@ -426,7 +478,8 @@ export default function AccountantDisbursementDetailPage({
           Quay lại danh sách
         </Link>
         <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-slate-500">
-          Không tìm thấy yêu cầu giải ngân.
+          {loadError ? <p role="alert">{loadError} <button type="button" className="ml-2 underline" onClick={() => setReload(value => value + 1)}>Thử lại</button></p>
+            : "Không tìm thấy yêu cầu giải ngân."}
         </div>
       </div>
     );
@@ -437,9 +490,9 @@ export default function AccountantDisbursementDetailPage({
       <section className="overflow-hidden rounded-3xl border border-blue-200 bg-linear-to-br from-blue-700 via-blue-600 to-indigo-700 text-white shadow-xl shadow-blue-900/10">
         <div className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-100">Hồ sơ giải ngân · {getTypeLabel(detail.type)}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-100">{isSettlement ? "Hồ sơ quyết toán tạm ứng" : `Hồ sơ giải ngân · ${getTypeLabel(detail.type)}`}</p>
             <h1 className="mt-2 break-all font-mono text-2xl font-bold tracking-tight sm:text-3xl">{detail.requestCode}</h1>
-            <p className="mt-2 text-sm text-blue-100">Yêu cầu tạo lúc {formatDateTime(detail.createdAt)} · Người nhận: {detail.requester.fullName}</p>
+            <p className="mt-2 text-sm text-blue-100">Yêu cầu tạo lúc {formatDateTime(detail.createdAt)} · {isSettlement ? "Người quyết toán" : "Người nhận"}: {detail.requester.fullName}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <span className="rounded-full border border-white/25 bg-white/10 px-3.5 py-1.5 text-sm font-semibold">{processingStatusLabel}</span>
@@ -486,7 +539,7 @@ export default function AccountantDisbursementDetailPage({
           </section>
 
           <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-            <SectionHeading number="2" title="Thông tin người nhận" description="Đối chiếu người thụ hưởng và tài khoản nhận tiền." />
+            <SectionHeading number="2" title={isSettlement ? "Nhân viên quyết toán" : "Thông tin người nhận"} description={isSettlement ? "Đối chiếu thông tin nhân viên đã nhận tạm ứng." : "Đối chiếu người thụ hưởng và tài khoản nhận tiền."} />
             <div className="space-y-4 p-5">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-full border border-slate-200 bg-white text-slate-900 flex items-center justify-center text-sm font-semibold">
@@ -504,16 +557,11 @@ export default function AccountantDisbursementDetailPage({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <InfoCard label="Ngân hàng" value={detail.requester.bankName} />
-              <InfoCard
-                label="Số tài khoản"
-                value={detail.requester.bankAccountNum}
-                mono
-              />
-              <InfoCard
-                label="Chủ tài khoản"
-                value={detail.requester.bankAccountOwner}
-              />
+              {!isSettlement && <>
+                <InfoCard label="Ngân hàng" value={detail.requester.bankName} />
+                <InfoCard label="Số tài khoản" value={detail.requester.bankAccountNum} mono />
+                <InfoCard label="Chủ tài khoản" value={detail.requester.bankAccountOwner} />
+              </>}
               <InfoCard
                 label="Chức danh"
                 value={detail.requester.jobTitle ?? "—"}
@@ -622,10 +670,10 @@ export default function AccountantDisbursementDetailPage({
           </section>
 
           <section className="order-1 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-            <SectionHeading number="5" title={!canProcessDisbursement ? processingStatusLabel : isVerifyingExpense ? "Xác nhận chứng từ hoàn chi" : isVerifiedExpenseWaitingForPayment ? "Thanh toán hoàn chi" : "Xác nhận giải ngân tạm ứng"} description="Nhập PIN sau khi đối chiếu thông tin và chứng từ liên quan." />
+            <SectionHeading number="5" title={canProcessDisbursement ? action.title : processingStatusLabel} description="Nhập PIN sau khi đối chiếu thông tin và chứng từ liên quan." />
             <div className="space-y-4 p-5">
             <p className="text-sm text-slate-500">
-              {!canProcessDisbursement ? "Yêu cầu này đã kết thúc; không cần thao tác thêm." : isVerifyingExpense ? "Nhập mã PIN để xác nhận chứng từ hợp lệ và ghi nhận chi phí." : isVerifiedExpenseWaitingForPayment ? "Nhập mã PIN để chuyển khoản hoàn chi đã được xác nhận." : "Nhập mã PIN để xác nhận giải ngân tạm ứng."}
+              {canProcessDisbursement ? action.instructions : "Yêu cầu này đã kết thúc; không cần thao tác thêm."}
             </p>
 
             <div
@@ -649,7 +697,7 @@ export default function AccountantDisbursementDetailPage({
                 value={disburseNote}
                 onChange={(event) => setDisburseNote(event.target.value)}
                 disabled={!canProcessDisbursement || submitting}
-                placeholder={isVerifyingExpense ? "Ghi chú xác nhận chứng từ (không bắt buộc)" : "Ghi chú thanh toán (không bắt buộc)"}
+                placeholder={action.note}
                 className="mt-3 w-full px-4 py-2.5 rounded-2xl border border-slate-200 bg-white text-slate-900 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500/40 disabled:opacity-50"
               />
               {pinError && (
@@ -667,10 +715,8 @@ export default function AccountantDisbursementDetailPage({
               {!canProcessDisbursement ? processingStatusLabel : disburseStage === "verifying"
                 ? "Đang xác thực PIN..."
                 : disburseStage === "disbursing"
-                  ? isVerifyingExpense ? "Đang xác nhận chứng từ..." : "Đang thanh toán..."
-                  : isVerifyingExpense ? `Xác nhận chứng từ ${formatCurrency(detail.approvedAmount)}`
-                    : isVerifiedExpenseWaitingForPayment ? `Thanh toán ${formatCurrency(detail.approvedAmount)}`
-                      : `Giải ngân ${formatCurrency(detail.approvedAmount)}`}
+                  ? action.progress
+                  : `${action.button} ${formatCurrency(detail.approvedAmount)}`}
             </button>
 
             {canProcessDisbursement && !isVerifiedExpenseWaitingForPayment && (
@@ -683,7 +729,7 @@ export default function AccountantDisbursementDetailPage({
                 }}
                 className="w-full px-4 py-3 rounded-2xl border border-rose-300 text-rose-700 hover:bg-rose-50 text-sm font-semibold transition-colors"
               >
-                Từ chối giải ngân
+                {rejectLabel}
               </button>
             )}
             </div>
@@ -758,7 +804,7 @@ export default function AccountantDisbursementDetailPage({
 
           <div className="absolute inset-x-0 top-10 mx-auto w-[calc(100%-2rem)] max-w-xl rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
             <h3 className="text-xl font-bold text-slate-900">
-              Từ chối giải ngân - {detail.requestCode}
+              {rejectLabel} - {detail.requestCode}
             </h3>
 
             <div>
@@ -846,11 +892,12 @@ export default function AccountantDisbursementDetailPage({
                 </svg>
               </span>
               <h3 className="text-xl font-bold text-slate-900">
-                Giao dịch đã được xử lý thành công
+                {isSettlement ? "Đã ghi nhận quyết toán tạm ứng" : "Giao dịch đã được xử lý thành công"}
               </h3>
             </div>
 
             <div className="space-y-2 rounded-2xl border border-slate-200 bg-blue-50 p-4">
+              {isSettlement && <p className="text-sm text-slate-600">Đã ghi chi phí và giảm số dư tạm ứng cho phiếu <strong>{successData.requestCode}</strong>. Số dư ví nhân viên giữ nguyên.</p>}
               {successData.transactionCode && <p className="text-sm text-slate-600">
                 Mã giao dịch:{" "}
                 <span className="font-mono text-slate-900">
@@ -858,7 +905,7 @@ export default function AccountantDisbursementDetailPage({
                 </span>
               </p>}
               <p className="text-sm text-slate-600">
-                Số tiền:{" "}
+                {isSettlement ? "Số tiền quyết toán" : "Số tiền"}:{" "}
                 <span className="font-semibold text-emerald-700">
                   {formatCurrency(successData.amount)}
                 </span>

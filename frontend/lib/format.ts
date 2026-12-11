@@ -12,6 +12,14 @@ export function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
+const exactCurrency = new Intl.NumberFormat("vi-VN", {
+  style: "currency", currency: "VND", minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
+
+export function formatExactCurrency(amount: number): string {
+  return Number.isFinite(amount) ? exactCurrency.format(amount) : "—";
+}
+
 /** Formats a raw digit string (from amount inputs) as "1.000.000". */
 export function formatInputAmount(raw: string): string {
   if (!raw) return "";

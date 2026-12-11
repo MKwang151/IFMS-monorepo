@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useWallet } from "@/contexts/wallet-context";
 import { useToast } from "@/contexts/toast-context";
 import { ApiError, api } from "@/lib/api-client";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/format";
+import { formatRequestAmount } from "@/lib/request-amount";
 import type { AdvanceBalanceItem, AdvanceReturnResponse } from "@/types";
 
 export default function EmployeeAdvancesPage() {
@@ -65,7 +66,7 @@ export default function EmployeeAdvancesPage() {
         `/api/v1/requests/my-advance-balances/${selected.id}/return`,
         { amount: parsedAmount, note: note.trim() || undefined, idempotencyKey: returnOperation.current.key },
       );
-      toast.success(`Đã hoàn ${formatCurrency(response.data.returnedAmount)} về quỹ dự án. Mã giao dịch: ${response.data.transactionCode}`);
+      toast.success(`Đã hoàn ${formatRequestAmount(response.data.returnedAmount)} về quỹ dự án. Mã giao dịch: ${response.data.transactionCode}`);
       returnOperation.current = null;
       setSelected(null);
       setAmount("");
@@ -100,7 +101,7 @@ export default function EmployeeAdvancesPage() {
         </div>
         <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-5 shadow-sm">
           <p className="text-sm text-blue-800">Tổng còn phải quyết toán</p>
-          <p className="mt-2 text-2xl font-bold text-blue-900">{loading ? "Đang tải…" : formatCurrency(totalOutstanding)}</p>
+          <p className="mt-2 text-2xl font-bold text-blue-900">{loading ? "Đang tải…" : formatRequestAmount(totalOutstanding)}</p>
         </div>
       </section>
 
@@ -126,8 +127,8 @@ export default function EmployeeAdvancesPage() {
                 <div><p className="text-xs text-slate-500">Mã tạm ứng</p><p className="mt-1 font-mono text-sm font-bold text-blue-700">{item.requestCode}</p></div>
                 <div><p className="text-xs text-slate-500">Dự án / giai đoạn</p><p className="mt-1 text-sm font-semibold text-slate-800">{item.projectName || "Không có dự án"}</p><p className="text-xs text-slate-500">{item.phaseName || "Chưa xác định giai đoạn"}</p></div>
                 <div><p className="text-xs text-slate-500">Ngày giải ngân</p><p className="mt-1 text-sm text-slate-700">{item.disbursedDate ? formatDate(item.disbursedDate) : "—"}</p></div>
-                <div><p className="text-xs text-slate-500">Đã nhận</p><p className="mt-1 text-sm font-medium text-slate-800">{formatCurrency(item.originalAmount)}</p></div>
-                <div><p className="text-xs text-slate-500">Còn phải quyết toán</p><p className="mt-1 text-sm font-bold text-blue-800">{formatCurrency(item.remainingAmount)}</p></div>
+                <div><p className="text-xs text-slate-500">Đã nhận</p><p className="mt-1 text-sm font-medium text-slate-800">{formatRequestAmount(item.originalAmount)}</p></div>
+                <div><p className="text-xs text-slate-500">Còn phải quyết toán</p><p className="mt-1 text-sm font-bold text-blue-800">{formatRequestAmount(item.remainingAmount)}</p></div>
                 <div><p className="text-xs text-slate-500">Trạng thái</p><span className="mt-1 inline-flex rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800">Đang mở</span></div>
                 <button type="button" onClick={() => { setSelected(item); setAmount(""); setNote(""); setError(null); }} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Hoàn tiền</button>
               </article>
@@ -144,7 +145,7 @@ export default function EmployeeAdvancesPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
           <section role="dialog" aria-modal="true" aria-labelledby="advance-return-title" className="w-full max-w-lg space-y-5 rounded-3xl bg-white p-6 shadow-2xl">
             <div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">Hoàn tiền thật về quỹ dự án</p><h2 id="advance-return-title" className="mt-1 text-xl font-bold text-slate-900">{selected.requestCode}</h2><p className="mt-2 text-sm leading-6 text-slate-600">Số tiền hoàn không được vượt số còn phải quyết toán và số dư khả dụng trong ví.</p></div>
-            <div className="grid grid-cols-2 gap-3 rounded-2xl bg-slate-50 p-4 text-sm"><div><p className="text-xs text-slate-500">Ví khả dụng</p><p className="mt-1 font-semibold text-slate-900">{formatCurrency(wallet?.availableBalance ?? 0)}</p></div><div><p className="text-xs text-slate-500">Còn phải quyết toán</p><p className="mt-1 font-semibold text-blue-800">{formatCurrency(selected.remainingAmount)}</p></div></div>
+            <div className="grid grid-cols-2 gap-3 rounded-2xl bg-slate-50 p-4 text-sm"><div><p className="text-xs text-slate-500">Ví khả dụng</p><p className="mt-1 font-semibold text-slate-900">{formatRequestAmount(wallet?.availableBalance ?? 0)}</p></div><div><p className="text-xs text-slate-500">Còn phải quyết toán</p><p className="mt-1 font-semibold text-blue-800">{formatRequestAmount(selected.remainingAmount)}</p></div></div>
             <label className="block text-sm font-medium text-slate-700">Số tiền muốn hoàn<input type="number" min="1" step="1" value={amount} onChange={(event) => { setAmount(event.target.value); setError(null); }} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" placeholder="Nhập số tiền" /></label>
             <label className="block text-sm font-medium text-slate-700">Ghi chú (không bắt buộc)<textarea rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} className="mt-2 w-full resize-none rounded-xl border border-slate-200 px-4 py-3 text-slate-900 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" placeholder="Ví dụ: Hoàn phần tiền chưa sử dụng" /></label>
             {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}

@@ -12,6 +12,7 @@
 
 import { z } from "zod";
 import { RequestType } from "@/types";
+import { MIN_REQUEST_AMOUNT, requestAmountError } from "./request-amount";
 
 // ─── Wallet ───────────────────────────────────────────────────
 
@@ -41,10 +42,8 @@ export const newRequestSchema = z.object({
   type: z.enum([RequestType.ADVANCE, RequestType.EXPENSE, RequestType.REIMBURSE] as const, {
     error: "Vui lòng chọn loại yêu cầu.",
   }),
-  amount: z
-    .number({ error: "Số tiền phải là số nguyên dương." })
-    .int("Số tiền phải là số nguyên.")
-    .min(1_000, "Số tiền tối thiểu là 1.000 ₫."),
+  amount: z.number({ error: "Vui lòng nhập số tiền hợp lệ." }),
+  advanceRemainingAmount: z.number().nullish(),
   description: z
     .string()
     .min(10, "Mô tả cần ít nhất 10 ký tự.")
@@ -52,6 +51,9 @@ export const newRequestSchema = z.object({
   projectId: z.number({ error: "Vui lòng chọn dự án." }).int().positive("Vui lòng chọn dự án."),
   phaseId: z.number({ error: "Vui lòng chọn phase." }).int().positive("Vui lòng chọn phase."),
   categoryId: z.number().int().positive().optional(),
+}).superRefine((value, ctx) => {
+  const message = requestAmountError(value.type, value.amount, value.advanceRemainingAmount);
+  if (message) ctx.addIssue({ code: "custom", path: ["amount"], message });
 });
 
 export type NewRequestFormData = z.infer<typeof newRequestSchema>;
@@ -62,7 +64,7 @@ export const departmentTopupSchema = z.object({
   amount: z
     .number({ error: "Số tiền phải là số nguyên dương." })
     .int("Số tiền phải là số nguyên.")
-    .min(1_000_000, "Số tiền xin cấp tối thiểu là 1.000.000 ₫."),
+    .min(MIN_REQUEST_AMOUNT, "Số tiền tối thiểu là 1.000 ₫."),
   description: z
     .string()
     .min(10, "Mô tả cần ít nhất 10 ký tự.")

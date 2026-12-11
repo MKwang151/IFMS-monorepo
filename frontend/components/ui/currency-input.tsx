@@ -6,6 +6,8 @@ interface CurrencyInputProps extends Omit<React.InputHTMLAttributes<HTMLInputEle
   value: number | null | undefined;
   onChange: (value: number | null) => void;
   error?: string;
+  allowDecimals?: boolean;
+  preserveValueOnFocus?: boolean;
   locale?: string;
   currencyLabel?: string;
 }
@@ -14,20 +16,18 @@ function digitsOnly(value: string): string {
   return value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
 }
 
-function formatValue(value: number | null | undefined, locale: string): string {
+function formatValue(value: number | null | undefined, locale: string, allowDecimals: boolean, useGrouping: boolean): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "";
-  return Math.trunc(value).toLocaleString(locale);
-}
-
-function digitsFromValue(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "";
-  return String(Math.trunc(value));
+  const amount = allowDecimals ? value : Math.trunc(value);
+  return amount.toLocaleString(locale, { useGrouping, maximumFractionDigits: allowDecimals ? 2 : 0 });
 }
 
 export function CurrencyInput({
   value,
   onChange,
   error,
+  allowDecimals = false,
+  preserveValueOnFocus = false,
   locale = "vi-VN",
   currencyLabel = "VND",
   className = "",
@@ -37,17 +37,34 @@ export function CurrencyInput({
   ...props
 }: CurrencyInputProps) {
   const [isFocused, setIsFocused] = useState(false);
-  const [draftDigits, setDraftDigits] = useState(() => digitsFromValue(value));
-  const displayValue = isFocused ? draftDigits : formatValue(value, locale);
+  const [draft, setDraft] = useState("");
+  const displayValue = isFocused ? draft : formatValue(value, locale, allowDecimals, true);
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const normalizedDigits = digitsOnly(event.target.value);
-    setDraftDigits(normalizedDigits);
-    onChange(normalizedDigits ? Number(normalizedDigits) : null);
+    if (allowDecimals) {
+      const parts = new Intl.NumberFormat(locale).formatToParts(1234.5);
+      const decimal = parts.find(part => part.type === "decimal")?.value ?? ".";
+      const group = parts.find(part => part.type === "group")?.value;
+      let raw = event.target.value;
+      if (decimal !== "." && /^\d*\.\d{0,2}$/.test(raw)) {
+        raw = raw.replace(".", decimal);
+      } else if (group) {
+        raw = raw.split(group).join("");
+      }
+      const normalized = raw.replace(decimal, ".");
+      if (!/^\d*(\.\d{0,2})?$/.test(normalized)) return;
+      setDraft(raw);
+      onChange(normalized && normalized !== "." ? Number(normalized) : null);
+      return;
+    }
+    const digits = digitsOnly(event.target.value);
+    setDraft(digits);
+    onChange(digits ? Number(digits) : null);
   };
 
   const handleFocus = (event: React.FocusEvent<HTMLInputElement>) => {
-    setDraftDigits(digitsFromValue(value));
+    // Preserve the browser selection when focus and selection arrive together.
+    setDraft(preserveValueOnFocus ? event.currentTarget.value : formatValue(value, locale, allowDecimals, false));
     setIsFocused(true);
     onFocus?.(event);
   };
@@ -63,7 +80,7 @@ export function CurrencyInput({
         <input
           {...props}
           type="text"
-          inputMode="numeric"
+          inputMode={allowDecimals ? "decimal" : "numeric"}
           disabled={disabled}
           value={displayValue}
           onChange={handleChange}

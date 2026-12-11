@@ -1,10 +1,11 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
-import { formatCurrency, formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
+import { formatRequestAmount } from "@/lib/request-amount";
 import { useToast } from "@/contexts/toast-context";
 import { useAuth } from "@/contexts/auth-context";
 import { ExcelImportPanel } from "@/components/data-exchange/excel-import-panel";
@@ -277,15 +278,15 @@ export default function RequestsPage() {
     syncUrl(filters, nextPage, fromDate, toDate);
   };
 
-  const pendingCount = summary?.totalPendingApproval ?? 0;
+  const pendingCount = summary?.pendingApproval ?? summary?.totalPendingApproval ?? summary?.totalPendingManagerApproval ?? summary?.totalPendingCfoApproval ?? 0;
   const approvedCount = summary?.totalApproved ?? 0;
   const rejectedCount = summary?.totalRejected ?? 0;
-  const totalCount =
-    (summary?.totalPendingApproval ?? 0) +
+  const totalCount = summary?.totalRequests ?? (
+    pendingCount +
     (summary?.totalApproved ?? 0) +
     (summary?.totalPaid ?? 0) +
     (summary?.totalRejected ?? 0) +
-    (summary?.totalCancelled ?? 0);
+    (summary?.totalCancelled ?? 0) + (summary?.totalVerified ?? 0) + (summary?.totalReversed ?? 0));
   const paidCount = summary?.totalPaid ?? 0;
   const cancelledCount = summary?.totalCancelled ?? 0;
   const filtered = Boolean(filters.status || filters.type || fromDate || toDate);
@@ -338,10 +339,10 @@ export default function RequestsPage() {
       </details>}
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <MetricCard label="Tổng yêu cầu" value={totalCount.toLocaleString("vi-VN")} helper={`${paidCount} đã chi trả`} tone="blue" />
-        <MetricCard label="Đang chờ" value={String(pendingCount)} helper="Cần phê duyệt hoặc giải ngân" tone="amber" />
+        <MetricCard label="Tổng yêu cầu" value={totalCount.toLocaleString("vi-VN")} helper={`Toàn bộ lịch sử · ${paidCount} đã chi trả`} tone="blue" />
+        <MetricCard label="Đang chờ" value={String(pendingCount)} helper="Yêu cầu của tôi chờ cấp duyệt đầu tiên" tone="amber" />
         <MetricCard label="Đã duyệt" value={String(approvedCount)} helper="Đã qua bước phê duyệt" tone="emerald" />
-        <MetricCard label="Đóng luồng" value={String(rejectedCount + cancelledCount)} helper={`${rejectedCount} từ chối, ${cancelledCount} hủy`} tone="rose" />
+        <MetricCard label="Đóng luồng" value={String(rejectedCount + cancelledCount + (summary?.totalReversed ?? 0))} helper={`${rejectedCount} từ chối, ${cancelledCount} hủy, ${summary?.totalReversed ?? 0} đã đảo`} tone="rose" />
       </section>
 
       <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm">
@@ -363,6 +364,7 @@ export default function RequestsPage() {
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           <select
+            aria-label="Trạng thái yêu cầu"
             value={filters.status ?? "ALL"}
             onChange={(e) => handleStatusChange(e.target.value)}
             className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
@@ -389,6 +391,7 @@ export default function RequestsPage() {
           </select>
 
           <input
+            aria-label="Yêu cầu từ ngày"
             type="date"
             value={fromDate}
             onChange={(e) => handleDateChange("from", e.target.value)}
@@ -396,6 +399,7 @@ export default function RequestsPage() {
           />
 
           <input
+            aria-label="Yêu cầu đến ngày"
             type="date"
             value={toDate}
             onChange={(e) => handleDateChange("to", e.target.value)}
@@ -495,7 +499,7 @@ export default function RequestsPage() {
                       <RequestTypeBadge type={request.type} />
                     </td>
                     <td className="px-4 py-3 text-right text-sm font-semibold text-slate-900">
-                      {formatCurrency(request.amount)}
+                      {formatRequestAmount(request.amount)}
                     </td>
                     <td className="px-4 py-3">
                       <RequestStatusBadge status={request.status} type={request.type} />

@@ -61,6 +61,13 @@ export enum RequestAction {
 
 /** File attachment trong request response */
 export interface RequestAttachmentResponse {
+  receiptScan?: {
+    fileId: number;
+    invoiceNumber: string | null;
+    totalAmount: number | null;
+    currency: string | null;
+    warnings: string[];
+  } | null;
   fileId: number;
   fileName: string;
   cloudinaryPublicId?: string;
@@ -124,6 +131,7 @@ export interface RequestDetailResponse extends RequestListItem {
   requesterId: number;
   requesterName: string;
   advanceBalanceId: number | null;
+  advanceRemainingAmount?: number | null;
   attachments: RequestAttachmentResponse[];
   timeline: RequestTimelineEntry[];
 }
@@ -132,7 +140,13 @@ export interface RequestDetailResponse extends RequestListItem {
  * GET /requests/summary — response
  */
 export interface RequestSummaryResponse {
-  totalPendingApproval: number;
+  totalPendingApproval?: number;
+  totalPendingManagerApproval?: number;
+  totalPendingCfoApproval?: number;
+  pendingApproval?: number;
+  totalRequests?: number;
+  totalVerified?: number;
+  totalReversed?: number;
   totalApproved: number;
   totalRejected: number;
   totalPaid: number;
