@@ -96,7 +96,7 @@ public class DepartmentServiceImpl implements DepartmentService {
 
         User manager = null;
         if (request.getManagerId() != null) {
-            manager = userService.getUserById(request.getManagerId());
+            manager = userService.getUserForUpdate(request.getManagerId());
             if(!"MANAGER".equals(manager.getRole().getName()) || manager.getDepartment()!=null)
                 throw new BadRequestException("Chọn quản lý chưa được gán phòng ban khi tạo phòng mới");
         }
@@ -119,7 +119,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         walletService.createWallet(com.mkwang.backend.modules.wallet.entity.WalletOwnerType.DEPARTMENT, dept.getId());
         log.info("Admin created department: {} ({})", name, code);
 
-        return departmentMapper.toDetail(dept, List.of());
+        return departmentMapper.toDetail(dept, manager == null ? List.of() : List.of(manager));
     }
 
     // ── PUT /admin/departments/:id ────────────────────────────────
@@ -128,7 +128,9 @@ public class DepartmentServiceImpl implements DepartmentService {
     @Transactional
     @PreAuthorize("hasAuthority('DEPT_MANAGE')")
     public DepartmentDetailResponse updateDepartment(Long id, UpdateDepartmentRequest request) {
-        Department dept = departmentRepository.findById(id)
+        User manager = request.getManagerId() != null && !Boolean.TRUE.equals(request.getClearManager())
+                ? userService.getUserForUpdate(request.getManagerId()) : null;
+        Department dept = departmentRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Department", "id", id));
 
         if (request.getName() != null && !request.getName().isBlank()) {
@@ -141,8 +143,7 @@ public class DepartmentServiceImpl implements DepartmentService {
 
         if (Boolean.TRUE.equals(request.getClearManager())) {
             dept.setManager(null);
-        } else if (request.getManagerId() != null) {
-            User manager = userService.getUserById(request.getManagerId());
+        } else if (manager != null) {
             if(!"MANAGER".equals(manager.getRole().getName()) || (manager.getDepartment()!=null && !manager.getDepartment().getId().equals(id)))
                 throw new BadRequestException("Quản lý phải thuộc phòng ban này hoặc chưa được gán phòng ban");
             manager.setDepartment(dept);
@@ -174,19 +175,31 @@ public class DepartmentServiceImpl implements DepartmentService {
     @Override
     @Transactional
     public void receiveQuota(Long departmentId, BigDecimal amount) {
-        Department dept = departmentRepository.findById(departmentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", departmentId));
-        dept.receiveQuota(amount);
-        departmentRepository.save(dept);
+        adjustFunding(departmentId, amount, amount);
     }
 
     @Override
     @Transactional
     public void allocateToProject(Long departmentId, BigDecimal amount) {
-        Department dept = departmentRepository.findById(departmentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Department", "id", departmentId));
-        dept.allocateToProject(amount);
-        departmentRepository.save(dept);
+        adjustFunding(departmentId, BigDecimal.ZERO, amount.negate());
+    }
+
+    @Override
+    @Transactional
+    public void reverseReceivedQuota(Long departmentId, BigDecimal amount) {
+        adjustFunding(departmentId, BigDecimal.ZERO, amount.negate());
+    }
+
+    @Override
+    @Transactional
+    public void reverseProjectAllocation(Long departmentId, BigDecimal amount) {
+        adjustFunding(departmentId, BigDecimal.ZERO, amount);
+    }
+
+    private void adjustFunding(Long departmentId, BigDecimal quota, BigDecimal available) {
+        if (departmentRepository.adjustFunding(departmentId, quota, available) == 0) {
+            throw new ResourceNotFoundException("Department", "id", departmentId);
+        }
     }
 
     @Override

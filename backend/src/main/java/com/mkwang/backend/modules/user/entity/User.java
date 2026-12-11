@@ -13,6 +13,7 @@ import lombok.*;
  * UserProfile (OneToOne), UserSecuritySettings (OneToOne).
  */
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users")
 @Getter
 @Setter

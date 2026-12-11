@@ -1,9 +1,13 @@
 package com.mkwang.backend.modules.user.service;
 
 import com.mkwang.backend.common.dto.PageResponse;
+import com.mkwang.backend.common.dto.SseEvent;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ConflictException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
+import com.mkwang.backend.common.sse.SseEventType;
+import com.mkwang.backend.common.sse.SseService;
+import com.mkwang.backend.common.utils.AfterCommit;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeGenerator;
 import com.mkwang.backend.common.utils.businesscodegenerator.BusinessCodeType;
 import com.mkwang.backend.modules.mail.publisher.MailPublisher;
@@ -17,6 +21,7 @@ import com.mkwang.backend.modules.user.dto.request.AdminCreateUserRequest;
 import com.mkwang.backend.modules.user.dto.request.AdminUpdateUserRequest;
 import com.mkwang.backend.modules.user.dto.request.OnboardUserRequest;
 import com.mkwang.backend.modules.user.dto.response.AdminCreateUserResponse;
+import com.mkwang.backend.modules.user.dto.response.AdminRoleResponse;
 import com.mkwang.backend.modules.user.dto.response.AdminUserDetailResponse;
 import com.mkwang.backend.modules.user.dto.response.AdminUserStatusResponse;
 import com.mkwang.backend.modules.user.dto.response.AdminUserSummaryResponse;
@@ -44,11 +49,15 @@ import org.thymeleaf.spring6.SpringTemplateEngine;
 
 import java.security.SecureRandom;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
+    private final SseService sseService;
+
     @Override
     @Transactional(readOnly = true)
     public List<User> getPayrollReferenceUsers(int max) {
@@ -59,7 +68,18 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void lockFinancialScope(Long userId) {
-        userRepository.findFinancialScopeForUpdate(userId).orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+    }
+
+    @Override
+    @Transactional
+    public User getUserForUpdate(Long userId) {
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        // Excel validation can already hold an older managed instance before this lock.
+        entityManager.refresh(user);
+        return user;
     }
 
     @Override
@@ -75,6 +95,17 @@ public class UserServiceImpl implements UserService {
     @Override
     public java.util.Optional<User> findUserByEmployeeCode(String employeeCode) {
         return userRepository.findByProfile_EmployeeCode(employeeCode);
+    }
+
+    private final jakarta.persistence.EntityManager entityManager;
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAnyAuthority('ROLE_MANAGE','USER_CREATE','USER_UPDATE')")
+    public List<AdminRoleResponse> getAdminRoles() {
+        return roleRepository.findAll().stream()
+                .map(role -> new AdminRoleResponse(role.getId(), role.getName(), Set.copyOf(role.getPermissions())))
+                .toList();
     }
 
     private final UserRepository                 userRepository;
@@ -287,8 +318,18 @@ public class UserServiceImpl implements UserService {
     @Transactional
     @PreAuthorize("hasAuthority('USER_UPDATE')")
     public AdminUserDetailResponse adminUpdateUser(Long id, AdminUpdateUserRequest request) {
-        User user = userRepository.findByIdWithProfile(id)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "id", id));
+        User user = getUserForUpdate(id);
+        boolean clearDepartment = Boolean.TRUE.equals(request.getClearDepartment());
+        if (clearDepartment && request.getDepartmentId() != null) {
+            throw new BadRequestException("Chỉ chọn một thao tác gán hoặc gỡ phòng ban.");
+        }
+        Long currentDepartmentId = user.getDepartment() == null ? null : user.getDepartment().getId();
+        boolean moving = clearDepartment || (request.getDepartmentId() != null
+                && !request.getDepartmentId().equals(currentDepartmentId));
+        boolean changingRole = request.getRoleId() != null && !request.getRoleId().equals(user.getRole().getId());
+        if ((moving || changingRole) && userRepository.managesDepartment(id)) {
+            throw new ConflictException("Hãy bàn giao hoặc gỡ chức vụ trưởng phòng trong Quản lý phòng ban trước khi thay đổi phòng ban hoặc vai trò.");
+        }
 
         if (request.getFullName() != null && !request.getFullName().isBlank()) {
             user.setFullName(request.getFullName().trim());
@@ -300,7 +341,9 @@ public class UserServiceImpl implements UserService {
             user.setRole(role);
         }
 
-        if (request.getDepartmentId() != null) {
+        if (clearDepartment) {
+            user.setDepartment(null);
+        } else if (request.getDepartmentId() != null) {
             Department department = departmentRepository.findById(request.getDepartmentId())
                     .orElseThrow(() -> new ResourceNotFoundException("Department", "id", request.getDepartmentId()));
             user.setDepartment(department);
@@ -311,6 +354,12 @@ public class UserServiceImpl implements UserService {
         Wallet wallet = walletRepository.findByOwnerTypeAndOwnerId(WalletOwnerType.USER, id).orElse(null);
         UserSecuritySettings security = securitySettingsRepository.findById(id).orElse(null);
 
+        if (changingRole) {
+            AfterCommit.run(() -> sseService.sendToUser(id, SseEvent.builder()
+                    .event(SseEventType.SESSION_ROLE_CHANGED)
+                    .data(Map.of("userId", id))
+                    .build()));
+        }
         return userMapper.toAdminDetail(user, wallet, security);
     }
 
@@ -365,7 +414,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     @PreAuthorize("hasAuthority('USER_UPDATE')")
-    public void resetUserPassword(Long id) {
+    public boolean resetUserPassword(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", id));
 
@@ -377,6 +426,7 @@ public class UserServiceImpl implements UserService {
         sendPasswordResetEmail(user.getEmail(), user.getFullName(), tempPassword);
 
         log.info("Admin reset password for user id={}", id);
+        return user.getIsFirstLogin();
     }
 
     // ── Cross-domain helpers ──────────────────────────────────────
@@ -427,7 +477,8 @@ public class UserServiceImpl implements UserService {
         ctx.setVariable("temporaryPassword", temporaryPassword);
 
         String html = templateEngine.process("email/password-reset-email", ctx);
-        mailPublisher.publish(MailType.FORGET_PASSWORD, email, "IFMS — Mật khẩu của bạn đã được đặt lại", html);
+        com.mkwang.backend.common.utils.AfterCommit.run(() ->
+                mailPublisher.publish(MailType.FORGET_PASSWORD, email, "IFMS — Mật khẩu của bạn đã được đặt lại", html));
     }
 
     private String generateTemporaryPassword() {

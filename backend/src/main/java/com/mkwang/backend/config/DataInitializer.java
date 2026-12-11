@@ -411,7 +411,7 @@ public class DataInitializer implements CommandLineRunner {
         );
 
         // ---- ACCOUNTANT ----
-        User accountant = createUserIfNotExists(
+        createUserIfNotExists(
                 "accountant@ifms.vn", "MK001", "Lê Văn Cường",
                 accountantRole, fin,
                 "Chief Accountant", "0901000002", "Hà Nội",
@@ -419,7 +419,7 @@ public class DataInitializer implements CommandLineRunner {
         );
 
         // ---- MANAGER ----
-        User managerIT = createUserIfNotExists(
+        createUserIfNotExists(
                 "manager.it@ifms.vn", "MK002", "Trần Thị Bích",
                 managerRole, it,
                 "IT Manager", "0901000003", "Hà Nội",
@@ -463,9 +463,6 @@ public class DataInitializer implements CommandLineRunner {
                 "VCB", "0011004000008", "NGUYEN THI MINH"
         );
 
-        // Gán manager cho phòng ban (sau khi user đã được persist)
-        assignManagerToDept(fin, accountant);
-        assignManagerToDept(it,  managerIT);
     }
 
     // =========================================================
@@ -854,6 +851,10 @@ public class DataInitializer implements CommandLineRunner {
                 .build();
 
         user = userRepository.save(user);
+        if ("MANAGER".equals(role.getName()) && department != null && department.getManager() == null) {
+            department.setManager(user);
+            departmentRepository.save(department);
+        }
 
         // UserProfile
         UserProfile profile = UserProfile.builder()
@@ -1023,14 +1024,6 @@ public class DataInitializer implements CommandLineRunner {
         floatWallet.setBalance(walletRepository.sumAllBalancesExcept(WalletOwnerType.FLOAT_MAIN));
         floatWallet.setLockedBalance(BigDecimal.ZERO);
         walletRepository.save(floatWallet);
-    }
-
-    private void assignManagerToDept(Department dept, User manager) {
-        if (dept.getManager() == null) {
-            dept.setManager(manager);
-            departmentRepository.save(dept);
-            log.info("   🏢 Dept [{}] → manager set: {}", dept.getCode(), manager.getEmail());
-        }
     }
 
     private Project createProjectIfNotExists(

@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -33,8 +34,10 @@ public class UserController {
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Open SSE stream — single connection for all real-time events (wallet.updated, transaction.created, notification)")
-    public SseEmitter stream(@AuthenticationPrincipal UserDetailsAdapter principal) {
-        return sseService.connect(principal.getUser().getId());
+    public ResponseEntity<SseEmitter> stream(@AuthenticationPrincipal UserDetailsAdapter principal) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noCache().noTransform())
+                .body(sseService.connect(principal.getUser().getId()));
     }
 
     // ── GET /users/project/{projectId}/stream ────────────────────

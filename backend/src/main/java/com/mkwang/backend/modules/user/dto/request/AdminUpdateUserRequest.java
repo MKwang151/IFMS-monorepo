@@ -14,4 +14,5 @@ public class AdminUpdateUserRequest {
     private String fullName;
     private Long roleId;
     private Long departmentId;
+    private Boolean clearDepartment;
 }

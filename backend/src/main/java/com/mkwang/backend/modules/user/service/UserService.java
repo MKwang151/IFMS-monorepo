@@ -5,6 +5,7 @@ import com.mkwang.backend.modules.user.dto.request.AdminCreateUserRequest;
 import com.mkwang.backend.modules.user.dto.request.AdminUpdateUserRequest;
 import com.mkwang.backend.modules.user.dto.request.OnboardUserRequest;
 import com.mkwang.backend.modules.user.dto.response.AdminCreateUserResponse;
+import com.mkwang.backend.modules.user.dto.response.AdminRoleResponse;
 import com.mkwang.backend.modules.user.dto.response.AdminUserDetailResponse;
 import com.mkwang.backend.modules.user.dto.response.AdminUserStatusResponse;
 import com.mkwang.backend.modules.user.dto.response.AdminUserSummaryResponse;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface UserService {
+    List<AdminRoleResponse> getAdminRoles();
 
     OnboardUserResponse onboardUser(OnboardUserRequest request);
 
@@ -34,6 +36,7 @@ public interface UserService {
     Optional<User> findUserByEmployeeCode(String employeeCode);
     List<User> getPayrollReferenceUsers(int max);
     void lockFinancialScope(Long userId);
+    User getUserForUpdate(Long userId);
 
     Page<User> getDepartmentMembers(Long departmentId, Long excludedUserId, String roleName, String search, Pageable pageable);
 
@@ -56,7 +59,7 @@ public interface UserService {
 
     AdminUserStatusResponse unlockUser(Long id);
 
-    void resetUserPassword(Long id);
+    boolean resetUserPassword(Long id);
 
     // ── Cross-domain helpers ──────────────────────────────────────
 

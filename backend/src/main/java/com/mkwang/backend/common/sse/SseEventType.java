@@ -4,6 +4,7 @@ public enum SseEventType {
 
     CONNECTED("connected"),
     NOTIFICATION("notification"),
+    SESSION_ROLE_CHANGED("session.role-changed"),
     WALLET_UPDATED("wallet.updated"),
     TRANSACTION_CREATED("transaction.created");
 

@@ -25,6 +25,8 @@ public interface DepartmentService {
 
     /** Manager approved a PROJECT_TOPUP: available balance decreases, lifetime quota is unchanged. */
     void allocateToProject(Long departmentId, BigDecimal amount);
+    void reverseReceivedQuota(Long departmentId, BigDecimal amount);
+    void reverseProjectAllocation(Long departmentId, BigDecimal amount);
 
     /** Returns {totalProjectQuota, totalAvailableBalance} for the given department. */
     BigDecimal[] getBudgetSnapshot(Long departmentId);

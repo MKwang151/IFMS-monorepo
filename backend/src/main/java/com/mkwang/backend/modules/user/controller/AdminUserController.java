@@ -84,8 +84,9 @@ public class AdminUserController {
 
     @PostMapping("/{id}/reset-password")
     @Operation(summary = "Reset user password to a new temporary password and send via email")
-    public ResponseEntity<ApiResponse<Map<String, String>>> resetPassword(@PathVariable Long id) {
-        userService.resetUserPassword(id);
-        return ResponseEntity.ok(ApiResponse.success(Map.of("message", "Temporary password sent to user email")));
+    public ResponseEntity<ApiResponse<Map<String, Object>>> resetPassword(@PathVariable Long id) {
+        boolean firstLogin = userService.resetUserPassword(id);
+        return ResponseEntity.ok(ApiResponse.success(Map.of(
+                "message", "Temporary password reset", "isFirstLogin", firstLogin)));
     }
 }
