@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api-client";
 import { getNotifications, markAllAsRead, markAsRead } from "@/lib/api";
-import { useToast } from "@/contexts/toast-context";
-import { NotificationResponse, NotificationType } from "@/types";
+import { useAuth } from "@/contexts/auth-context";
+import { notifyReadSaved, subscribeToNotificationChanges } from "@/lib/notification-sync";
+import { NotificationListResponse, NotificationResponse, NotificationType } from "@/types";
 import { getNotificationTarget } from "@/lib/adapters/notification-routing";
 import { formatRelativeTime } from "@/lib/format";
 
@@ -89,106 +90,61 @@ function toUserFacingText(value: string): string {
 }
 
 export default function NotificationsPage() {
-  const router = useRouter();
-  const toast = useToast();
+  const { user } = useAuth();
+  return user ? <NotificationList key={user.id} userId={user.id} /> : null;
+}
 
-  const [notifications, setNotifications] = useState<NotificationResponse[]>([]);
-  const [total, setTotal] = useState(0);
-  const [unreadCount, setUnreadCount] = useState(0);
+function NotificationList({ userId }: { userId: number }) {
+  const router = useRouter();
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [filter, setFilter] = useState<NotificationFilterTab>("ALL");
-  const [loading, setLoading] = useState(false);
-  const seenSseNotificationIds = useRef<Set<number>>(new Set());
+  const [snapshot, setSnapshot] = useState<{ query: string; data: NotificationListResponse } | null>(null);
+  const [loadError, setLoadError] = useState<{ query: string; message: string } | null>(null);
+  const [readError, setReadError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const active = useRef(false);
+  const query = filter + "/" + page;
+  const data = snapshot?.query === query ? snapshot.data : null;
+  const notifications = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = Math.max(1, data?.totalPages ?? 1);
+  const unreadCount = snapshot?.data.unreadCount ?? 0;
+  const error = loadError?.query === query ? loadError.message : "";
 
   useEffect(() => {
-    void markAllAsRead().then(() => {
-      setUnreadCount(0);
-      window.dispatchEvent(new Event("notifications:changed"));
-    }).catch(() => {});
+    active.current = true;
+    return () => { active.current = false; };
   }, []);
 
-  const prependNotificationFromSse = useCallback(
-    (incoming: NotificationResponse) => {
-      if (!incoming || typeof incoming.id !== "number") return;
-      if (seenSseNotificationIds.current.has(incoming.id)) return;
-      seenSseNotificationIds.current.add(incoming.id);
-
-      if (!incoming.isRead) {
-        setUnreadCount((prev) => prev + 1);
-      }
-
-      const affectsCurrentFilter = filter === "ALL" || (filter === "UNREAD" && !incoming.isRead);
-
-      if (affectsCurrentFilter) {
-        setTotal((prevTotal) => {
-          const nextTotal = prevTotal + 1;
-          setTotalPages(Math.max(1, Math.ceil(nextTotal / PAGE_SIZE)));
-          return nextTotal;
-        });
-      }
-
-      if (!affectsCurrentFilter || page !== 1) return;
-
-      setNotifications((prev) => {
-        if (prev.some((item) => item.id === incoming.id)) return prev;
-        return [incoming, ...prev].slice(0, PAGE_SIZE);
-      });
-    },
-    [filter, page]
-  );
-
   useEffect(() => {
-    let cancelled = false;
-
-    const loadNotifications = async () => {
-      setLoading(true);
-
+    let version = 0;
+    async function refresh() {
+      const request = ++version;
       try {
-        const res = await getNotifications(filter === "UNREAD" ? false : undefined, page, PAGE_SIZE);
-
-        if (cancelled) return;
-
-        setNotifications(res.data.items);
-        setTotal(res.data.total);
-        setUnreadCount(res.data.unreadCount);
-        setTotalPages(Math.max(1, res.data.totalPages));
-      } catch (err) {
-        if (cancelled) return;
-        setNotifications([]);
-        setTotal(0);
-        setTotalPages(1);
-
-        if (err instanceof ApiError) {
-          toast.error(err.apiMessage);
-        } else {
-          toast.error("Không thể tải thông báo từ API.");
+        const { data } = await getNotifications(filter === "UNREAD" ? false : undefined, page, PAGE_SIZE);
+        if (version !== request) return;
+        setLoadError(null);
+        const lastPage = Math.max(1, data.totalPages);
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
         }
-      } finally {
-        if (!cancelled) setLoading(false);
+        setSnapshot({ query, data });
+      } catch (err) {
+        if (request === version) {
+          setLoadError({ query, message: err instanceof ApiError ? err.apiMessage : "Không thể tải thông báo." });
+        }
       }
-    };
-
-    void loadNotifications();
-
+    }
+    const unsubscribe = subscribeToNotificationChanges(userId, refresh);
+    void refresh();
     return () => {
-      cancelled = true;
+      version++;
+      unsubscribe();
     };
-  }, [filter, page, toast]);
-
-  useEffect(() => {
-    const onSseNotification = (event: Event) => {
-      const custom = event as CustomEvent<NotificationResponse | undefined>;
-      if (!custom.detail) return;
-      prependNotificationFromSse(custom.detail);
-    };
-
-    window.addEventListener("notifications:new", onSseNotification as EventListener);
-
-    return () => {
-      window.removeEventListener("notifications:new", onSseNotification as EventListener);
-    };
-  }, [prependNotificationFromSse]);
+  }, [filter, page, query, retry, userId]);
 
   const handleTabChange = (nextFilter: NotificationFilterTab) => {
     if (nextFilter === filter) return;
@@ -196,54 +152,27 @@ export default function NotificationsPage() {
     setPage(1);
   };
 
-  const handleMarkAllRead = async () => {
+  const saveRead = async (item?: NotificationResponse) => {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setReadError("");
     try {
-      await markAllAsRead();
-      window.dispatchEvent(new Event("notifications:changed"));
-    } catch {
-      // keep optimistic behavior
-    }
-
-    if (filter === "UNREAD") {
-      setNotifications([]);
-      setTotal(0);
-      setUnreadCount(0);
-      setTotalPages(1);
-      setPage(1);
-      return;
-    }
-
-    setUnreadCount(0);
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-  };
-
-  const handleOpenNotification = async (item: NotificationResponse) => {
-    if (!item.isRead) {
-      try {
-        await markAsRead(item.id);
-        window.dispatchEvent(new Event("notifications:changed"));
-      } catch {
-        // keep optimistic behavior
+      if (!item || !item.isRead) {
+        if (item) await markAsRead(item.id);
+        else await markAllAsRead();
+        notifyReadSaved(userId);
       }
-
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-
-      if (filter === "UNREAD") {
-        setNotifications((prev) => prev.filter((n) => n.id !== item.id));
-        setTotal((prevTotal) => {
-          const nextTotal = Math.max(0, prevTotal - 1);
-          const nextPages = Math.max(1, Math.ceil(nextTotal / PAGE_SIZE));
-          setTotalPages(nextPages);
-          setPage((prevPage) => Math.min(prevPage, nextPages));
-          return nextTotal;
-        });
-      } else {
-        setNotifications((prev) => prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)));
+      const target = item && getNotificationTarget(item);
+      if (target && active.current) router.push(target);
+    } catch (err) {
+      if (active.current) {
+        setReadError(err instanceof ApiError ? err.apiMessage : "Không lưu được trạng thái đã đọc. Vui lòng thử lại.");
       }
+    } finally {
+      busy.current = false;
+      if (active.current) setSaving(false);
     }
-
-    const target = getNotificationTarget(item);
-    if (target) router.push(target);
   };
 
   const handlePageChange = (nextPage: number) => {
@@ -268,7 +197,8 @@ export default function NotificationsPage() {
 
           <button
             type="button"
-            onClick={() => void handleMarkAllRead()}
+            disabled={saving || !data || unreadCount === 0}
+            onClick={() => void saveRead()}
             className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-bold text-blue-700 shadow-lg shadow-blue-950/10 transition hover:bg-blue-50"
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -280,8 +210,8 @@ export default function NotificationsPage() {
       </section>
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <MetricCard label="Tổng thông báo" value={total.toLocaleString("vi-VN")} />
-        <MetricCard label="Chưa đọc" value={unreadCount.toLocaleString("vi-VN")} />
+        <MetricCard label="Tổng thông báo" value={data ? total.toLocaleString("vi-VN") : "—"} />
+        <MetricCard label="Chưa đọc" value={snapshot ? unreadCount.toLocaleString("vi-VN") : "—"} />
         <MetricCard label="Trang hiện tại" value={`${page}/${totalPages}`} />
       </section>
 
@@ -301,9 +231,16 @@ export default function NotificationsPage() {
           </div>
         </div>
 
-        {loading ? (
+        {readError && <p className="px-5 py-3 text-sm text-rose-700" role="alert">{readError}</p>}
+        {error && (
+          <div role="alert" className="flex items-center gap-3 px-5 py-3 text-sm text-rose-700">
+            {error}
+            <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Thử tải lại</button>
+          </div>
+        )}
+        {!data && !error ? (
           <div className="py-16 text-center text-sm text-slate-500">Đang tải thông báo...</div>
-        ) : notifications.length === 0 ? (
+        ) : !data ? null : notifications.length === 0 ? (
           <div className="py-16 text-center text-sm text-slate-500">Không có thông báo phù hợp.</div>
         ) : (
           <ul className="divide-y divide-slate-100">
@@ -345,10 +282,11 @@ export default function NotificationsPage() {
 
               return (
                 <li key={item.id}>
-                  {target ? (
+                  {(target || !item.isRead) ? (
                     <button
                       type="button"
-                      onClick={() => void handleOpenNotification(item)}
+                      disabled={saving}
+                      onClick={() => void saveRead(item)}
                       className={rowClassName}
                     >
                       {rowContent}

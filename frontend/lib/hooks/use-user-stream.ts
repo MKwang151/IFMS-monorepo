@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { useAuth } from "@/contexts/auth-context";
 import { useWallet } from "@/contexts/wallet-context";
-import { getUnreadCount } from "@/lib/api";
-import { getAccessToken } from "@/lib/api-client";
+import { fetchWithAuth } from "@/lib/api-client";
+import { getMe } from "@/lib/auth";
+import { refreshNotifications } from "@/lib/notification-sync";
 import {
   NotificationEvent,
   TransactionCreatedEvent,
@@ -19,25 +20,27 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 export function useUserStream() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isLoading, setUser } = useAuth();
+  const userId = user?.id;
+  const role = user?.role;
   const { fetchWallet, updateFromSse } = useWallet();
-  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (isLoading || !isAuthenticated) return;
-
-    const token = getAccessToken();
-    if (!token) return;
+    if (isLoading || userId === undefined) return;
 
     const controller = new AbortController();
-    abortRef.current = controller;
+    let userCheck = 0;
 
-    const resyncAfterOpen = async () => {
-      await Promise.allSettled([
-        fetchWallet(),
-        getUnreadCount(),
-      ]);
-      window.dispatchEvent(new Event("notifications:changed"));
+    const syncRole = async () => {
+      const check = ++userCheck;
+      try {
+        const current = await getMe(controller.signal);
+        if (controller.signal.aborted || check !== userCheck || current?.id !== userId || !current.role || current.role === role) return;
+        setUser(current);
+        window.location.replace("/dashboard");
+      } catch {
+        // The next stream connection can recheck after a temporary API failure.
+      }
     };
 
     const pushTransactionEvent = (payload: TransactionCreatedEvent) => {
@@ -54,11 +57,15 @@ export function useUserStream() {
           detail: payload,
         }),
       );
-      window.dispatchEvent(new Event("notifications:changed"));
+      refreshNotifications();
     };
 
     const handlePayload = (eventName: string, payload: unknown) => {
       if (!isObject(payload)) return;
+      if (eventName === "session.role-changed" && payload.userId === userId) {
+        void syncRole();
+        return;
+      }
 
       if (eventName === "wallet.updated") {
         updateFromSse(payload as unknown as WalletUpdatedEvent);
@@ -79,14 +86,14 @@ export function useUserStream() {
       method: "GET",
       signal: controller.signal,
       openWhenHidden: true,
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      fetch: fetchWithAuth,
       onopen: async (response) => {
-        if (!response.ok) {
+        if (!response.ok || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
           throw new Error(`SSE connect failed (${response.status})`);
         }
-        await resyncAfterOpen();
+        refreshNotifications();
+        void fetchWallet();
+        void syncRole();
       },
       onmessage: (event) => {
         if (!event.data) return;
@@ -115,10 +122,7 @@ export function useUserStream() {
 
     return () => {
       controller.abort();
-      if (abortRef.current === controller) {
-        abortRef.current = null;
-      }
     };
-  }, [fetchWallet, isAuthenticated, isLoading, updateFromSse]);
+  }, [fetchWallet, userId, role, isLoading, setUser, updateFromSse]);
 }
 

@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/auth-context";
-import { getUnreadCount } from "@/lib/api";
+import { useUnreadNotificationCount } from "@/lib/hooks/use-unread-notification-count";
 import { RoleName } from "@/types";
 import { AuthProvider } from "@/contexts/auth-context";
 import { WalletProvider } from "@/contexts/wallet-context";
@@ -522,42 +522,10 @@ const ROLE_LABELS: Partial<Record<RoleName, string>> = {
   [RoleName.ADMIN]: "Quản trị viên",
 };
 
-function Sidebar({ isCollapsed, onToggle }: { isCollapsed: boolean; onToggle: () => void }) {
+function Sidebar({ isCollapsed, onToggle, unreadCount }: { isCollapsed: boolean; onToggle: () => void; unreadCount: number }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const [unreadCount, setUnreadCount] = React.useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
-
-  const refreshUnreadCount = React.useCallback(async () => {
-    try {
-      const res = await getUnreadCount();
-      setUnreadCount(Math.max(0, res.data));
-    } catch {
-      // keep previous count when API temporarily fails
-    }
-  }, []);
-
-  React.useEffect(() => {
-    void refreshUnreadCount();
-
-    const intervalId = window.setInterval(() => {
-      void refreshUnreadCount();
-    }, 60000);
-
-    const onNotificationsChanged = () => {
-      void refreshUnreadCount();
-    };
-
-    window.addEventListener("notifications:changed", onNotificationsChanged);
-
-    return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener(
-        "notifications:changed",
-        onNotificationsChanged,
-      );
-    };
-  }, [refreshUnreadCount]);
 
   const isActive = (href: string) => {
     if (href === "/dashboard") return pathname === "/dashboard";
@@ -745,7 +713,8 @@ function Sidebar({ isCollapsed, onToggle }: { isCollapsed: boolean; onToggle: ()
 // ─── Inner Layout ─────────────────────────────────────────────
 
 function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
-  const { isLoading } = useAuth();
+  const { user, isLoading } = useAuth();
+  const unreadCount = useUnreadNotificationCount(user?.id);
   const [isCollapsed, setIsCollapsed] = React.useState(false);
   useUserStream();
 
@@ -779,13 +748,15 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-blue-50">
-      <Sidebar isCollapsed={isCollapsed} onToggle={() => setIsCollapsed((prev) => !prev)} />
-      <ToastStack />
-      <ChatWidget />
-      <div className="flex flex-col min-h-screen transition-all duration-200" style={{ marginLeft: isCollapsed ? 68 : 256 }}>
-        <Header />
-        <main className="flex-1 p-6">
+    <div className="min-h-screen bg-blue-50 print:min-h-0 print:bg-white">
+      <div className="contents print:hidden">
+        <Sidebar unreadCount={unreadCount} isCollapsed={isCollapsed} onToggle={() => setIsCollapsed((prev) => !prev)} />
+        <ToastStack />
+        <ChatWidget />
+      </div>
+      <div className="flex flex-col min-h-screen transition-all duration-200 print:ml-0! print:min-h-0" style={{ marginLeft: isCollapsed ? 68 : 256 }}>
+        <div className="contents print:hidden"><Header unreadCount={unreadCount} /></div>
+        <main className="flex-1 p-6 print:p-0">
           <ErrorBoundary>
             <React.Suspense
               fallback={

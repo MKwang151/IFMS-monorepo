@@ -35,6 +35,7 @@ export enum NotificationType {
 
   // Payroll
   SALARY_PAID = "SALARY_PAID",
+  WITHDRAWAL_PENDING = "WITHDRAWAL_PENDING",
 
   // System
   SYSTEM = "SYSTEM",

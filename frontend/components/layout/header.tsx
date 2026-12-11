@@ -4,7 +4,6 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/auth-context";
-import { getUnreadCount } from "@/lib/api";
 import { RoleName } from "@/types";
 
 const BREADCRUMB_MAP: Record<string, string[]> = {
@@ -101,10 +100,9 @@ function LogoutIcon() {
   );
 }
 
-export function Header() {
+export function Header({ unreadCount }: { unreadCount: number }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const [unreadCount, setUnreadCount] = React.useState(0);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -114,30 +112,6 @@ export function Header() {
   const initials = user?.fullName?.charAt(0)?.toUpperCase() ?? "U";
   const roleLabel = user?.role ? ROLE_LABELS[user.role as RoleName] ?? user.role : "Người dùng";
   const teamLabel = user?.departmentName ?? roleLabel;
-
-  React.useEffect(() => {
-    let mounted = true;
-
-    async function fetchCount() {
-      try {
-        const res = await getUnreadCount();
-        if (mounted) setUnreadCount(Math.max(0, res.data));
-      } catch {
-        // keep previous count when notification service is temporarily unavailable
-      }
-    }
-
-    void fetchCount();
-    const id = window.setInterval(() => void fetchCount(), 60_000);
-    const onChanged = () => void fetchCount();
-    window.addEventListener("notifications:changed", onChanged);
-
-    return () => {
-      mounted = false;
-      window.clearInterval(id);
-      window.removeEventListener("notifications:changed", onChanged);
-    };
-  }, []);
 
   React.useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
