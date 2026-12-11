@@ -478,7 +478,7 @@ public class UserServiceImpl implements UserService {
 
         String html = templateEngine.process("email/password-reset-email", ctx);
         com.mkwang.backend.common.utils.AfterCommit.run(() ->
-                mailPublisher.publish(MailType.FORGET_PASSWORD, email, "IFMS — Mật khẩu của bạn đã được đặt lại", html));
+                mailPublisher.publish(MailType.ONBOARD, email, "IFMS — Mật khẩu của bạn đã được đặt lại", html));
     }
 
     private String generateTemporaryPassword() {

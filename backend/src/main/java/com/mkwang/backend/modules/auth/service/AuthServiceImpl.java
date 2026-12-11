@@ -187,9 +187,7 @@ public class AuthServiceImpl implements AuthService {
 
         redisTemplate.opsForValue().set(key, data,otpExpiration
         , TimeUnit.MILLISECONDS);
-        mailPublisher.publish(MailType.FORGET_PASSWORD, request.getEmail(), "Password Reset OTP",
-                String.format("Your OTP for password reset is: %s. It expires in %d minutes.",
-                        otp, TimeUnit.MILLISECONDS.toMinutes(otpExpiration)));
+        mailPublisher.publish(MailType.FORGET_PASSWORD, request.getEmail(), "Password Reset OTP", otp);
     }
 
 // ── POST /auth/verify-password-reset-otp ─────────────────────

@@ -20,7 +20,7 @@ Hai lỗi tái hiện trong lượt kiểm liên phiên đã được sửa. Khi
 
 | Dùng chung | Admin | CFO | Manager | Trưởng nhóm | Kế toán | Nhân viên | Tổng nhóm đã đạt |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 4 | 7 | 4 | 6 | 7 | 9 | 8 | **45** |
+| 6 | 7 | 4 | 6 | 7 | 9 | 8 | **47** |
 
 ### Dùng chung
 
@@ -28,10 +28,12 @@ Hai lỗi tái hiện trong lượt kiểm liên phiên đã được sửa. Khi
 - ✅ **Xem và xuất báo cáo được phép.** Catalog Excel thay đổi theo vai trò. File được đối chiếu theo mã, số tiền và phạm vi phòng/dự án/cá nhân. [Workbook thực theo vai trò](./ket-qua-nghiem-thu-ifms-vong-1.md)
 - ✅ **Đọc và lọc phiếu lương cá nhân.** Nhân viên, Trưởng nhóm, Manager và Kế toán mở từ menu. Admin và CFO đã được kiểm bằng đường dẫn trực tiếp `/payroll`. Cả sáu tài khoản lọc theo năm và trạng thái, sau tải lại chỉ thấy phiếu của mình. Nhân viên tra chi tiết, in và xuất đúng số hiệu lực. [Ca bộ lọc theo vai trò](../frontend/tests/ledger-live/zz-filter-followup.spec.ts), [ca phiếu lương](../frontend/tests/ledger-live/payroll-entry.spec.ts)
 - ✅ **Nhận thông báo qua hai tab khi mất kết nối.** Khi thông báo 18 được tạo lúc cả hai tab đang ngắt, mỗi tab đọc bù đúng một dòng sau khi nối lại. Đọc ở một tab đưa số chưa đọc của cả hai từ 1 về 0. Với thông báo 934 phát sau khi nối lại, mỗi tab nhận một sự kiện trực tiếp. Cả hai ca đều xác nhận một bản ghi có thời điểm đọc. [Ca hai tab](../frontend/tests/ledger-live/zz-acceptance-sessions.spec.ts)
+- ✅ **Đổi ảnh đại diện.** Cả sáu vai trò chọn tệp, lưu, tải lại và thấy ảnh mới. API hồ sơ và PostgreSQL lưu đúng ảnh của từng tài khoản. Phản hồi tải lên và phục vụ ảnh của Cloudinary dùng dữ liệu mô phỏng. [Ca ảnh đại diện](../frontend/tests/ledger-live/zz-account-followup.spec.ts)
+- ✅ **Quên mật khẩu qua OTP.** Tài khoản thử nhận mã trong hộp thư cục bộ. OTP sai bị từ chối, OTP đúng đổi được mật khẩu. Mật khẩu trước đó bị từ chối và mật khẩu mới vào được dashboard. [Ca OTP](../frontend/tests/ledger-live/zz-account-followup.spec.ts)
 
 ### Admin
 
-- ✅ **Quản lý tài khoản.** Tạo mã nhân viên, sửa hồ sơ, cấp lại mật khẩu, khóa và mở khóa. Khi khóa, đăng nhập bị từ chối. Khi mở lại, Manager thấy đúng phân công cũ. Việc thực nhận thư được ghi riêng. [Quản trị nhân sự](../frontend/tests/ledger-live/admin-roles.spec.ts), [khóa/mở](../frontend/tests/ledger-live/zz-role-review.spec.ts)
+- ✅ **Quản lý tài khoản.** Tạo mã nhân viên, sửa hồ sơ, cấp lại mật khẩu, khóa và mở khóa. Khi khóa, đăng nhập bị từ chối. Khi mở lại, Manager thấy đúng phân công cũ. Tài khoản thử đăng nhập bằng mật khẩu trong thư mời, sau đó bằng mật khẩu tạm mới. Mật khẩu tạm cũ bị từ chối. [Quản trị nhân sự](../frontend/tests/ledger-live/admin-roles.spec.ts), [khóa/mở](../frontend/tests/ledger-live/zz-role-review.spec.ts), [ca thư cục bộ](../frontend/tests/ledger-live/zz-account-followup.spec.ts)
 - ✅ **Phòng ban và điều chuyển.** Tạo phòng, gán/gỡ thành viên và bàn giao trưởng phòng. Manager và Trưởng nhóm tìm lại nhân viên bằng email và đọc đúng tên. [Ca liên vai trò](../frontend/tests/ledger-live/admin-roles.spec.ts)
 - ✅ **Ma trận quyền và gán vai trò.** Ma trận hiển thị quyền đã lưu của sáu vai trò. Sau khi cập nhật, hồ sơ nhân sự phản ánh vai trò mới. [Ca phân quyền](../frontend/tests/ledger-live/admin-roles.spec.ts)
 - ✅ **Cấu hình và nhật ký.** Giới hạn chứng từ áp dụng lên phiếu của Nhân viên. Dọn thông báo theo số ngày lưu. Admin xem cấu hình PIN/phiên, người sửa và giá trị trước/sau. Khi lọc nhật ký theo người, hành động và ngày, trang 1 có 20 dòng, trang 2 có 3 dòng. Xuất từ trang 2 thu đúng 23 bản ghi của bộ lọc. [Ca chính sách](../frontend/tests/ledger-live/admin-roles.spec.ts), [Ca bộ lọc theo vai trò](../frontend/tests/ledger-live/zz-filter-followup.spec.ts)
@@ -132,14 +134,31 @@ Sol đã sửa đường quay lại kỳ, nguồn và danh sách đang lọc. Ch
 
 Ở lượt kiểm bổ sung trên bản sao khác, Trưởng nhóm từ chối phiếu khi cả hai tab Nhân viên đang ngắt. Mỗi tab đọc lại đúng một dòng sau khi kết nối, cùng số chưa đọc 0 → 1 → 0. Các ca bổ sung cũng đối chiếu bộ lọc sổ với PostgreSQL và file xuất nhật ký của Admin với cả hai trang kết quả. [Bằng chứng bộ lọc và thông báo bỏ lỡ](./nghiem-thu-on-dinh-va-vai-tro.md#kiểm-đích-bộ-lọc-và-thông-báo-bỏ-lỡ-ngày-11122026)
 
+### Kiểm bổ sung tài khoản ngày 12/12/2026
+
+Chromium với API thật trên bản sao PostgreSQL `ifms_ledger_review_run0bb15d0e` đạt **9 ca, 0 lỗi, 0 bỏ qua**. Lượt này gồm sáu ca đổi ảnh, một ca đi hết ba loại thư và hai ca hồi quy quản trị tài khoản, đăng nhập lần đầu. Lượt thiết lập đạt 6/7. Ca thư ban đầu tạo tài khoản thiếu phòng ban nên API trả 400. Ca chốt dùng phòng ban của nhân viên thử. Maven compile, TypeScript và ESLint tệp ca kiểm đều đạt.
+
+| Vai trò | ID người dùng | ID tệp ảnh trong PostgreSQL |
+|---|---:|---:|
+| Admin | 78 | 21 |
+| CFO | 79 | 22 |
+| Kế toán | 80 | 23 |
+| Manager | 81 | 24 |
+| Trưởng nhóm | 82 | 25 |
+| Nhân viên | 83 | 26 |
+
+Mỗi tệp là PNG 68 byte. Tài khoản mới ID `333` nhận đúng ba thư trong hộp thư cục bộ. Đã sửa hai điểm phát hiện khi đọc đường dựng thư. Thư cấp mật khẩu tạm dùng nguyên HTML đã dựng và thư OTP đưa đúng mã sáu chữ số vào mẫu. Ca Chromium đi qua backend, RabbitMQ và Redis thật cục bộ. Bộ chặn ở biên HTTP của Brevo chỉ nhận địa chỉ `@integration.invalid`. Cloudinary được thay bằng phản hồi thử ở trình duyệt.
+
+Bằng chứng nằm trong `C:/Users/admin/.codex/visualizations/2026/12/10/01a26072-ffdc-7bd1-a399-000336ad4d6f/role-account-followup/`. Tệp `role-browser-results.json` có bảy tệp đính kèm JSON chứa ID và thông số ảnh. Tệp `round1-playwright-live.log` có kết quả lượt chốt, còn `initial-playwright-live.log` giữ lượt đầu. Chạy lại runner cùng thư mục với `-Database ifms_ledger_review_close01 -Filter 'Account follow-up|Admin onboards|First-login Employee'`.
+
 ### Phần chờ môi trường hoặc dữ liệu thật
 
 Các mục dưới đây cần hộp thư, kho tệp, dịch vụ AI hoặc chứng từ vận hành tương ứng để nghiệm thu tích hợp.
 
 | Trạng thái | Luồng cần đối chiếu | Điều kiện đóng |
 |---|---|---|
-| 🌐 Hộp thư thật | Admin gửi thư mời hoặc cấp lại mật khẩu. Người dùng nhận thư hoặc OTP quên mật khẩu. | Nhận được thư tại hộp thư thử và hoàn tất thao tác từ thư/mã còn hiệu lực. |
-| 🌐 Kho tệp và nhận dạng | Người dùng đổi ảnh đại diện. Nhân viên tải chứng từ ảnh/PDF, mở lại tệp, nhận kết quả OCR và gợi ý danh mục. | Tệp thực được lưu, mở lại qua URL ký và đối chiếu số tiền, danh mục, biểu mẫu với chứng từ mẫu. |
+| 🌐 Hộp thư thật | Thư mời, thư cấp mật khẩu tạm và OTP quên mật khẩu. | Đối chiếu khả năng gửi qua Brevo và nhận thư ở hộp thư thử được phép. |
+| 🌐 Kho tệp và nhận dạng | Lưu ảnh đại diện và chứng từ ảnh/PDF trên Cloudinary. OCR và gợi ý danh mục thuộc lượt nghiệm thu AI. | Xác nhận tệp được lưu và mở lại từ Cloudinary, kiểm ảnh đại diện sau tải lại và kiểm URL ký của chứng từ. |
 | 🌐 Dịch vụ AI | Nhân viên dùng trợ lý trên biểu mẫu khi nhà cung cấp bật. | Nhận được phản hồi từ nhà cung cấp thử trên giao diện IFMS. |
 | 🌐 Chứng từ và dữ liệu vận hành | Kế toán và chủ dữ liệu đối chiếu số dư mở sổ, chứng từ lịch sử thiếu liên kết, phòng chủ quản tại mốc mở sổ và chi phí lịch sử. | Đối chiếu trên bản sao được phép sử dụng, có chứng từ nguồn và xác nhận chênh lệch. |
 
