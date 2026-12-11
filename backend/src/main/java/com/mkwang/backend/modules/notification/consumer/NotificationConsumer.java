@@ -4,6 +4,7 @@ import com.mkwang.backend.common.exception.InternalSystemException;
 import com.mkwang.backend.common.dto.SseEvent;
 import com.mkwang.backend.common.sse.SseEventType;
 import com.mkwang.backend.common.sse.SseService;
+import com.mkwang.backend.common.utils.AfterCommit;
 import com.mkwang.backend.modules.notification.entity.Notification;
 import com.mkwang.backend.modules.notification.entity.NotificationType;
 import com.mkwang.backend.modules.notification.mapper.NotificationMapper;
@@ -49,6 +50,10 @@ public class NotificationConsumer {
         } catch (IllegalArgumentException e) {
             throw new InternalSystemException("Unknown NotificationType: " + event.type());
         }
+        if (type == NotificationType.WITHDRAWAL_PENDING) {
+            log.warn("Ignoring pending withdrawal notice without a persisted source event");
+            return;
+        }
 
         Notification notification = Notification.builder()
                 .user(user)
@@ -63,17 +68,9 @@ public class NotificationConsumer {
         log.debug("[NotificationConsumer] Persisted notification id={} type={} userId={}",
                 saved.getId(), event.type(), event.userId());
 
-        // 2. SSE push — best-effort (user có thể offline)
-        try {
-            sseService.sendToUser(event.userId(), SseEvent.builder()
-                    .event(SseEventType.NOTIFICATION)
-                    .data(notificationMapper.toDto(saved))
-                    .build());
-            log.debug("[NotificationConsumer] SSE pushed to userId={}", event.userId());
-        } catch (Exception e) {
-            log.warn("[NotificationConsumer] SSE push failed for userId={}: {}",
-                    event.userId(), e.getMessage());
-        }
+        var payload = notificationMapper.toDto(saved);
+        AfterCommit.run(() -> sseService.sendToUser(event.userId(), SseEvent.builder()
+                .event(SseEventType.NOTIFICATION).data(payload).build()));
     }
 
     @RabbitListener(queues = "${spring.rabbitmq.notification.dlq}")

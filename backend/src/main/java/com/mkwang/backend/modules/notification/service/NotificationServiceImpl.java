@@ -3,6 +3,7 @@ package com.mkwang.backend.modules.notification.service;
 import com.mkwang.backend.common.exception.BadRequestException;
 import com.mkwang.backend.common.exception.ResourceNotFoundException;
 import com.mkwang.backend.common.exception.UnauthorizedException;
+import com.mkwang.backend.modules.config.service.SystemConfigService;
 import com.mkwang.backend.modules.notification.dto.response.NotificationDto;
 import com.mkwang.backend.modules.notification.dto.response.NotificationListResponse;
 import com.mkwang.backend.modules.notification.entity.Notification;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
+import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
@@ -28,6 +30,7 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository notificationRepository;
     private final NotificationPublisher  notificationPublisher;
     private final NotificationMapper     notificationMapper;
+    private final SystemConfigService    settings;
 
     // ── Internal publish (gọi bởi các service khác) ─────────────
 
@@ -119,12 +122,13 @@ public class NotificationServiceImpl implements NotificationService {
     @Transactional
     @PreAuthorize("hasAuthority('NOTIFICATION_VIEW')")
     public void markAllAsRead(Long userId) {
-        notificationRepository.markAllAsReadByUserId(userId);
+        notificationRepository.markAllAsReadByUserId(userId, LocalDateTime.now());
     }
 
     @Override
     @Transactional
     public int deleteReadNotifications() {
-        return notificationRepository.deleteAllRead();
+        int days = settings.getAsInt(SystemConfigService.NOTIFICATION_RETAIN_DAYS, 90);
+        return notificationRepository.deleteReadThrough(LocalDateTime.now().minusDays(days >= 1 && days <= 365 ? days : 90));
     }
 }

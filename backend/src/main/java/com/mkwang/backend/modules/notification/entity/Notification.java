@@ -4,6 +4,7 @@ import com.mkwang.backend.common.base.BaseEntity;
 import com.mkwang.backend.modules.user.entity.User;
 import jakarta.persistence.*;
 import lombok.*;
+import java.time.LocalDateTime;
 
 /**
  * Notification entity - Stores notification history for persistence.
@@ -48,11 +49,16 @@ public class Notification extends BaseEntity {
   @Builder.Default
   private Boolean isRead = false;
 
+  @Column(name = "read_at")
+  private LocalDateTime readAt;
+
   /**
    * Mark notification as read
    */
   public void markAsRead() {
+    if (Boolean.TRUE.equals(isRead)) return;
     this.isRead = true;
+    this.readAt = LocalDateTime.now();
   }
 
   /**
@@ -91,6 +97,7 @@ public class Notification extends BaseEntity {
 
       // Lương → employee xem phiếu lương
       case SALARY_PAID -> "/payroll/" + refId;
+      case WITHDRAWAL_PENDING -> "/accountant/withdrawals/notifications/" + refId;
 
       default -> null;
     };
