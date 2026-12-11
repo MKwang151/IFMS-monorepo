@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
+import { managerOptions } from "@/lib/api/admin-organization";
 import { useToast } from "@/contexts/toast-context";
 import {
   AdminUserListItem,
@@ -85,6 +86,7 @@ export default function AdminDepartmentsPage() {
   const page = useMemo(() => parsePage(searchParams.get("page")), [searchParams]);
 
   const [items, setItems] = useState<DepartmentListItem[]>([]);
+  const [reload, setReload] = useState(0);
   const [managers, setManagers] = useState<AdminUserListItem[]>([]);
 
   const [total, setTotal] = useState(0);
@@ -96,6 +98,7 @@ export default function AdminDepartmentsPage() {
   const [showModal, setShowModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editingDepartmentId, setEditingDepartmentId] = useState<number | null>(null);
+  const currentManager = items.find((item) => item.id === editingDepartmentId)?.manager;
   const [saving, setSaving] = useState(false);
 
   const [formName, setFormName] = useState("");
@@ -175,23 +178,21 @@ export default function AdminDepartmentsPage() {
 
     const loadManagers = async () => {
       try {
-        const res = await api.get<PaginatedResponse<AdminUserListItem> | AdminUserListItem[]>(
-          "/api/v1/admin/users?role=MANAGER&page=1&limit=100"
-        );
+        const options = await managerOptions();
         if (cancelled) return;
-        setManagers(pickItems(res.data));
+        setManagers(options);
       } catch {
         if (cancelled) return;
         setManagers([]);
       }
     };
 
-    void loadManagers();
+    if (showModal) void loadManagers();
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [showModal]);
 
   useEffect(() => {
     let cancelled = false;
@@ -230,7 +231,7 @@ export default function AdminDepartmentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, search, toast]);
+  }, [page, search, toast, reload]);
 
   const openCreateModal = () => {
     setIsEditing(false);
@@ -283,29 +284,29 @@ export default function AdminDepartmentsPage() {
           totalProjectQuota: formQuota !== null ? quotaNumber : undefined,
         };
 
-        const res = await api.post<DepartmentListItem>("/api/v1/admin/departments", body);
-        setItems((prev) => [res.data, ...prev].slice(0, PAGE_LIMIT));
-        setTotal((prev) => prev + 1);
+        await api.post("/api/v1/admin/departments", body);
         toast.success("Đã tạo phòng ban mới.");
       } else {
         if (!editingDepartmentId) return;
 
         const body: UpdateDepartmentBody = {
           name: formName.trim(),
-          managerId: Number.isFinite(managerIdNumber) && managerIdNumber > 0 ? managerIdNumber : undefined,
-          clearManager: !(Number.isFinite(managerIdNumber) && managerIdNumber > 0),
           totalProjectQuota: formQuota !== null ? quotaNumber : undefined,
         };
 
-        const res = await api.put<DepartmentListItem>(`/api/v1/admin/departments/${editingDepartmentId}`, body);
-        setItems((prev) => prev.map((item) => (item.id === editingDepartmentId ? res.data : item)));
+        if (formManagerId !== String(currentManager?.id ?? "")) {
+          if (formManagerId) body.managerId = managerIdNumber;
+          else body.clearManager = true;
+        }
+        await api.put(`/api/v1/admin/departments/${editingDepartmentId}`, body);
         toast.success("Đã cập nhật phòng ban.");
       }
+      setReload((previous) => previous + 1);
+      setShowModal(false);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.apiMessage : "Không thể lưu phòng ban. Vui lòng thử lại.");
     } finally {
       setSaving(false);
-      setShowModal(false);
     }
   };
 
@@ -595,7 +596,10 @@ export default function AdminDepartmentsPage() {
                 className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-500/10"
               >
                 <option value="">Chưa gán trưởng phòng</option>
-                {managers.map((manager) => (
+                {currentManager && managers.every((manager) => manager.id !== currentManager.id) && (
+                  <option value={String(currentManager.id)}>{currentManager.fullName}</option>
+                )}
+                {managers.filter((manager) => !manager.departmentId || manager.departmentId === editingDepartmentId).map((manager) => (
                   <option key={manager.id} value={String(manager.id)}>
                     {manager.fullName} ({manager.employeeCode ?? manager.email})
                   </option>

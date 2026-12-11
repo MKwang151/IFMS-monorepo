@@ -3,12 +3,12 @@
 import React, { use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
+import { departmentOptions, resolveRoleId } from "@/lib/api/admin-organization";
 import { useToast } from "@/contexts/toast-context";
 import {
   AdminUserDetailResponse,
   DepartmentListItem,
   LockUserResponse,
-  PaginatedResponse,
   RoleName,
   UnlockUserResponse,
   UpdateUserBody,
@@ -21,13 +21,13 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-const ROLE_OPTIONS: { value: RoleName; label: string; roleId: number }[] = [
-  { value: RoleName.EMPLOYEE, label: "Nhân viên", roleId: 1 },
-  { value: RoleName.TEAM_LEADER, label: "Trưởng nhóm", roleId: 2 },
-  { value: RoleName.MANAGER, label: "Manager", roleId: 3 },
-  { value: RoleName.ACCOUNTANT, label: "Kế toán", roleId: 4 },
-  { value: RoleName.CFO, label: "CFO", roleId: 5 },
-  { value: RoleName.ADMIN, label: "Admin", roleId: 6 },
+const ROLE_OPTIONS: { value: RoleName; label: string }[] = [
+  { value: RoleName.EMPLOYEE, label: "Nhân viên" },
+  { value: RoleName.TEAM_LEADER, label: "Trưởng nhóm" },
+  { value: RoleName.MANAGER, label: "Manager" },
+  { value: RoleName.ACCOUNTANT, label: "Kế toán" },
+  { value: RoleName.CFO, label: "CFO" },
+  { value: RoleName.ADMIN, label: "Admin" },
 ];
 
 function statusBadgeClass(status: string): string {
@@ -126,11 +126,9 @@ export default function AdminUserDetailPage({ params }: PageProps) {
 
     const loadDepartments = async () => {
       try {
-        const res = await api.get<PaginatedResponse<DepartmentListItem> | DepartmentListItem[]>(
-          "/api/v1/admin/departments?page=1&limit=100"
-        );
+        const options = await departmentOptions();
         if (cancelled) return;
-        setDepartments(Array.isArray(res.data) ? res.data : res.data.items);
+        setDepartments(options);
       } catch {
         if (cancelled) return;
         setDepartments([]);
@@ -176,26 +174,26 @@ export default function AdminUserDetailPage({ params }: PageProps) {
       return;
     }
 
-    const departmentIdNumber = Number(editDepartmentId);
-
     const body: UpdateUserBody = {
       fullName: editFullName.trim(),
-      roleId: selectedRole.roleId,
-      departmentId:
-        Number.isFinite(departmentIdNumber) && departmentIdNumber > 0 ? departmentIdNumber : undefined,
     };
+    if (editDepartmentId !== String(user.departmentId ?? "")) {
+      if (editDepartmentId) body.departmentId = Number(editDepartmentId);
+      else body.clearDepartment = true;
+    }
 
     setSaving(true);
 
     try {
+      if (selectedRole.value !== user.role) body.roleId = await resolveRoleId(selectedRole.value);
       const res = await api.put<AdminUserDetailResponse>(`/api/v1/admin/users/${user.id}`, body);
       setUser(res.data);
       toast.success("Đã cập nhật thông tin user.");
+      setShowEditModal(false);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.apiMessage : "Không thể cập nhật thông tin user.");
     } finally {
       setSaving(false);
-      setShowEditModal(false);
     }
   };
 
@@ -237,17 +235,17 @@ export default function AdminUserDetailPage({ params }: PageProps) {
       onConfirm: async () => {
         setConfirmState((prev) => ({ ...prev, open: false }));
 
-    setProcessing(true);
-
-    try {
-      await api.post<{ message: string }>(`/api/v1/admin/users/${user.id}/reset-password`);
-      toast.success("Đã reset mật khẩu và gửi email onboarding.");
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.apiMessage : "Không thể reset mật khẩu.");
-      } finally {
-        setProcessing(false);
-      }
-    },
+        setProcessing(true);
+        try {
+          const res = await api.post<{ isFirstLogin: boolean }>(`/api/v1/admin/users/${user.id}/reset-password`);
+          setUser({ ...user, isFirstLogin: res.data.isFirstLogin });
+          toast.success("Đã cấp mật khẩu tạm mới.");
+        } catch (err) {
+          toast.error(err instanceof ApiError ? err.apiMessage : "Không thể reset mật khẩu.");
+        } finally {
+          setProcessing(false);
+        }
+      },
     });
   };
 
@@ -432,8 +430,9 @@ export default function AdminUserDetailPage({ params }: PageProps) {
       >
         <div className="space-y-4">
           <div>
-            <label className="block text-sm text-slate-600 mb-2">Họ tên</label>
+            <label htmlFor="edit-user-full-name" className="block text-sm text-slate-600 mb-2">Họ tên</label>
             <input
+              id="edit-user-full-name"
               value={editFullName}
               onChange={(event) => setEditFullName(event.target.value)}
               className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
@@ -442,8 +441,9 @@ export default function AdminUserDetailPage({ params }: PageProps) {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm text-slate-600 mb-2">Vai trò</label>
+              <label htmlFor="edit-user-role" className="block text-sm text-slate-600 mb-2">Vai trò</label>
               <select
+                id="edit-user-role"
                 value={editRole}
                 onChange={(event) => setEditRole(event.target.value as RoleName)}
                 className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
@@ -457,13 +457,17 @@ export default function AdminUserDetailPage({ params }: PageProps) {
             </div>
 
             <div>
-              <label className="block text-sm text-slate-600 mb-2">Phòng ban</label>
+              <label htmlFor="edit-user-department" className="block text-sm text-slate-600 mb-2">Phòng ban</label>
               <select
+                id="edit-user-department"
                 value={editDepartmentId}
                 onChange={(event) => setEditDepartmentId(event.target.value)}
                 className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
               >
                 <option value="">Không gán phòng ban</option>
+                {user.departmentId && departments.every((item) => item.id !== user.departmentId) && (
+                  <option value={String(user.departmentId)}>{user.departmentName}</option>
+                )}
                 {departments.map((department) => (
                   <option key={department.id} value={String(department.id)}>
                     {department.name}

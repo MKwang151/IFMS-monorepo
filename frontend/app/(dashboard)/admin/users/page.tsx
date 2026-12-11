@@ -3,12 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
+import { departmentOptions, resolveRoleId } from "@/lib/api/admin-organization";
 import { useToast } from "@/contexts/toast-context";
 import {
   AdminUserFilterParams,
   AdminUserListItem,
   CreateUserBody,
-  CreateUserResponse,
   DepartmentListItem,
   LockUserResponse,
   PaginatedResponse,
@@ -24,13 +24,13 @@ import { ExcelImportPanel } from "@/components/data-exchange/excel-import-panel"
 
 const PAGE_LIMIT = 10;
 
-const ROLE_OPTIONS: { value: RoleName; label: string; roleId: number }[] = [
-  { value: RoleName.EMPLOYEE, label: "Nhân viên", roleId: 1 },
-  { value: RoleName.TEAM_LEADER, label: "Trưởng nhóm", roleId: 2 },
-  { value: RoleName.MANAGER, label: "Manager", roleId: 3 },
-  { value: RoleName.ACCOUNTANT, label: "Kế toán", roleId: 4 },
-  { value: RoleName.CFO, label: "CFO", roleId: 5 },
-  { value: RoleName.ADMIN, label: "Admin", roleId: 6 },
+const ROLE_OPTIONS: { value: RoleName; label: string }[] = [
+  { value: RoleName.EMPLOYEE, label: "Nhân viên" },
+  { value: RoleName.TEAM_LEADER, label: "Trưởng nhóm" },
+  { value: RoleName.MANAGER, label: "Manager" },
+  { value: RoleName.ACCOUNTANT, label: "Kế toán" },
+  { value: RoleName.CFO, label: "CFO" },
+  { value: RoleName.ADMIN, label: "Admin" },
 ];
 
 function parsePage(value: string | null): number {
@@ -114,6 +114,7 @@ export default function AdminUsersPage() {
   const page = useMemo(() => parsePage(searchParams.get("page")), [searchParams]);
 
   const [items, setItems] = useState<AdminUserListItem[]>([]);
+  const [reload, setReload] = useState(0);
   const [departments, setDepartments] = useState<DepartmentListItem[]>([]);
   const [sortBy, setSortBy] = useState<"fullName" | "role" | "status" | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -192,11 +193,9 @@ export default function AdminUsersPage() {
 
     const loadDepartments = async () => {
       try {
-        const res = await api.get<PaginatedResponse<DepartmentListItem> | DepartmentListItem[]>(
-          "/api/v1/admin/departments?page=1&limit=100"
-        );
+        const options = await departmentOptions();
         if (cancelled) return;
-        setDepartments(pickItems(res.data));
+        setDepartments(options);
       } catch {
         if (cancelled) return;
         setDepartments([]);
@@ -240,7 +239,7 @@ export default function AdminUsersPage() {
 
         setItems(pickItems(res.data));
         setTotal(getTotal(res.data));
-        setTotalPages(Array.isArray(res.data) ? Math.max(1, Math.ceil(getTotal(res.data) / PAGE_LIMIT)) : res.data.totalPages);
+        setTotalPages(Math.max(1, Array.isArray(res.data) ? Math.ceil(getTotal(res.data) / PAGE_LIMIT) : res.data.totalPages));
       } catch (err) {
         if (cancelled) return;
         setItems([]);
@@ -257,7 +256,7 @@ export default function AdminUsersPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, roleFilter, search, statusFilter, toast]);
+  }, [page, roleFilter, search, statusFilter, toast, reload]);
 
   const handleCreateUser = async () => {
     const selectedRole = ROLE_OPTIONS.find((option) => option.value === newRole);
@@ -280,43 +279,25 @@ export default function AdminUsersPage() {
 
     const departmentIdNumber = Number(newDepartmentId);
 
-    const body: CreateUserBody = {
-      fullName: newFullName.trim(),
-      email: newEmail.trim(),
-      roleId: selectedRole.roleId,
-      departmentId: Number.isFinite(departmentIdNumber) && departmentIdNumber > 0 ? departmentIdNumber : undefined,
-    };
-
     try {
-      const res = await api.post<CreateUserResponse>("/api/v1/admin/users", body);
-
-      const createdItem: AdminUserListItem = {
-        id: res.data.id,
-        fullName: res.data.fullName,
-        email: res.data.email,
-        employeeCode: null,
-        role: res.data.role,
-        departmentId: res.data.departmentId,
-        departmentName: res.data.departmentName,
-        jobTitle: null,
-        avatar: null,
-        debtBalance: 0,
-        status: res.data.status,
-        createdAt: res.data.createdAt,
+      const body: CreateUserBody = {
+        fullName: newFullName.trim(),
+        email: newEmail.trim(),
+        roleId: await resolveRoleId(selectedRole.value),
+        departmentId: Number.isFinite(departmentIdNumber) && departmentIdNumber > 0 ? departmentIdNumber : undefined,
       };
-
-      setItems((prev) => [createdItem, ...prev].slice(0, PAGE_LIMIT));
-      setTotal((prev) => prev + 1);
-      toast.success("Đã tạo user mới và gửi email onboarding.");
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.apiMessage : "Không thể tạo người dùng. Vui lòng thử lại.");
-    } finally {
-      setCreating(false);
+      await api.post("/api/v1/admin/users", body);
+      setReload(previous => previous + 1);
+      toast.success("Đã tạo tài khoản mới.");
       setShowCreateModal(false);
       setNewFullName("");
       setNewEmail("");
       setNewRole(RoleName.EMPLOYEE);
       setNewDepartmentId("");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.apiMessage : "Không thể tạo người dùng. Vui lòng thử lại.");
+    } finally {
+      setCreating(false);
     }
   };
 

@@ -3,6 +3,7 @@
 import React, { use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
+import { managerOptions } from "@/lib/api/admin-organization";
 import { useToast } from "@/contexts/toast-context";
 import {
   AdminUserListItem,
@@ -154,29 +155,21 @@ export default function AdminDepartmentDetailPage({ params }: PageProps) {
 
     const loadManagers = async () => {
       try {
-        const res = await api.get<{ items?: AdminUserListItem[] } | AdminUserListItem[]>(
-          "/api/v1/admin/users?role=MANAGER&page=1&limit=100"
-        );
-
+        const options = await managerOptions();
         if (cancelled) return;
-
-        if (Array.isArray(res.data)) {
-          setManagers(res.data);
-        } else {
-          setManagers(res.data.items ?? []);
-        }
+        setManagers(options);
       } catch {
         if (cancelled) return;
         setManagers([]);
       }
     };
 
-    void loadManagers();
+    if (showEditModal) void loadManagers();
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [showEditModal]);
 
   const openEditModal = () => {
     if (!department) return;
@@ -211,20 +204,23 @@ export default function AdminDepartmentDetailPage({ params }: PageProps) {
 
     const body: UpdateDepartmentBody = {
       name: editName.trim(),
-      managerId: Number.isFinite(managerIdNumber) && managerIdNumber > 0 ? managerIdNumber : undefined,
-      clearManager: !(Number.isFinite(managerIdNumber) && managerIdNumber > 0),
       totalProjectQuota: quotaNumber,
     };
+
+    if (editManagerId !== String(department.manager?.id ?? "")) {
+      if (editManagerId) body.managerId = managerIdNumber;
+      else body.clearManager = true;
+    }
 
     try {
       const res = await api.put<DepartmentDetailResponse>(`/api/v1/admin/departments/${department.id}`, body);
       setDepartment(res.data);
+      setShowEditModal(false);
       toast.success("Đã cập nhật thông tin phòng ban.");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.apiMessage : "Không thể cập nhật phòng ban.");
     } finally {
       setSaving(false);
-      setShowEditModal(false);
     }
   };
 
@@ -509,7 +505,10 @@ export default function AdminDepartmentDetailPage({ params }: PageProps) {
                 className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-500/10"
               >
                 <option value="">Chưa gán trưởng phòng</option>
-                {managers.map((manager) => (
+                {department.manager && managers.every((manager) => manager.id !== department.manager?.id) && (
+                  <option value={String(department.manager.id)}>{department.manager.fullName}</option>
+                )}
+                {managers.filter((manager) => !manager.departmentId || manager.departmentId === department.id).map((manager) => (
                   <option key={manager.id} value={String(manager.id)}>
                     {manager.fullName} ({manager.employeeCode ?? manager.email})
                   </option>

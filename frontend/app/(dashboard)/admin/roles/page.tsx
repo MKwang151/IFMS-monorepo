@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { listAdminRoles, type AdminRole } from "@/lib/api/admin-organization";
 import { Permission, RoleName } from "@/types";
 
 const ROLE_ORDER: RoleName[] = [
@@ -46,6 +47,7 @@ const PERMISSION_GROUPS: Array<{
       Permission.USER_LOCK,
       Permission.ROLE_MANAGE,
       Permission.NOTIFICATION_VIEW,
+      Permission.CHATBOT_USE,
     ],
   },
   {
@@ -124,6 +126,10 @@ const PERMISSION_COPY: Record<Permission, { label: string; description: string }
   [Permission.NOTIFICATION_VIEW]: {
     label: "Xem thông báo",
     description: "Cho phép xem thông báo hệ thống, thông báo duyệt yêu cầu và cập nhật giao dịch.",
+  },
+  [Permission.CHATBOT_USE]: {
+    label: "Sử dụng trợ lý AI",
+    description: "Cho phép dùng trợ lý AI theo phạm vi dữ liệu của người dùng.",
   },
   [Permission.USER_VIEW_LIST]: {
     label: "Xem danh sách người dùng",
@@ -299,138 +305,6 @@ const PERMISSION_COPY: Record<Permission, { label: string; description: string }
   },
 };
 
-const ROLE_PERMISSION_SET: Record<RoleName, Set<Permission>> = {
-  [RoleName.EMPLOYEE]: new Set<Permission>([
-    Permission.USER_PROFILE_VIEW,
-    Permission.USER_PROFILE_UPDATE,
-    Permission.USER_PIN_UPDATE,
-    Permission.NOTIFICATION_VIEW,
-    Permission.WALLET_VIEW_SELF,
-    Permission.WALLET_DEPOSIT,
-    Permission.WALLET_WITHDRAW,
-    Permission.WALLET_TRANSACTION_VIEW,
-    Permission.PROJECT_VIEW_ACTIVE,
-    Permission.REQUEST_CREATE,
-    Permission.REQUEST_VIEW_SELF,
-    Permission.PAYROLL_VIEW_SELF,
-    Permission.PAYROLL_DOWNLOAD,
-  ]),
-  [RoleName.TEAM_LEADER]: new Set<Permission>([
-    Permission.USER_PROFILE_VIEW,
-    Permission.USER_PROFILE_UPDATE,
-    Permission.USER_PIN_UPDATE,
-    Permission.NOTIFICATION_VIEW,
-    Permission.WALLET_VIEW_SELF,
-    Permission.WALLET_DEPOSIT,
-    Permission.WALLET_WITHDRAW,
-    Permission.WALLET_TRANSACTION_VIEW,
-    Permission.PROJECT_VIEW_ACTIVE,
-    Permission.REQUEST_CREATE,
-    Permission.REQUEST_VIEW_SELF,
-    Permission.PROJECT_CATEGORY_MANAGE,
-    Permission.PROJECT_BUDGET_ALLOCATE,
-    Permission.PROJECT_PHASE_MANAGE,
-    Permission.PROJECT_MEMBER_MANAGE,
-    Permission.PAYROLL_VIEW_SELF,
-    Permission.PAYROLL_DOWNLOAD,
-    Permission.REQUEST_APPROVE_TEAM_LEADER,
-  ]),
-  [RoleName.MANAGER]: new Set<Permission>([
-    Permission.USER_PROFILE_VIEW,
-    Permission.USER_PROFILE_UPDATE,
-    Permission.USER_PIN_UPDATE,
-    Permission.NOTIFICATION_VIEW,
-    Permission.WALLET_VIEW_SELF,
-    Permission.WALLET_DEPOSIT,
-    Permission.WALLET_WITHDRAW,
-    Permission.WALLET_TRANSACTION_VIEW,
-    Permission.PROJECT_VIEW_ACTIVE,
-    Permission.REQUEST_CREATE,
-    Permission.REQUEST_VIEW_SELF,
-    Permission.PAYROLL_VIEW_SELF,
-    Permission.PAYROLL_DOWNLOAD,
-    Permission.PROJECT_CREATE,
-    Permission.PROJECT_UPDATE,
-    Permission.PROJECT_STATUS_MANAGE,
-    Permission.PROJECT_ASSIGN_LEADER,
-    Permission.REQUEST_VIEW_DEPT,
-    Permission.REQUEST_APPROVE_PROJECT_TOPUP,
-    Permission.REQUEST_REJECT,
-    Permission.DEPT_VIEW_DASHBOARD,
-  ]),
-  [RoleName.ACCOUNTANT]: new Set<Permission>([
-    Permission.USER_PROFILE_VIEW,
-    Permission.USER_PROFILE_UPDATE,
-    Permission.USER_PIN_UPDATE,
-    Permission.NOTIFICATION_VIEW,
-    Permission.WALLET_VIEW_SELF,
-    Permission.WALLET_DEPOSIT,
-    Permission.WALLET_WITHDRAW,
-    Permission.WALLET_TRANSACTION_VIEW,
-    Permission.PROJECT_VIEW_ACTIVE,
-    Permission.REQUEST_CREATE,
-    Permission.REQUEST_VIEW_SELF,
-    Permission.PAYROLL_VIEW_SELF,
-    Permission.PAYROLL_DOWNLOAD,
-    Permission.PROJECT_VIEW_ALL,
-    Permission.REQUEST_VIEW_APPROVED,
-    Permission.REQUEST_PAYOUT,
-    Permission.TRANSACTION_APPROVE_WITHDRAW,
-    Permission.WALLET_VIEW_ALL,
-    Permission.PAYROLL_MANAGE,
-    Permission.PAYROLL_EXECUTE,
-    Permission.COMPANY_FUND_VIEW,
-    Permission.COMPANY_FUND_TOPUP,
-  ]),
-  [RoleName.CFO]: new Set<Permission>([
-    Permission.USER_PROFILE_VIEW,
-    Permission.USER_PROFILE_UPDATE,
-    Permission.USER_PIN_UPDATE,
-    Permission.NOTIFICATION_VIEW,
-    Permission.WALLET_VIEW_SELF,
-    Permission.WALLET_DEPOSIT,
-    Permission.WALLET_WITHDRAW,
-    Permission.WALLET_TRANSACTION_VIEW,
-    Permission.PROJECT_VIEW_ACTIVE,
-    Permission.REQUEST_CREATE,
-    Permission.REQUEST_VIEW_SELF,
-    Permission.PAYROLL_VIEW_SELF,
-    Permission.PAYROLL_DOWNLOAD,
-    Permission.PROJECT_VIEW_ALL,
-    Permission.REQUEST_VIEW_ALL,
-    Permission.REQUEST_APPROVE_DEPT_TOPUP,
-    Permission.REQUEST_REJECT,
-    Permission.TRANSACTION_APPROVE_WITHDRAW,
-    Permission.WALLET_VIEW_ALL,
-    Permission.COMPANY_FUND_VIEW,
-    Permission.COMPANY_FUND_TOPUP,
-    Permission.DEPT_BUDGET_ALLOCATE,
-    Permission.DASHBOARD_VIEW_GLOBAL,
-  ]),
-  [RoleName.ADMIN]: new Set<Permission>([
-    Permission.USER_PROFILE_VIEW,
-    Permission.USER_PROFILE_UPDATE,
-    Permission.USER_PIN_UPDATE,
-    Permission.NOTIFICATION_VIEW,
-    Permission.WALLET_VIEW_SELF,
-    Permission.WALLET_DEPOSIT,
-    Permission.WALLET_WITHDRAW,
-    Permission.WALLET_TRANSACTION_VIEW,
-    Permission.USER_VIEW_LIST,
-    Permission.USER_CREATE,
-    Permission.USER_UPDATE,
-    Permission.USER_LOCK,
-    Permission.ROLE_MANAGE,
-    Permission.PROJECT_VIEW_ACTIVE,
-    Permission.DEPT_MANAGE,
-    Permission.REQUEST_CREATE,
-    Permission.REQUEST_VIEW_SELF,
-    Permission.PAYROLL_VIEW_SELF,
-    Permission.PAYROLL_DOWNLOAD,
-    Permission.SYSTEM_CONFIG_MANAGE,
-    Permission.AUDIT_LOG_VIEW,
-  ]),
-};
 
 function allPermissions(): Permission[] {
   return Array.from(new Set(PERMISSION_GROUPS.flatMap((group) => group.permissions)));
@@ -454,8 +328,24 @@ function roleTone(role: RoleName): string {
 }
 
 export default function AdminRolesPage() {
+  const [roles, setRoles] = useState<AdminRole[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    listAdminRoles().then(result => {
+      if (active) { setRoles(result); setLoadError(false); }
+    }).catch(() => { if (active) setLoadError(true); });
+    return () => { active = false; };
+  }, [attempt]);
+  if (loadError) return (
+    <div role="alert">Không thể tải quyền hệ thống. <button onClick={() => setAttempt(value => value + 1)}>Thử lại</button></div>
+  );
+  if (!roles.length) return <p role="status">Đang tải vai trò hệ thống…</p>;
+  const permissionsByRole = new Map(roles.map(role => [role.name, new Set(role.permissions)]));
+  const activeRoles = ROLE_ORDER.filter(role => permissionsByRole.has(role));
   const permissions = allPermissions();
-  const adminPermissionCount = ROLE_PERMISSION_SET[RoleName.ADMIN].size;
+  const adminPermissionCount = permissionsByRole.get(RoleName.ADMIN)?.size ?? 0;
 
   return (
     <div className="space-y-6">
@@ -467,21 +357,21 @@ export default function AdminRolesPage() {
           </div>
           <h1 className="text-3xl font-bold tracking-tight">Vai trò hệ thống</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100">
-            Ma trận quyền mặc định được đồng bộ với cấu hình khởi tạo backend IFMS. Đây là cấu hình nền để tham chiếu, không phản ánh các thay đổi quyền riêng đã lưu trực tiếp trong cơ sở dữ liệu.
+            Xem các quyền đang được cấp cho từng vai trò trong IFMS.
           </p>
         </div>
       </section>
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <StatCard label="Role hệ thống" value={String(ROLE_ORDER.length)} />
+        <StatCard label="Role hệ thống" value={String(activeRoles.length)} />
         <StatCard label="Nhóm quyền" value={String(PERMISSION_GROUPS.length)} />
         <StatCard label="Permission duy nhất" value={String(permissions.length)} />
         <StatCard label="Quyền Admin" value={String(adminPermissionCount)} />
       </section>
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {ROLE_ORDER.map((role) => {
-          const count = ROLE_PERMISSION_SET[role].size;
+        {activeRoles.map((role) => {
+          const count = permissionsByRole.get(role)!.size;
           const coverage = Math.round((count / permissions.length) * 100);
 
           return (
@@ -515,7 +405,7 @@ export default function AdminRolesPage() {
 
       <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 bg-blue-50/60 px-5 py-4">
-          <h2 className="text-base font-bold text-slate-900">Ma trận quyền mặc định theo nhóm chức năng</h2>
+          <h2 className="text-base font-bold text-slate-900">Ma trận quyền theo nhóm chức năng</h2>
           <p className="mt-1 text-sm text-slate-500">Dấu tích thể hiện role đang được cấp permission tương ứng.</p>
         </div>
 
@@ -536,7 +426,7 @@ export default function AdminRolesPage() {
                       <th className="px-4 py-3.5 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         Chức năng
                       </th>
-                      {ROLE_ORDER.map((role) => (
+                      {activeRoles.map((role) => (
                         <th key={role} className="px-3 py-3.5 text-center text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           {ROLE_LABEL[role]}
                         </th>
@@ -550,8 +440,8 @@ export default function AdminRolesPage() {
                           <p className="text-sm font-semibold text-slate-900">{PERMISSION_COPY[permission].label}</p>
                           <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500">{PERMISSION_COPY[permission].description}</p>
                         </td>
-                        {ROLE_ORDER.map((role) => {
-                          const allowed = ROLE_PERMISSION_SET[role].has(permission);
+                        {activeRoles.map((role) => {
+                          const allowed = permissionsByRole.get(role)!.has(permission);
                           return (
                             <td key={`${permission}-${role}`} className="px-3 py-3 text-center">
                               <span
