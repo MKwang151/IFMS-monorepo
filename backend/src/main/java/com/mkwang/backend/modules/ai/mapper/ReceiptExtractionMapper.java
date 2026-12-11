@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mkwang.backend.modules.ai.dto.response.AiCategoryResponse;
+import com.mkwang.backend.modules.ai.dto.response.LinkedReceiptResponse;
 import com.mkwang.backend.modules.ai.dto.response.ReceiptExtractionResponse;
 import com.mkwang.backend.modules.ai.entity.DocumentExtraction;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,11 @@ public class ReceiptExtractionMapper {
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
 
     private final ObjectMapper objectMapper;
+
+    public LinkedReceiptResponse toLinkedReceipt(DocumentExtraction e) {
+        return new LinkedReceiptResponse(e.getFileId(), e.getInvoiceNumber(), e.getTotalAmount(),
+                e.getCurrency(), readStrings(e.getWarnings()));
+    }
 
     public ReceiptExtractionResponse toResponse(DocumentExtraction e, boolean cached, AiCategoryResponse category) {
         List<ReceiptExtractionResponse.LineItem> items = readLineItems(e.getLineItems());

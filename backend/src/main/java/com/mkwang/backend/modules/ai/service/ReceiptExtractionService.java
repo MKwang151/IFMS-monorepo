@@ -4,6 +4,7 @@ import com.mkwang.backend.modules.ai.dto.request.ExtractionAttachmentLinkRequest
 import com.mkwang.backend.modules.ai.dto.response.AiStatusResponse;
 import com.mkwang.backend.modules.ai.dto.response.CategorySuggestionResponse;
 import com.mkwang.backend.modules.ai.dto.response.ReceiptExtractionResponse;
+import com.mkwang.backend.modules.ai.dto.response.LinkedReceiptResponse;
 import com.mkwang.backend.modules.user.entity.User;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -13,6 +14,10 @@ import java.util.List;
 public interface ReceiptExtractionService {
 
     AiStatusResponse getStatus(User currentUser);
+
+    List<LinkedReceiptResponse> getLinkedReceipts(Long requesterId, Long requestId);
+
+    void refreshAmountCheck(Long requesterId, Long requestId, BigDecimal requestAmount, List<Long> fileIds);
 
     /**
      * Reads one receipt file. When phaseId is given, also picks one of that phase's existing

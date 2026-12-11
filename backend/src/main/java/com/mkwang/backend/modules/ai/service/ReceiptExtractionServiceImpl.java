@@ -11,6 +11,7 @@ import com.mkwang.backend.modules.ai.dto.response.AiCategoryResponse;
 import com.mkwang.backend.modules.ai.dto.response.AiStatusResponse;
 import com.mkwang.backend.modules.ai.dto.response.CategorySuggestionResponse;
 import com.mkwang.backend.modules.ai.dto.response.ReceiptExtractionResponse;
+import com.mkwang.backend.modules.ai.dto.response.LinkedReceiptResponse;
 import com.mkwang.backend.modules.ai.entity.DocumentExtraction;
 import com.mkwang.backend.modules.ai.mapper.ReceiptExtractionMapper;
 import com.mkwang.backend.modules.ai.repository.DocumentExtractionRepository;
@@ -25,6 +26,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -37,6 +39,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -127,7 +131,9 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
         DocumentExtraction cached = findCached(userId, fileHash);
         if (cached != null) {
             AiCategoryResponse category = categories.isEmpty() ? null : suggestQuietly(extractor, cached, categories);
-            return receiptExtractionMapper.toResponse(cached, true, category);
+            // Warnings about an earlier request's amount or use belong to that request only.
+            var scan = cached.toBuilder().warnings(receiptExtractionMapper.toJson(scanWarnings(cached))).build();
+            return receiptExtractionMapper.toResponse(scan, true, category);
         }
 
         consumeQuota(userId);
@@ -191,40 +197,85 @@ public class ReceiptExtractionServiceImpl implements ReceiptExtractionService {
     // ── Link to request + cross-checks ───────────────────────────
 
     @Override
+    @Transactional(readOnly = true)
+    public List<LinkedReceiptResponse> getLinkedReceipts(Long requesterId, Long requestId) {
+        return documentExtractionRepository.findByUserIdAndRequestIdOrderByIdAsc(requesterId, requestId)
+                .stream().map(receiptExtractionMapper::toLinkedReceipt).toList();
+    }
+
+    private List<String> scanWarnings(DocumentExtraction extraction) {
+        List<String> warnings = receiptExtractionMapper.readStrings(extraction.getWarnings());
+        warnings.removeIf(code -> RECEIPT_REUSED.equals(code) || RECEIPT_AMOUNT_MISMATCH.equals(code));
+        return warnings;
+    }
+
+    private boolean amountMismatch(Collection<DocumentExtraction> scans, int fileCount, BigDecimal amount) {
+        if (amount == null || scans.size() != fileCount || scans.stream().anyMatch(e -> e.getTotalAmount() == null)) {
+            return false;
+        }
+        BigDecimal total = scans.stream().map(DocumentExtraction::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.signum() > 0 && percentDiff(amount, total).compareTo(amountMismatchPercent) > 0;
+    }
+
+    @Override
+    @Transactional
+    public void refreshAmountCheck(Long requesterId, Long requestId, BigDecimal requestAmount, List<Long> fileIds) {
+        var scans = documentExtractionRepository.findByUserIdAndRequestIdOrderByIdAsc(requesterId, requestId)
+                .stream().filter(scan -> fileIds.contains(scan.getFileId())).toList();
+        boolean mismatch = amountMismatch(scans, fileIds.size(), requestAmount);
+        for (var scan : scans) {
+            var warnings = receiptExtractionMapper.readStrings(scan.getWarnings());
+            warnings.removeIf(RECEIPT_AMOUNT_MISMATCH::equals);
+            if (mismatch) addOnce(warnings, RECEIPT_AMOUNT_MISMATCH);
+            scan.setWarnings(receiptExtractionMapper.toJson(warnings));
+        }
+    }
+
+    @Override
+    @Transactional
     public void linkToRequest(Long requesterId, Long requestId, BigDecimal requestAmount,
                               List<ExtractionAttachmentLinkRequest> links) {
         try {
-            List<DocumentExtraction> linked = new ArrayList<>();
-            for (ExtractionAttachmentLinkRequest link : links) {
-                if (link.extractionId() == null) {
-                    continue;
-                }
-                documentExtractionRepository.findByIdAndUserId(link.extractionId(), requesterId)
-                        .ifPresentOrElse(e -> {
-                            e.setRequestId(requestId);
-                            e.setFileId(link.fileId());
-                            linked.add(e);
-                        }, () -> log.warn("[AI] Extraction {} not found for user {} — skipped", link.extractionId(), requesterId));
+            var ids = links.stream().map(ExtractionAttachmentLinkRequest::extractionId)
+                    .filter(Objects::nonNull).distinct().toList();
+            if (ids.isEmpty()) return;
+            Map<Long, DocumentExtraction> scans = new LinkedHashMap<>();
+            for (var scan : documentExtractionRepository.lockScans(requesterId, ids)) scans.put(scan.getId(), scan);
+            Map<Long, DocumentExtraction> existing = new LinkedHashMap<>();
+            for (var row : documentExtractionRepository.findByUserIdAndRequestIdOrderByIdAsc(requesterId, requestId)) {
+                existing.put(row.getFileId(), row);
             }
+            Map<Long, DocumentExtraction> byFile = new LinkedHashMap<>();
+            for (ExtractionAttachmentLinkRequest link : links) {
+                var source = scans.get(link.extractionId());
+                if (source == null || link.fileId() == null || byFile.containsKey(link.fileId())) continue;
+                var usage = existing.get(link.fileId());
+                if (usage == null) {
+                    // A cached scan can be shared by two submissions. Keep the first association intact.
+                    usage = source.getRequestId() == null ? source : source.toBuilder().id(null).build();
+                    usage.setRequestId(requestId);
+                    usage.setFileId(link.fileId());
+                }
+                byFile.put(link.fileId(), usage);
+            }
+            var linked = byFile.values();
             if (linked.isEmpty()) {
                 return;
             }
 
             // Amount typed by the user vs total of the receipts (only when every receipt was read)
-            boolean allRead = linked.stream().allMatch(e -> e.getTotalAmount() != null);
-            BigDecimal receiptsTotal = linked.stream().map(DocumentExtraction::getTotalAmount)
-                    .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
-            boolean amountMismatch = allRead && requestAmount != null && receiptsTotal.signum() > 0
-                    && percentDiff(requestAmount, receiptsTotal).compareTo(amountMismatchPercent) > 0;
+            boolean amountMismatch = amountMismatch(linked, links.size(), requestAmount);
 
             for (DocumentExtraction e : linked) {
-                List<String> warnings = receiptExtractionMapper.readStrings(e.getWarnings());
+                List<String> warnings = scanWarnings(e);
                 if (amountMismatch) {
                     addOnce(warnings, RECEIPT_AMOUNT_MISMATCH);
                 }
-                if (e.getVendorTaxCode() != null && e.getInvoiceNumber() != null
+                boolean sameFile = documentExtractionRepository.existsByUserIdAndFileHashAndRequestIdNot(
+                        requesterId, e.getFileHash(), requestId);
+                if (sameFile || (e.getVendorTaxCode() != null && e.getInvoiceNumber() != null
                         && documentExtractionRepository.existsInvoiceOnOtherRequest(
-                        e.getVendorTaxCode(), e.getInvoiceNumber(), requestId)) {
+                        e.getVendorTaxCode(), e.getInvoiceNumber(), requestId))) {
                     addOnce(warnings, RECEIPT_REUSED);
                 }
                 e.setWarnings(receiptExtractionMapper.toJson(warnings));

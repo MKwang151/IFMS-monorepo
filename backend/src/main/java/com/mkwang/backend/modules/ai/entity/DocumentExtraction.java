@@ -21,7 +21,7 @@ import java.time.LocalDate;
 @Table(name = "document_extractions")
 @Getter
 @Setter
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class DocumentExtraction extends BaseEntity {
