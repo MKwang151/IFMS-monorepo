@@ -7,7 +7,7 @@ import {
   VerifyOtpPasswordResetRequest,
   AuthUser,
 } from "@/types";
-import { api, setTokens, setTokenCookie, clearTokens, clearTokenCookie } from "./api-client";
+import { api, startSession, clearTokens, clearTokenCookie } from "./api-client";
 
 // =============================================================
 // Auth Service - Gọi các API Authentication
@@ -31,8 +31,7 @@ export async function login(request: LoginRequest): Promise<LoginResponse> {
 
   // Chỉ lưu tokens khi login bình thường (không phải first-login setup)
   if (!data.requiresSetup && data.accessToken && data.refreshToken) {
-    setTokens(data.accessToken, data.refreshToken);
-    setTokenCookie(data.accessToken);
+    startSession(data.accessToken, data.refreshToken);
   }
 
   return data;
@@ -57,8 +56,7 @@ export async function firstLoginSetup(
 
   // Backend trả về tokens đầy đủ sau setup
   if (data.accessToken && data.refreshToken) {
-    setTokens(data.accessToken, data.refreshToken);
-    setTokenCookie(data.accessToken);
+    startSession(data.accessToken, data.refreshToken);
   }
 
   return data;
@@ -112,7 +110,7 @@ export async function verifyPasswordReset(
 /**
  * Lấy thông tin user hiện tại - GET /api/v1/auth/me
  */
-export async function getMe(): Promise<AuthUser> {
-  const response = await api.get<AuthUser>("/api/v1/auth/me");
+export async function getMe(signal?: AbortSignal): Promise<AuthUser> {
+  const response = await api.get<AuthUser>("/api/v1/auth/me", { signal });
   return response.data;
 }

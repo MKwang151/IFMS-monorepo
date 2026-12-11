@@ -1,4 +1,4 @@
-import { ApiResponse } from "@/types";
+import type { ApiResponse } from "@/types";
 
 // =============================================================
 // Centralized API Client with JWT Token Management
@@ -6,6 +6,7 @@ import { ApiResponse } from "@/types";
 
 const TOKEN_KEY = "access_token";
 const REFRESH_TOKEN_KEY = "refresh_token";
+const SESSION_KEY = "ifms_session";
 
 // --- Token Helpers ---
 
@@ -24,9 +25,18 @@ export function setTokens(accessToken: string, refreshToken: string): void {
   localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
 }
 
+export function startSession(accessToken: string, refreshToken: string): void {
+  // A new login must not replay requests initiated by a previous account.
+  localStorage.setItem(SESSION_KEY, String(Date.now()) + ":" + Math.random());
+  setTokens(accessToken, refreshToken);
+  setTokenCookie(accessToken);
+}
+
 export function clearTokens(): void {
+  localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
+  localStorage.removeItem("user_info");
 }
 
 // --- Cookie helpers for middleware (SSR-readable) ---
@@ -122,91 +132,116 @@ function toFriendlyApiMessage(message: string | null | undefined, status?: numbe
   return raw;
 }
 
-async function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return null;
+interface RefreshAttempt {
+  session: string | null;
+  result: Promise<string>;
+}
 
-  try {
-    const res = await fetch("/api/v1/auth/refresh-token", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-    });
+let refreshAttempt: RefreshAttempt | undefined;
 
-    if (!res.ok) {
-      clearTokens();
-      clearTokenCookie();
-      return null;
-    }
+function storedSession(): string | null {
+  return typeof window === "undefined" ? null : localStorage.getItem(SESSION_KEY);
+}
 
-    const json: ApiResponse<{ accessToken: string; refreshToken: string }> =
-      await res.json();
-
-    if (json.success && json.data) {
-      setTokens(json.data.accessToken, json.data.refreshToken);
-      setTokenCookie(json.data.accessToken);
-      return json.data.accessToken;
-    }
-
-    return null;
-  } catch {
-    clearTokens();
-    clearTokenCookie();
-    return null;
+function requireSameSession(session: string | null) {
+  if (storedSession() !== session) {
+    throw new ApiError(409, "Phiên đăng nhập đã thay đổi. Vui lòng thực hiện lại thao tác.");
   }
 }
 
-/**
- * Centralized API client.
- * - Auto-attaches Authorization header
- * - Auto-refreshes token on 401
- * - Unwraps ApiResponse<T>
- */
+function endExpiredSession(): never {
+  clearTokens();
+  clearTokenCookie();
+  if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+    window.location.replace("/login");
+  }
+  throw new ApiError(401, toFriendlyApiMessage("Session expired", 401));
+}
+
+async function renewToken(session: string | null, rejectedAccess: string | null): Promise<string> {
+  requireSameSession(session);
+  const current = getAccessToken();
+  if (current && current !== rejectedAccess) return current;
+  const refresh = getRefreshToken();
+  if (!refresh) return endExpiredSession();
+
+  const res = await fetch("/api/v1/auth/refresh-token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken: refresh }),
+  });
+  requireSameSession(session);
+  if (getRefreshToken() !== refresh) {
+    const replacement = getAccessToken();
+    if (replacement) return replacement;
+    throw new ApiError(401, toFriendlyApiMessage("Session expired", 401));
+  }
+  if (res.status === 401) return endExpiredSession();
+  if (!res.ok) throw new ApiError(res.status, "Chưa thể làm mới phiên đăng nhập. Vui lòng thử lại.");
+
+  const response: ApiResponse<{ accessToken: string; refreshToken: string }> = await res.json();
+  requireSameSession(session);
+  if (!response.success || !response.data?.accessToken || !response.data.refreshToken) {
+    throw new ApiError(502, "Phản hồi làm mới phiên không đầy đủ. Vui lòng thử lại.");
+  }
+  setTokens(response.data.accessToken, response.data.refreshToken);
+  setTokenCookie(response.data.accessToken);
+  return response.data.accessToken;
+}
+
+function refreshAfterUnauthorized(session: string | null, rejectedAccess: string | null): Promise<string> {
+  if (refreshAttempt?.session === session) return refreshAttempt.result;
+  const renew = () => renewToken(session, rejectedAccess);
+  const result = Promise.resolve(typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request("ifms-session-refresh", renew)
+    : renew());
+  const attempt = { session, result };
+  refreshAttempt = attempt;
+  return result.finally(() => {
+    if (refreshAttempt === attempt) refreshAttempt = undefined;
+  });
+}
+
+function checkMaintenance(res: Response) {
+  if (res.status !== 503) return;
+  // A proxy or an individual service can also return 503.
+  const maintenance = res.headers.get("X-IFMS-Maintenance") === "true";
+  if (maintenance && typeof window !== "undefined"
+      && window.location.pathname !== "/maintenance" && window.location.pathname !== "/admin/settings") {
+    window.location.replace("/maintenance");
+  }
+  throw new ApiError(503, maintenance
+    ? "Hệ thống đang bảo trì. Vui lòng thử lại sau."
+    : "Dịch vụ tạm thời gián đoạn. Vui lòng thử lại.");
+}
+
+export async function fetchWithAuth(url: RequestInfo | URL, options: FetchOptions = {}): Promise<Response> {
+  const { skipAuth, headers: supplied, ...rest } = options;
+  const headers = new Headers(supplied ?? (url instanceof Request ? url.headers : undefined));
+  const session = storedSession();
+  const sentToken = skipAuth ? null : getAccessToken();
+  if (sentToken) headers.set("Authorization", "Bearer " + sentToken);
+  const send = () => fetch(url, { ...rest, headers });
+  let res = await send();
+  if (res.status === 401 && !skipAuth && typeof window !== "undefined") {
+    const replacement = await refreshAfterUnauthorized(session, sentToken);
+    requireSameSession(session);
+    headers.set("Authorization", "Bearer " + replacement);
+    res = await send();
+  }
+  checkMaintenance(res);
+  return res;
+}
+
 export async function apiClient<T>(
   url: string,
   options: FetchOptions = {}
 ): Promise<ApiResponse<T>> {
-  const { skipAuth = false, headers: customHeaders, ...rest } = options;
-  const isFormData = typeof FormData !== "undefined" && rest.body instanceof FormData;
-
-  const headers: Record<string, string> = {
-    ...(customHeaders as Record<string, string>),
-  };
-
-  if (!isFormData && !headers["Content-Type"]) {
-    headers["Content-Type"] = "application/json";
+  const headers = new Headers(options.headers);
+  if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
   }
-
-  if (!skipAuth) {
-    const token = getAccessToken();
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-  }
-
-  let res = await fetch(url, { headers, ...rest });
-
-  if (res.status === 503) {
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/maintenance")) {
-      window.location.href = "/maintenance";
-    }
-    throw new ApiError(503, "Hệ thống đang bảo trì. Vui lòng thử lại sau.");
-  }
-
-  if (res.status === 401 && !skipAuth) {
-    const newToken = await refreshAccessToken();
-    if (newToken) {
-      headers["Authorization"] = `Bearer ${newToken}`;
-      res = await fetch(url, { headers, ...rest });
-    } else {
-      // Redirect to login
-      if (typeof window !== "undefined") {
-        window.location.href = "/login";
-      }
-      throw new ApiError(401, toFriendlyApiMessage("Session expired. Please login again.", 401));
-    }
-  }
-
+  const res = await fetchWithAuth(url, { ...options, headers });
   const json: ApiResponse<T> = await res.json();
 
   if (!res.ok || !json.success) {
@@ -225,40 +260,7 @@ export async function downloadFile(
   filename: string,
   options: FetchOptions = {}
 ): Promise<void> {
-  const { skipAuth = false, headers: customHeaders, ...rest } = options;
-
-  const headers: Record<string, string> = {
-    ...(customHeaders as Record<string, string>),
-  };
-
-  if (!skipAuth) {
-    const token = getAccessToken();
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-  }
-
-  let res = await fetch(url, { method: "GET", headers, ...rest });
-
-  if (res.status === 503) {
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/maintenance")) {
-      window.location.href = "/maintenance";
-    }
-    throw new ApiError(503, "Hệ thống đang bảo trì. Vui lòng thử lại sau.");
-  }
-
-  if (res.status === 401 && !skipAuth) {
-    const newToken = await refreshAccessToken();
-    if (newToken) {
-      headers["Authorization"] = `Bearer ${newToken}`;
-      res = await fetch(url, { method: "GET", headers, ...rest });
-    } else {
-      if (typeof window !== "undefined") {
-        window.location.href = "/login";
-      }
-      throw new ApiError(401, toFriendlyApiMessage("Session expired. Please login again.", 401));
-    }
-  }
+  const res = await fetchWithAuth(url, { method: "GET", ...options });
 
   if (!res.ok) {
     let message = "Không thể tải file. Vui lòng thử lại.";

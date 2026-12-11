@@ -77,9 +77,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    // One-time read from localStorage after client mount — safe, no dependency loop.
+    const initial = resolveStoredAuth();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState({ ...resolveStoredAuth(), isLoading: false });
+    setState({ ...initial, isLoading: false });
+    const sync = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage ||
+          ![null, "access_token", "user_info", "ifms_session"].includes(event.key)) return;
+      const next = resolveStoredAuth();
+      if (initial.user && !getAccessToken()) {
+        window.location.replace("/login");
+        return;
+      }
+      if (initial.user && next.user && (next.user.id !== initial.user.id || next.user.role !== initial.user.role)) {
+        window.location.replace("/dashboard");
+        return;
+      }
+      setState({ ...next, isLoading: false });
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
   }, []);
 
   const setUser = useCallback((user: AuthUser | null) => {

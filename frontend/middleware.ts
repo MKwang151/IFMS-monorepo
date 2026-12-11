@@ -17,7 +17,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (token && isPublicRoute) {
+  if (token && isPublicRoute && pathname !== "/maintenance") {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

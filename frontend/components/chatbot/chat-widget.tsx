@@ -45,10 +45,9 @@ export function ChatWidget() {
       const res = await askChatbot(message, history);
       setMessages((prev) => [...prev, { role: "ASSISTANT", text: res.data.reply }]);
     } catch (err) {
-      const text =
-        err instanceof ApiError
-          ? err.apiMessage
-          : "Trợ lý ảo đang gặp sự cố, vui lòng thử lại sau.";
+      const text = err instanceof ApiError && err.status !== 502
+        ? err.apiMessage
+        : "Trợ lý ảo tạm thời chưa sẵn sàng. Vui lòng thử lại sau.";
       setMessages((prev) => [...prev, { role: "ASSISTANT", text }]);
     } finally {
       setSending(false);
