@@ -18,6 +18,7 @@ public record AdvanceBalanceDetailResponse(
         BigDecimal originalAmount,
         BigDecimal reimbursedAmount,
         BigDecimal cashReturnedAmount,
+        BigDecimal disbursementReversedAmount,
         BigDecimal payrollOffsetAmount,
         BigDecimal legacyUnclassifiedAmount,
         BigDecimal remainingAmount,

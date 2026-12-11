@@ -23,7 +23,7 @@ public class WalletFinancialEvidenceService {
         return wallets.findAll().stream().filter(w->Set.of(WalletOwnerType.COMPANY_FUND,WalletOwnerType.DEPARTMENT,WalletOwnerType.PROJECT).contains(w.getOwnerType()))
                 .map(w->com.mkwang.backend.modules.spreadsheet.service.ExcelValues.values("kind",w.getOwnerType().name(),"id",w.getOwnerId(),"balance",w.getBalance())).toList();
     }
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true, noRollbackFor = BaseException.class)
     public Transaction requireTransfer(ReferenceType reference,Long source,TransactionType type,BigDecimal amount,
             WalletOwnerType fromType,Long fromId,WalletOwnerType toType,Long toId) {
         var matches=transactions.findByReferenceTypeAndReferenceIdOrderByCreatedAtDesc(reference,source).stream()
@@ -35,7 +35,7 @@ public class WalletFinancialEvidenceService {
         if(movements.size()!=2||!sourceMatch||!targetMatch)throw new BadRequestException("Biến động ví không khớp nguồn/đích của nghiệp vụ");
         return transaction;
     }
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true, noRollbackFor = BaseException.class)
     public void requireReturn(Long transactionId,Long advanceId,Long employeeId,Long projectId,BigDecimal amount) {
         var transaction=transaction(transactionId);var movements=entries.findByTransactionId(transactionId);
         if(transaction.getType()!=TransactionType.ADVANCE_RETURN||transaction.getStatus()!=TransactionStatus.SUCCESS||transaction.getReferenceType()!=ReferenceType.ADVANCE_BALANCE||!advanceId.equals(transaction.getReferenceId())||movements.size()!=2
@@ -50,7 +50,7 @@ public class WalletFinancialEvidenceService {
         return page.stream()
             .map(t->com.mkwang.backend.modules.spreadsheet.service.ExcelValues.values("kind","TRANSACTION","sourceId",t.getId(),"code",t.getTransactionCode(),"event",t.getType()==TransactionType.SYSTEM_TOPUP?"SYSTEM_TOPUP":"ADVANCE_RETURNED","amount",t.getAmount(),"businessDate",t.getCreatedAt().toLocalDate().toString(),"documents",List.of())).toList();
     }
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true, noRollbackFor = BaseException.class)
     public Transaction transaction(Long id){return transactions.findById(id).orElseThrow(()->new ResourceNotFoundException("Transaction not found"));}
     @Transactional(readOnly=true)
     public BigDecimal corporateBalanceAt(java.time.Instant asOf) {

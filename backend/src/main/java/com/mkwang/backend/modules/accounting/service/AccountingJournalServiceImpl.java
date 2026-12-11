@@ -449,7 +449,7 @@ public class AccountingJournalServiceImpl implements AccountingJournalService {
                 project == null ? null : project.getId(), project == null ? null : project.getName(),
                 request.getPhase() == null ? null : request.getPhase().getName(),
                 request.getCategory() == null ? null : request.getCategory().getName(), balance.getOriginalAmount(),
-                balance.getReimbursedAmount(), balance.getCashReturnedAmount(), balance.getPayrollOffsetAmount(),
+                balance.getReimbursedAmount(), balance.getCashReturnedAmount(), balance.getDisbursementReversedAmount(), balance.getPayrollOffsetAmount(),
                 balance.getLegacyUnclassifiedAmount(), balance.getRemainingAmount(), balance.getStatus(), activities);
     }
 
@@ -490,7 +490,15 @@ public class AccountingJournalServiceImpl implements AccountingJournalService {
         } else if (sourceSnapshot==null && walletTransactionId!=null) sourceSnapshot=walletEvidence.get(walletTransactionId);
         if (historical != null) {
             var evidence = new LinkedHashMap<String,Object>();evidence.put("source",sourceSnapshot);
-            evidence.put("backfillEvidenceRef",historical.evidenceRef());evidence.put("backfilledAt",Instant.now());sourceSnapshot=evidence;
+            evidence.put("backfillEvidenceRef",historical.evidenceRef());evidence.put("backfilledAt",Instant.now());
+            if (!historical.payrollAllocations().isEmpty()) {
+                evidence.put("payrollAllocations", historical.payrollAllocations().stream().map(allocation -> {
+                    var advance = contextService.forAdvance(allocation.advanceBalanceId());
+                    return Map.of("advanceBalanceId", allocation.advanceBalanceId(), "requestCode", advance.requestCode(),
+                            "amount", allocation.amount(), "evidenceRef", allocation.evidenceRef());
+                }).toList());
+            }
+            sourceSnapshot=evidence;
         }
         try { snapshot = sourceSnapshot==null?null:objectMapper.writeValueAsString(sourceSnapshot); }
         catch (com.fasterxml.jackson.core.JsonProcessingException error) {

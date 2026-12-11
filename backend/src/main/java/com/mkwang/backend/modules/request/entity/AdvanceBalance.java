@@ -19,7 +19,7 @@ import java.util.List;
  * It is settled by approved expense receipts, actual cash returned by the employee,
  * or a payroll offset. These amounts remain separate for audit and reconciliation.
  *
- * remaining = original - reimbursed - cash returned - payroll offset - legacy unclassified
+ * remaining = original - reimbursed - cash returned - payroll offset - legacy unclassified - disbursement reversed
  * When remaining = 0 → status = SETTLED.
  *
  * Audit trail:
@@ -77,6 +77,38 @@ public class AdvanceBalance {
   @Builder.Default
   private BigDecimal cashReturnedAmount = BigDecimal.ZERO;
 
+  @Column(name = "disbursement_reversed_amount", precision = 19, scale = 2, nullable = false)
+  @Builder.Default
+  private BigDecimal disbursementReversedAmount = BigDecimal.ZERO;
+
+  // V40 and earlier counted a full disbursement reversal as cash returned.
+  // Reclassify it for display only when the immutable reversal and its wallet movement prove it.
+  @org.hibernate.annotations.Formula("""
+      CASE WHEN disbursement_reversed_amount = 0 AND cash_returned_amount = original_amount
+             AND EXISTS (
+               SELECT 1 FROM accounting_journals original
+               JOIN accounting_journals reversal ON reversal.original_journal_id = original.id
+               JOIN transactions t ON t.id = reversal.wallet_transaction_id
+               WHERE original.advance_balance_id = id AND original.event_type = 'ADVANCE_DISBURSED'
+                 AND reversal.event_type = 'REVERSAL' AND reversal.total_amount = original_amount
+                 AND t.original_transaction_id = original.wallet_transaction_id AND t.type = 'REVERSAL'
+             )
+           THEN original_amount ELSE 0 END
+      """)
+  private BigDecimal historicalDisbursementReversed;
+
+  public BigDecimal getCashReturnedAmount() {
+    return cashReturnedAmount.subtract(historicalReversal());
+  }
+
+  public BigDecimal getDisbursementReversedAmount() {
+    return disbursementReversedAmount.add(historicalReversal());
+  }
+
+  private BigDecimal historicalReversal() {
+    return historicalDisbursementReversed == null ? BigDecimal.ZERO : historicalDisbursementReversed;
+  }
+
   /** Amount offset against payroll; no wallet transfer is created for this amount. */
   @Column(name = "payroll_offset_amount", precision = 19, scale = 2, nullable = false)
   @Builder.Default
@@ -88,7 +120,7 @@ public class AdvanceBalance {
   private BigDecimal legacyUnclassifiedAmount = BigDecimal.ZERO;
 
   /**
-   * Remaining debt = original - reimbursed - returned.
+   * Remaining debt after settlements and corrections.
    * Maintained as a stored column (not derived) for query performance and locking.
    */
   @Column(name = "remaining_amount", precision = 19, scale = 2, nullable = false)
@@ -140,6 +172,16 @@ public class AdvanceBalance {
     validateSettlementAmount(amount);
     this.cashReturnedAmount = this.cashReturnedAmount.add(amount);
     this.remainingAmount = this.remainingAmount.subtract(amount);
+    updateStatus();
+  }
+
+  public void reverseDisbursement(BigDecimal amount) {
+    validateSettlementAmount(amount);
+    if (amount.compareTo(originalAmount) != 0 || remainingAmount.compareTo(originalAmount) != 0) {
+      throw new InvalidSettlementAmountException("Cần xử lý các nghiệp vụ phụ thuộc trước khi đảo giải ngân");
+    }
+    disbursementReversedAmount = amount;
+    remainingAmount = BigDecimal.ZERO;
     updateStatus();
   }
 

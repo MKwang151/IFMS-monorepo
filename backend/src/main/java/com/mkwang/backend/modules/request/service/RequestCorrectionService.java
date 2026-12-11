@@ -7,6 +7,7 @@ import com.mkwang.backend.modules.wallet.service.WalletService;
 import com.mkwang.backend.modules.wallet.entity.*;
 import com.mkwang.backend.modules.accounting.service.FinancialDocumentService;
 import com.mkwang.backend.modules.user.service.UserService;
+import com.mkwang.backend.modules.organization.service.DepartmentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +17,7 @@ public class RequestCorrectionService {
     private final RequestRepository requests;private final AdvanceBalanceRepository advances;
     private final ProjectQueryService projects;private final ProjectAccountingAdjustmentService adjustments;
     private final FinancialDocumentService documents;private final WalletService wallets;private final UserService users;
+    private final DepartmentService departments;
     @Transactional
     public void undoPayrollOffsets(Long employeeId,java.util.List<com.mkwang.backend.modules.request.dto.response.AdvanceSettlementAllocationResponse> allocations) {
         users.lockFinancialScope(employeeId);
@@ -53,7 +55,7 @@ public class RequestCorrectionService {
                 balance=advances.findByIdForUpdate(balance.getId()).orElseThrow(()->new BadRequestException("Không tìm thấy khoản tạm ứng"));
                 if(balance.getRemainingAmount().compareTo(balance.getOriginalAmount())!=0 || balance.getReimburseRequests().stream().anyMatch(r -> r.getStatus() != RequestStatus.CANCELLED && r.getStatus() != RequestStatus.REJECTED && r.getStatus() != RequestStatus.REVERSED)) throw new BadRequestException("Tạm ứng đã có nghiệp vụ phụ thuộc; xử lý các quyết toán/hoàn trả/khấu trừ trước");
                 transactionId=wallets.reversal(originalTransactionId,reason).getId();
-                balance.returnCash(amount);
+                balance.reverseDisbursement(amount);
             }
             case "REIMBURSE_SETTLED" -> {
                 var balance=advances.findByIdForUpdate(request.getAdvanceBalance().getId()).orElseThrow(()->new BadRequestException("Không tìm thấy tạm ứng"));
@@ -62,15 +64,27 @@ public class RequestCorrectionService {
             }
             case "PROJECT_ALLOCATION" -> {
                 adjustments.reverseFunding(request.getProject().getId(),amount);
-                transactionId=wallets.reversal(originalTransactionId,reason).getId();
+                var reversal = wallets.reversal(originalTransactionId,reason);
+                departments.reverseProjectAllocation(departmentWalletOwner(reversal),amount);
+                transactionId = reversal.getId();
             }
-            case "DEPARTMENT_ALLOCATION" -> transactionId=wallets.reversal(originalTransactionId,reason).getId();
+            case "DEPARTMENT_ALLOCATION" -> {
+                var reversal = wallets.reversal(originalTransactionId,reason);
+                departments.reverseReceivedQuota(departmentWalletOwner(reversal),amount);
+                transactionId = reversal.getId();
+            }
             default -> throw new BadRequestException("Nguồn yêu cầu không hỗ trợ loại đảo này");
         }
         request.setStatus(RequestStatus.REVERSED);
         request.getHistories().add(RequestHistory.builder().request(request).actor(users.getUserById(actorId))
                 .action(RequestAction.REVERSE).statusAfterAction(RequestStatus.REVERSED).comment(reason).build());
         return transactionId;
+    }
+    private Long departmentWalletOwner(Transaction reversal) {
+        return reversal.getEntries().stream().map(LedgerEntry::getWallet)
+                .filter(wallet -> wallet.getOwnerType() == WalletOwnerType.DEPARTMENT)
+                .map(Wallet::getOwnerId).findFirst()
+                .orElseThrow(() -> new BadRequestException("Giao dịch cấp vốn thiếu ví phòng ban"));
     }
     private void reverseCost(Request request,BigDecimal amount,Long actor,String reason) {
         adjustments.reverseCost(request.getProject().getId(),request.getPhase().getId(),request.getCategory().getId(),amount);

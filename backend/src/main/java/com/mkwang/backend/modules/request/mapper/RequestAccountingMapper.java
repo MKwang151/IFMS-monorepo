@@ -6,6 +6,13 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class RequestAccountingMapper {
+    public com.mkwang.backend.modules.request.dto.response.HistoricalAdvanceResponse toHistoricalAdvance(
+            com.mkwang.backend.modules.request.entity.AdvanceBalance advance) {
+        return new com.mkwang.backend.modules.request.dto.response.HistoricalAdvanceResponse(advance.getId(),
+                advance.getAdvanceRequest().getRequestCode(), advance.getUser().getFullName(),
+                advance.getRemainingAmount(), advance.getLegacyUnclassifiedAmount());
+    }
+
     public RequestAccountingContextResponse toContext(Request request) {
         var project = request.getProject();
         var department = project == null ? request.getRequester().getDepartment() : project.getDepartment();
