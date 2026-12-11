@@ -126,6 +126,7 @@ export default function ManagerProjectsPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [searchInput, setSearchInput] = useState(search);
 
   const [teamLeaderOptions, setTeamLeaderOptions] = useState<
@@ -268,7 +269,7 @@ export default function ManagerProjectsPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, search, statusFilter, toast]);
+  }, [page, search, statusFilter, refreshVersion, toast]);
 
   const statusTabs: { label: string; value?: ProjectStatus }[] = [
     { label: "Tất cả" },
@@ -280,7 +281,7 @@ export default function ManagerProjectsPage() {
   const filtered = Boolean(statusFilter || search);
   const activeOnPage = items.filter((project) => project.status === ProjectStatus.ACTIVE).length;
   const atRiskOnPage = items.filter((project) => burnPercent(project) >= 85).length;
-  const availableOnPage = items.reduce((sum, project) => sum + project.availableBudget, 0);
+  const availableOnPage = items.reduce((sum, project) => sum + (project.commitmentAvailable ?? 0), 0);
 
   const openCreateModal = () => {
     setProjectName("");
@@ -318,23 +319,13 @@ export default function ManagerProjectsPage() {
       teamLeaderId: selectedTl,
     };
 
-    const selectedTlName =
-      teamLeaderOptions.find((option) => option.id === selectedTl)?.fullName ??
-      "Trưởng nhóm";
-
     try {
-      const res = await api.post<ManagerProjectListItem>(
+      await api.post(
         "/api/v1/manager/projects",
         body,
       );
 
-      const created: ManagerProjectListItem = {
-        ...res.data,
-        teamLeaderName: res.data.teamLeaderName ?? selectedTlName,
-      };
-
-      setItems((prev) => [created, ...prev].slice(0, PAGE_LIMIT));
-      setTotal((prev) => prev + 1);
+      setRefreshVersion(version => version + 1);
       toast.success("Đã tạo dự án mới.");
       setShowCreateModal(false);
     } catch (err) {
@@ -381,7 +372,7 @@ export default function ManagerProjectsPage() {
       <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Tổng dự án" value={total.toLocaleString("vi-VN")} helper={`${items.length} đang hiển thị`} tone="blue" />
         <MetricCard label="Đang chạy" value={String(activeOnPage)} helper="Dự án đang hoạt động trên trang" tone="emerald" />
-        <MetricCard label="Ngân sách còn lại" value={formatCurrency(availableOnPage)} helper="Tổng khả dụng trên trang" tone="cyan" />
+        <MetricCard label="Còn có thể cam kết" value={formatCurrency(availableOnPage)} helper="Sau số đã giữ và dư ứng trên trang" tone="cyan" />
         <MetricCard label="Cần chú ý" value={String(atRiskOnPage)} helper="Tỷ lệ sử dụng từ 85% trở lên" tone="rose" />
       </section>
 

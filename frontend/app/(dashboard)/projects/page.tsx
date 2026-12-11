@@ -81,7 +81,7 @@ function parseSearch(value: string | null): string {
 
 function parsePage(value: string | null): number {
   const n = Number(value ?? "1");
-  return Number.isFinite(n) && n > 0 ? n : 1;
+  return Number.isSafeInteger(n) && n > 0 ? n : 1;
 }
 
 function getProjectItems(payload: ProjectListPayload): ProjectListItem[] {
@@ -152,11 +152,21 @@ export default function ProjectsPage() {
         );
 
         if (cancelled) return;
-        const items = getProjectItems(res.data);
+        const keyword = search.trim().toLocaleLowerCase("vi");
+        const items = Array.isArray(res.data)
+          ? res.data.filter(project => !keyword || [project.name, project.projectCode]
+            .some(value => value.toLocaleLowerCase("vi").includes(keyword)))
+          : getProjectItems(res.data);
         const nextTotal = getProjectTotal(res.data, items.length);
-        setProjects(items);
+        const pages = getProjectTotalPages(res.data, nextTotal);
+        const current = Math.min(page, pages);
+        setProjects(Array.isArray(res.data) ? items.slice((current - 1) * PAGE_LIMIT, current * PAGE_LIMIT) : items);
         setTotal(nextTotal);
-        setTotalPages(getProjectTotalPages(res.data, nextTotal));
+        setTotalPages(pages);
+        if (current !== page) {
+          setPage(current);
+          syncUrl(statusFilter, search, current);
+        }
       } catch (err) {
         if (cancelled) return;
 

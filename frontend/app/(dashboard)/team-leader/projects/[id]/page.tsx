@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
 import { formatCurrency, formatDate, getBurnClass } from "@/lib/format";
+import { requestAmountError } from "@/lib/request-amount";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { SideDrawer } from "@/components/ui/side-drawer";
 import { CurrencyInput } from "@/components/ui/currency-input";
@@ -24,7 +25,6 @@ import {
   RemoveCategoryBody,
   RequestType,
   TLProjectDetailResponse,
-  UpdateCategoryBudgetBody,
   UpdateMemberBody,
   UpdatePhaseBody,
 } from "@/types";
@@ -478,85 +478,26 @@ export default function TLProjectDetailPage({ params }: PageProps) {
   };
 
   const onSaveBudget = async () => {
-    if (!project || !selectedPhaseId || !phaseCategories) return;
-    setSubmitting(true);
-    const updates: UpdateCategoryBudgetBody[] = phaseCategories.categories.map(
-      (c) => ({
-        phaseId: selectedPhaseId,
-        categoryId: c.categoryId,
-        budgetLimit:
-          (budgetDraft[c.categoryId] ?? 0) > 0
-            ? (budgetDraft[c.categoryId] as number)
-            : c.budgetLimit,
-      }),
-    );
-    try {
-      const results = await Promise.allSettled(
-        updates.map((body) =>
-          api.put(
-            `/api/v1/team-leader/projects/${project.id}/categories`,
-            body,
-          ),
-        ),
-      );
-
-      const total = updates.length;
-      const succeededIds = new Set<number>();
-      const failedIds: number[] = [];
-
-      results.forEach((result, idx) => {
-        const categoryId = updates[idx].categoryId;
-        if (result.status === "fulfilled") {
-          succeededIds.add(categoryId);
-        } else {
-          failedIds.push(categoryId);
-        }
-      });
-
-      const successCount = succeededIds.size;
-      const failedCount = failedIds.length;
-
-      if (successCount > 0) {
-        try {
-          const refreshed = await api.get<PhaseCategoriesResponse>(
-            `/api/v1/team-leader/projects/${project.id}/categories?phaseId=${selectedPhaseId}`,
-          );
-          setPhaseCategories(refreshed.data);
-        } catch {
-          setPhaseCategories({
-            ...phaseCategories,
-            categories: phaseCategories.categories.map((c) => {
-              if (!succeededIds.has(c.categoryId)) return c;
-              const match = updates.find((x) => x.categoryId === c.categoryId);
-              const budgetLimit = match ? match.budgetLimit : c.budgetLimit;
-              return {
-                ...c,
-                budgetLimit,
-                remaining: budgetLimit - c.currentSpent,
-              };
-            }),
-          });
-        }
-      }
-
-      if (failedCount === 0) {
-        setEditingBudget(false);
-        toast.success("Đã cập nhật ngân sách.");
-        return;
-      }
-
-      if (successCount === 0) {
-        toast.error("Không thể cập nhật ngân sách. Vui lòng thử lại.");
-        return;
-      }
-
+    if (!project || !selectedPhaseId || phaseCategories?.phaseId !== selectedPhaseId) return;
+    const limits = phaseCategories.categories.flatMap(category => {
+      const budgetLimit = budgetDraft[category.categoryId] ?? category.budgetLimit;
+      return budgetLimit === category.budgetLimit ? [] : [{ categoryId: category.categoryId, budgetLimit }];
+    });
+    if (!limits.length) {
       setEditingBudget(false);
-      toast.success(`Đã cập nhật ${successCount}/${total} danh mục ngân sách.`);
-      toast.error(
-        `Có ${failedCount}/${total} danh mục cập nhật thất bại. Vui lòng kiểm tra và thử lại.`,
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const response = await api.put<PhaseCategoriesResponse>(
+        `/api/v1/team-leader/projects/${project.id}/categories/limits`,
+        { phaseId: selectedPhaseId, limits },
       );
-    } catch {
-      toast.error("Không thể cập nhật ngân sách. Vui lòng thử lại.");
+      setPhaseCategories(response.data);
+      setEditingBudget(false);
+      toast.success("Đã cập nhật ngân sách.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.apiMessage : "Không thể cập nhật ngân sách. Vui lòng thử lại.");
     } finally {
       setSubmitting(false);
     }
@@ -682,8 +623,10 @@ export default function TLProjectDetailPage({ params }: PageProps) {
   };
 
   const onTopup = async () => {
-    if (!project || (topupAmount ?? 0) <= 0) {
-      toast.error("Số tiền xin cấp vốn không hợp lệ.");
+    if (!project) return;
+    const amountError = requestAmountError(RequestType.PROJECT_TOPUP, topupAmount);
+    if (amountError) {
+      toast.error(amountError);
       return;
     }
     setSubmitting(true);
@@ -988,6 +931,7 @@ export default function TLProjectDetailPage({ params }: PageProps) {
               </h3>
               <select
                 value={selectedPhaseId ?? ""}
+                disabled={editingBudget || submitting}
                 onChange={(e) => setSelectedPhaseId(Number(e.target.value))}
                 className="rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-500/10"
               >
@@ -1025,6 +969,7 @@ export default function TLProjectDetailPage({ params }: PageProps) {
               ) : (
                 <button
                   onClick={startEditBudget}
+                  disabled={!phaseCategories || phaseCategories.phaseId !== selectedPhaseId}
                   className="rounded-2xl bg-blue-600 px-3 py-2 text-sm font-bold text-white shadow-lg shadow-blue-500/20 transition hover:bg-blue-500"
                 >
                   Cập nhật ngân sách

@@ -268,8 +268,6 @@ export default function CfoApprovalsPage() {
         <div className="space-y-4">
           {items.map((item) => {
             const deptCurrent = item.department.totalAvailableBalance;
-            const approvedOrRequestedAmount = item.approvedAmount ?? item.amount;
-            const deptBefore = Math.max(0, deptCurrent - approvedOrRequestedAmount);
             const deptAfter = isApprovedTab ? deptCurrent : deptCurrent + item.amount;
             const enoughFund = systemFundBalance >= item.amount;
 
@@ -304,19 +302,19 @@ export default function CfoApprovalsPage() {
                       </p>
                     </div>
 
-                    <span
+                    {!isApprovedTab && <span
                       className={`inline-flex w-fit rounded-full border px-3 py-1 text-xs font-bold ${
                         enoughFund ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-rose-200 bg-rose-50 text-rose-700"
                       }`}
                     >
                       {enoughFund ? "Đủ quỹ" : "Vượt quỹ khả dụng"}
-                    </span>
+                    </span>}
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <AmountBox
-                      label={isApprovedTab ? "Trước khi cấp" : "Quỹ phòng ban hiện tại"}
-                      value={formatCurrency(isApprovedTab ? deptBefore : deptCurrent)}
+                      label={isApprovedTab ? "Số tiền đã duyệt" : "Quỹ phòng ban hiện tại"}
+                      value={isApprovedTab ? (item.approvedAmount == null ? "Chưa ghi nhận" : formatCurrency(item.approvedAmount)) : formatCurrency(deptCurrent)}
                     />
                     <AmountBox label="Số tiền đề xuất" value={formatCurrency(item.amount)} highlight="blue" />
                     <AmountBox

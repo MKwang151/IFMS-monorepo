@@ -156,7 +156,10 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
   const systemFundBalance = request?.companyFund?.balance ?? 0;
   const deptCurrent = request?.department?.totalAvailableBalance ?? 0;
   const isPending = request?.status === RequestStatus.PENDING;
-  const settledAmount = request?.approvedAmount ?? request?.amount ?? 0;
+  const approvedAmountLabel = request?.approvedAmount != null
+    ? formatCurrency(request.approvedAmount)
+    : request?.status === RequestStatus.REJECTED || request?.status === RequestStatus.CANCELLED
+      ? formatCurrency(0) : "Chưa ghi nhận";
 
   const maxApprovable = useMemo(() => {
     if (!request) return 0;
@@ -177,10 +180,8 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
     return Math.min(fromInput, request.amount);
   }, [approvedAmount, maxApprovable, request]);
 
-  const systemFundBefore = isPending ? systemFundBalance : systemFundBalance + settledAmount;
-  const systemFundAfter = isPending ? Math.max(0, systemFundBalance - previewApprovedAmount) : systemFundBalance;
-  const deptBefore = Math.max(0, deptCurrent - settledAmount);
-  const deptAfter = isPending ? deptCurrent + previewApprovedAmount : deptCurrent;
+  const systemFundAfter = Math.max(0, systemFundBalance - previewApprovedAmount);
+  const deptAfter = deptCurrent + previewApprovedAmount;
   const overSystemFund = isPending && request ? request.amount > systemFundBalance : false;
   const canTakeAction = isPending;
 
@@ -364,22 +365,22 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
 
       <div className="rounded-3xl border border-slate-200 bg-white shadow-sm p-5 space-y-4">
         <h2 className="text-lg font-semibold text-slate-900">
-          {isPending ? "Tác động nếu phê duyệt" : "Số dư sau xử lý"}
+          {isPending ? "Tác động nếu phê duyệt" : "Số dư hiện tại"}
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <InfoCard
-            label={isPending ? "Quỹ hệ thống hiện tại" : "Trước khi trừ"}
-            value={formatCurrency(systemFundBefore)}
+            label="Quỹ hệ thống hiện tại"
+            value={formatCurrency(systemFundBalance)}
           />
-          <InfoCard
-            label={isPending ? "Quỹ hệ thống sau phê duyệt" : "Sau khi trừ"}
+          {isPending && <InfoCard
+            label="Quỹ hệ thống sau phê duyệt"
             value={formatCurrency(systemFundAfter)}
             tone="text-amber-700"
-          />
+          />}
           <InfoCard
             label={isPending ? "Quỹ phòng ban sau phê duyệt" : "Quỹ phòng ban hiện tại"}
-            value={formatCurrency(deptAfter)}
+            value={formatCurrency(isPending ? deptAfter : deptCurrent)}
             tone="text-emerald-700"
           />
         </div>
@@ -409,8 +410,8 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
               <InfoCard label="Phòng ban" value={request.department.name} />
               <InfoCard label="Mã phòng" value={request.department.code} />
               <InfoCard
-                label={isPending ? "Số dư ví phòng ban hiện tại" : "Trước khi cấp"}
-                value={formatCurrency(isPending ? request.department.totalAvailableBalance : deptBefore)}
+                label="Số dư ví phòng ban hiện tại"
+                value={formatCurrency(deptCurrent)}
               />
               <InfoCard label="Nguồn số liệu" value="Ví phòng ban" />
             </div>
@@ -455,10 +456,10 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
                   <p className="text-xs text-slate-500 mt-1">{formatDateTime(request.createdAt)}</p>
                 </div>
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3">
-                  <p className="text-sm font-medium text-amber-700">Đang chờ CFO phê duyệt</p>
-                  <p className="text-xs text-amber-200/80 mt-1">
+                  <p className="text-sm font-medium text-amber-700">{isPending ? "Đang chờ CFO phê duyệt" : statusLabel(request.status)}</p>
+                  {isPending && <p className="text-xs text-amber-800 mt-1">
                     Sau khi duyệt, hệ thống sẽ tự động chuyển quỹ và cập nhật trạng thái.
-                  </p>
+                  </p>}
                 </div>
               </div>
             )}
@@ -491,7 +492,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
           <h2 className="text-lg font-semibold text-slate-900">Tóm tắt quyết định</h2>
           <InfoCard label="Loại yêu cầu" value="Cấp ngân sách phòng ban" />
           <InfoCard label="Số tiền yêu cầu" value={formatCurrency(request.amount)} />
-          <InfoCard label="Số tiền dự kiến duyệt" value={formatCurrency(previewApprovedAmount)} tone="text-blue-700" />
+          <InfoCard label={isPending ? "Số tiền dự kiến duyệt" : "Số tiền đã duyệt"} value={isPending ? formatCurrency(previewApprovedAmount) : approvedAmountLabel} tone="text-blue-700" />
           <InfoCard label="Trạng thái hiện tại" value={statusLabel(request.status)} />
         </div>
       </div>

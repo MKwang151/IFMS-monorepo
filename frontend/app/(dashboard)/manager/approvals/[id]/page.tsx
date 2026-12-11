@@ -276,17 +276,22 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
     );
   }
 
-  const overDeptBudget = request.amount > request.department.totalAvailableBalance;
+  const overDeptBudget = canTakeAction && request.amount > request.department.totalAvailableBalance;
   // Mirrors exactly the backend's guard in RequestServiceImpl#approveManagerRequest.
   const overProjectBudget =
-    request.project.availableBudget + request.project.totalSpent + request.amount > request.project.totalBudget;
+    canTakeAction && request.project.availableBudget + request.project.totalSpent + request.amount > request.project.totalBudget;
   const projectInactive = request.project.status !== ProjectStatus.ACTIVE;
 
   const sortedTimeline = [...request.timeline].sort(
     (a, b) => (parseApiDate(a.createdAt)?.getTime() ?? 0) - (parseApiDate(b.createdAt)?.getTime() ?? 0)
   );
-  const remainingDeptBudget = Math.max(0, request.department.totalAvailableBalance - previewApprovedAmount);
-  const projectAfterApproval = request.project.availableBudget + previewApprovedAmount;
+  const projectedTransfer = canTakeAction ? previewApprovedAmount : 0;
+  const remainingDeptBudget = Math.max(0, request.department.totalAvailableBalance - projectedTransfer);
+  const projectAfterApproval = request.project.availableBudget + projectedTransfer;
+  const approvedAmountLabel = request.approvedAmount != null
+    ? formatCurrency(request.approvedAmount)
+    : request.status === RequestStatus.REJECTED || request.status === RequestStatus.CANCELLED
+      ? formatCurrency(0) : "Chưa ghi nhận";
 
   return (
     <div className="space-y-6">
@@ -336,14 +341,14 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Số tiền yêu cầu" value={formatCurrency(request.amount)} helper={`Tạo lúc ${formatDateTime(request.createdAt)}`} tone="blue" />
-        <MetricCard label="Có thể duyệt" value={formatCurrency(maxApprovable)} helper="Theo quỹ phòng ban khả dụng" tone="emerald" />
-        <MetricCard label="Quỹ PB sau duyệt" value={formatCurrency(remainingDeptBudget)} helper="Sau khi trừ số tiền duyệt" tone={overDeptBudget ? "rose" : "indigo"} />
-        <MetricCard label="Dự án sau duyệt" value={formatCurrency(projectAfterApproval)} helper={request.project.projectCode} tone="cyan" />
+        <MetricCard label={canTakeAction ? "Có thể duyệt" : "Số tiền đã duyệt"} value={canTakeAction ? formatCurrency(maxApprovable) : approvedAmountLabel} helper={canTakeAction ? "Theo quỹ phòng ban khả dụng" : request.requestCode} tone="emerald" />
+        <MetricCard label={canTakeAction ? "Quỹ PB sau duyệt" : "Quỹ phòng ban hiện tại"} value={formatCurrency(remainingDeptBudget)} helper={canTakeAction ? "Dự kiến sau khi duyệt" : request.department.name} tone={overDeptBudget ? "rose" : "indigo"} />
+        <MetricCard label={canTakeAction ? "Dự án sau duyệt" : "Ngân sách dự án hiện tại"} value={formatCurrency(projectAfterApproval)} helper={request.project.projectCode} tone="cyan" />
       </section>
 
-      <div className="rounded-2xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-sm font-medium text-blue-800">
+      {canTakeAction && <div className="rounded-2xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-sm font-medium text-blue-800">
         Phê duyệt sẽ tự động trích {formatCurrency(previewApprovedAmount)} từ Quỹ Phòng ban sang Dự án, không qua Kế toán.
-      </div>
+      </div>}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-6">
@@ -362,7 +367,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-4">
               <h2 className="text-lg font-bold text-slate-900">Ngân sách dự án</h2>
-              <p className="mt-1 text-sm text-slate-500">So sánh ngân sách hiện tại và ngân sách sau khi duyệt.</p>
+              {canTakeAction && <p className="mt-1 text-sm text-slate-500">So sánh ngân sách hiện tại và ngân sách sau khi duyệt.</p>}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <InfoCard
@@ -372,12 +377,12 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
               <InfoCard label="Tổng ngân sách DA" value={formatCurrency(request.project.totalBudget)} />
               <InfoCard label="Ngân sách hiện tại" value={formatCurrency(request.project.availableBudget)} />
               <InfoCard label="Yêu cầu thêm" value={formatCurrency(request.amount)} />
-              <InfoCard
+              {canTakeAction && <InfoCard
                 label="Sau phê duyệt"
-                value={formatCurrency(request.project.availableBudget + previewApprovedAmount)}
-              />
+                value={formatCurrency(projectAfterApproval)}
+              />}
             </div>
-            {projectInactive && (
+            {canTakeAction && projectInactive && (
               <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                 Dự án hiện không ở trạng thái <strong>Đang hoạt động</strong>. Hệ thống sẽ từ chối phê duyệt cấp vốn cho dự án này.
               </div>

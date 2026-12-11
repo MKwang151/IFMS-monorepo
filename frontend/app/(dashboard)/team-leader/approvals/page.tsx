@@ -56,15 +56,19 @@ function getTypeLabel(type: RequestType): string {
 
 function getStatusLabel(status: RequestStatus): string {
   if (status === RequestStatus.PAID) return "Đã giải ngân";
+  if (status === RequestStatus.ACCOUNTANT_VERIFIED) return "Kế toán đã xác nhận";
+  if (status === RequestStatus.REVERSED) return "Đã đảo";
+  if (status === RequestStatus.REJECTED) return "Đã từ chối";
   if (status === RequestStatus.APPROVED_BY_TEAM_LEADER) return "Đã duyệt";
   return "Chờ duyệt";
 }
 
 function getStatusClass(status: RequestStatus): string {
+  if (status === RequestStatus.REVERSED || status === RequestStatus.REJECTED) return "border-rose-200 bg-rose-50 text-rose-700";
   if (status === RequestStatus.PAID) {
     return "border-emerald-200 bg-emerald-50 text-emerald-700";
   }
-  if (status === RequestStatus.APPROVED_BY_TEAM_LEADER) {
+  if (status === RequestStatus.APPROVED_BY_TEAM_LEADER || status === RequestStatus.ACCOUNTANT_VERIFIED) {
     return "border-blue-200 bg-blue-50 text-blue-700";
   }
   return "border-amber-200 bg-amber-50 text-amber-700";

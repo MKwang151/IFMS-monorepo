@@ -95,6 +95,7 @@ export interface ManagerProjectListItem {
   status: string;
   totalBudget: number;
   availableBudget: number;
+  commitmentAvailable?: number | null;
   totalSpent: number;
   memberCount: number;
   currentPhaseId: number | null;

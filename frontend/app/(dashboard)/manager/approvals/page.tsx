@@ -311,7 +311,7 @@ export default function ManagerApprovalsPage() {
       ) : (
         <div className="space-y-3">
           {items.map((item) => {
-            const overBudget = isOverBudget(item.project, item.amount);
+            const overBudget = !isApprovedTab && isOverBudget(item.project, item.amount);
             const projectInactive = item.project.status !== ProjectStatus.ACTIVE;
 
             return (

@@ -98,6 +98,9 @@ export interface ProjectDetailResponse {
   status: ProjectStatus;
   totalBudget: number;
   availableBudget: number;
+  commitmentAvailable?: number | null;
+  reservedForRequests?: number | null;
+  outstandingAdvances?: number | null;
   totalSpent: number;
   departmentId: number;
   departmentName: string;

@@ -57,6 +57,13 @@ function phaseStatusLabel(status: PhaseStatus): string {
   return "Đã kết thúc";
 }
 
+const statusOptions: Record<ProjectStatus, ProjectStatus[]> = {
+  [ProjectStatus.PLANNING]: [ProjectStatus.PLANNING, ProjectStatus.ACTIVE],
+  [ProjectStatus.ACTIVE]: [ProjectStatus.ACTIVE, ProjectStatus.PAUSED, ProjectStatus.CLOSED],
+  [ProjectStatus.PAUSED]: [ProjectStatus.PAUSED, ProjectStatus.ACTIVE],
+  [ProjectStatus.CLOSED]: [ProjectStatus.CLOSED],
+};
+
 function phaseStatusClass(status: PhaseStatus): string {
   if (status === PhaseStatus.PLANNED) {
     return "bg-blue-50 border-blue-200 text-blue-700";
@@ -291,7 +298,7 @@ export default function ManagerProjectDetailPage({ params }: PageProps) {
       <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label={<MetricLabel label="Hạn mức dự án" description="Mức ngân sách kế hoạch tối đa của dự án, không phải số tiền đã được cấp." />} value={formatCurrency(project.totalBudget)} helper="Ngân sách kế hoạch" tone="blue" />
         <MetricCard label={<MetricLabel label="Đã chi" description="Tổng giá trị các giao dịch đã hoàn tất và được ghi nhận cho dự án." />} value={formatCurrency(project.totalSpent)} helper={`${overallBurn}% ngân sách đã sử dụng`} tone={overallBurn >= 85 ? "rose" : "indigo"} />
-        <MetricCard label={<MetricLabel label="Quỹ khả dụng" description="Số tiền thực tế dự án đang có thể sử dụng cho các yêu cầu mới." />} value={formatCurrency(project.availableBudget)} helper={`${remainingPercent}% khả dụng`} tone="emerald" />
+        <MetricCard label={<MetricLabel label="Quỹ khả dụng" description="Vốn đã cấp còn lại sau khi ghi nhận chi phí." />} value={formatCurrency(project.availableBudget)} helper={`${remainingPercent}% khả dụng`} tone="emerald" />
         <MetricCard label="Thành viên" value={String(project.members.length)} helper={`${project.phases.length} giai đoạn`} tone="cyan" />
       </section>
 
@@ -303,8 +310,12 @@ export default function ManagerProjectDetailPage({ params }: PageProps) {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <InfoCard label="Hạn mức kế hoạch" value={formatCurrency(project.totalBudget)} tone="text-slate-900" />
-          <InfoCard label="Đã chi" value={formatCurrency(project.totalSpent)} tone="text-rose-700" />
+          <InfoCard label="Vốn đã cấp" value={formatCurrency(project.availableBudget + project.totalSpent)} tone="text-slate-900" />
+          <InfoCard label="Chi phí đã xác nhận" value={formatCurrency(project.totalSpent)} tone="text-rose-700" />
           <InfoCard label="Quỹ khả dụng" value={formatCurrency(project.availableBudget)} tone="text-emerald-700" />
+          <InfoCard label="Đã giữ cho yêu cầu" value={project.reservedForRequests == null ? "—" : formatCurrency(project.reservedForRequests)} tone="text-amber-700" />
+          <InfoCard label="Dư tạm ứng" value={project.outstandingAdvances == null ? "—" : formatCurrency(project.outstandingAdvances)} tone="text-amber-700" />
+          <InfoCard label="Còn có thể cam kết" value={project.commitmentAvailable == null ? "—" : formatCurrency(project.commitmentAvailable)} tone="text-emerald-700" />
         </div>
 
         <div className="space-y-2">
@@ -457,14 +468,14 @@ export default function ManagerProjectDetailPage({ params }: PageProps) {
               <div>
                 <label className="block text-sm text-slate-600 mb-2">Trạng thái</label>
                 <select
+                  aria-label="Trạng thái dự án"
                   value={editStatus}
                   onChange={(event) => setEditStatus(event.target.value as ProjectStatus)}
                   className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-blue-300 focus:ring-4 focus:ring-blue-500/10"
                 >
-                  <option value={ProjectStatus.PLANNING}>Lập kế hoạch</option>
-                  <option value={ProjectStatus.ACTIVE}>Đang hoạt động</option>
-                  <option value={ProjectStatus.PAUSED}>Tạm dừng</option>
-                  <option value={ProjectStatus.CLOSED}>Đã đóng</option>
+                  {statusOptions[project.status].map(status => (
+                    <option key={status} value={status}>{statusLabel(status)}</option>
+                  ))}
                 </select>
               </div>
             </div>

@@ -15,7 +15,7 @@ import {
   TLRejectBody,
   TLRejectResponse,
 } from "@/types";
-import { formatCurrency, formatDateTime, parseApiDate } from "@/lib/format";
+import { formatExactCurrency as formatCurrency, formatDateTime, parseApiDate } from "@/lib/format";
 import { normalizeTLApprovalDetail } from "@/lib/adapters/team-leader";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { useAuth } from "@/contexts/auth-context";
@@ -147,6 +147,10 @@ function getStatusLabel(status: RequestStatus): string {
       return "Chờ duyệt";
     case RequestStatus.APPROVED_BY_TEAM_LEADER:
       return "Chờ kế toán";
+    case RequestStatus.ACCOUNTANT_VERIFIED:
+      return "Kế toán đã xác nhận";
+    case RequestStatus.REVERSED:
+      return "Đã đảo";
     case RequestStatus.PAID:
       return "Đã chi";
     case RequestStatus.REJECTED:
@@ -411,11 +415,12 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
   }, [id, toast]);
 
   const budgetSummary = useMemo(() => {
-    if (!request) return null;
+    if (!request || request.phaseBudgetLimit == null || request.phaseCurrentSpent == null) return null;
 
-    const budgetLimit = request.phaseBudgetLimit ?? Math.max(request.amount, 1);
-    const currentSpent = request.phaseCurrentSpent ?? 0;
-    const totalAfter = currentSpent + request.amount;
+    const budgetLimit = request.phaseBudgetLimit;
+    const currentSpent = request.phaseCurrentSpent;
+    const projectedAmount = request.status === RequestStatus.PENDING ? request.amount : 0;
+    const totalAfter = currentSpent + projectedAmount;
 
     const safeLimit = Math.max(1, budgetLimit);
     const spentPercent = Math.max(
@@ -424,7 +429,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
     );
     const requestPercent = Math.max(
       0,
-      Math.min(100 - spentPercent, (request.amount / safeLimit) * 100),
+      Math.min(100 - spentPercent, (projectedAmount / safeLimit) * 100),
     );
 
     const severityClass =
@@ -603,7 +608,10 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
     (a, b) => (parseApiDate(a.createdAt)?.getTime() ?? 0) - (parseApiDate(b.createdAt)?.getTime() ?? 0),
   );
   const requesterLabel = request.requesterEmployeeCode ?? `ID ${request.requesterId}`;
-  const approvedValue = request.approvedAmount ?? request.amount;
+  const isPending = request.status === RequestStatus.PENDING;
+  const approvedAmountLabel = request.approvedAmount != null ? formatCurrency(request.approvedAmount)
+    : isPending ? "Chờ duyệt"
+    : request.status === RequestStatus.REJECTED || request.status === RequestStatus.CANCELLED ? formatCurrency(0) : "Chưa ghi nhận";
   const remainingBudget = budgetSummary
     ? Math.max(0, budgetSummary.budgetLimit - budgetSummary.totalAfter)
     : 0;
@@ -654,8 +662,8 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Số tiền yêu cầu" value={formatCurrency(request.amount)} helper={`Tạo lúc ${formatDateTime(request.createdAt)}`} tone="blue" />
-        <MetricCard label="Số tiền duyệt" value={formatCurrency(approvedValue)} helper={request.approvedAmount ? "Đã có giá trị duyệt" : "Mặc định bằng số tiền yêu cầu"} tone="emerald" />
-        <MetricCard label="Ngân sách còn lại" value={formatCurrency(remainingBudget)} helper={`Sau yêu cầu: ${afterUsagePercent}% sử dụng`} tone={budgetSummary?.overBudget ? "rose" : "indigo"} />
+        <MetricCard label="Số tiền đã duyệt" value={approvedAmountLabel} helper={request.requestCode} tone="emerald" />
+        <MetricCard label={isPending ? "Còn nếu ghi chi yêu cầu" : "Còn theo chi phí hiện tại"} value={budgetSummary ? formatCurrency(remainingBudget) : "—"} helper={budgetSummary ? `${afterUsagePercent}% hạn mức giai đoạn` : "Chưa có dữ liệu giai đoạn"} tone={budgetSummary?.overBudget ? "rose" : "indigo"} />
         <MetricCard label="Trạng thái" value={getStatusLabel(request.status)} helper="Tình trạng xử lý hiện tại" tone="slate" />
       </section>
 
@@ -741,10 +749,10 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
               <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
                 <InfoCard label="Đã dùng" value={formatCurrency(budgetSummary.currentSpent)} />
                 <InfoCard label="Yêu cầu này" value={formatCurrency(request.amount)} />
-                <InfoCard label="Tổng sau duyệt" value={`${formatCurrency(budgetSummary.totalAfter)} / ${formatCurrency(budgetSummary.budgetLimit)}`} />
+                <InfoCard label={isPending ? "Tổng nếu ghi chi yêu cầu" : "Chi phí hiện tại / hạn mức"} value={`${formatCurrency(budgetSummary.totalAfter)} / ${formatCurrency(budgetSummary.budgetLimit)}`} />
               </div>
 
-              {budgetSummary.overBudget && (
+              {isPending && budgetSummary.overBudget && (
                 <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
                   Yêu cầu này vượt ngân sách giai đoạn. Cần xem xét kỹ trước khi duyệt.
                 </div>
@@ -925,6 +933,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
               </label>
               <CurrencyInput
                 value={Number(approvedAmount) || null}
+                allowDecimals={!Number.isInteger(request.amount)}
                 onChange={(value) => setApprovedAmount(value ? String(value) : "")}
                 error={actionError ?? undefined}
                 max={request.amount}
