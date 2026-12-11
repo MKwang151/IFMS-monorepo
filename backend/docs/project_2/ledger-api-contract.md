@@ -1,7 +1,8 @@
 # Hợp đồng API sổ cái — kỳ kế toán
 
 **Cập nhật:** 06/11/2026  
-**Phạm vi:** xem kỳ kế toán, xem trước điều kiện đóng và đóng kỳ.  
+**Phạm vi:** xem kỳ kế toán, kiểm tra trước khi đóng, đóng kỳ và đọc kết quả đối chiếu sao kê.
+
 **Quyền:** `ACCOUNTANT`, `CFO`. API dùng envelope `ApiResponse` hiện hành.
 
 ## 1. Liệt kê kỳ kế toán
@@ -134,5 +135,10 @@ dòng của tài khoản khác không được nhập vào ghi chú chuyển k�
 - Không lưu lý do, PIN hoặc thông tin xác nhận nhạy cảm vào URL. Hợp đồng đóng kỳ
   hiện tại chỉ nhận `reason` và `reviewAcknowledged`, không nhận PIN.
 
-**Schema:** các thay đổi ở trên không thêm migration; database hiện hành dùng
-Flyway V36.
+Ghi chú triển khai ngày 06/11/2026 dùng Flyway V36.
+
+## 6. Đọc lại kết quả ghép sao kê
+
+`GET /api/v1/accountant/ledger/bank-evidence/lines` cho CFO và Kế toán xem cùng dòng theo tài khoản và bộ lọc ngày. Khi có kết quả ghép tại mốc đang xem, dòng trả `transactionId`, `transactionCode`, `matchingStatus` và `matchingReason`. `matchingReason` là căn cứ đã ghi khi xác nhận ghép. `confirmationEvidence` là căn cứ xác nhận chuyển từ `PENDING` sang `BOOKED`.
+
+`POST /api/v1/accountant/ledger/bank-evidence/{id}/match` nhận `transactionId` và `reason`. Ghép chỉ ghi liên kết đối chiếu. API từ chối giao dịch sai chiều hoặc sai số tiền, dòng đã ghép hoặc giao dịch đã ghép với dòng khác. Số dư và bút toán đã ghi giữ nguyên.

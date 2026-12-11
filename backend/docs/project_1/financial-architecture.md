@@ -134,80 +134,63 @@ Endpoint `GET /api/v1/company-fund/reconciliation` trả về `ReconciliationRep
 
 ## AdvanceBalance Lifecycle
 
-Mỗi ADVANCE payout tạo 1 `AdvanceBalance` record.
-Giảm bằng 2 cách:
+Kế toán chi một yêu cầu ADVANCE tạo một `AdvanceBalance` và bút toán `ADVANCE_DISBURSED`. Khoản ứng còn lại giảm theo các nguồn sau.
 
-1. **Reimburse** — REIMBURSE request approved → không có wallet movement, chỉ update AdvanceBalance
-2. **Return Cash** — cash returned → ADVANCE_RETURN transaction, rút tiền từ USER wallet → PROJECT wallet
+1. **Quyết toán chứng từ.** Kế toán xác nhận REIMBURSE đã được Trưởng nhóm duyệt, ghi chi phí có căn cứ và giảm khoản ứng đã liên kết qua `REIMBURSE_SETTLED`. Số dư ví giữ nguyên.
+2. **Hoàn tiền tạm ứng.** Tiền chuyển từ ví nhân viên về ví dự án đã cấp khoản ứng, có giao dịch `ADVANCE_RETURN` và bút toán `ADVANCE_RETURNED`.
+3. **Khấu trừ lương.** `PAYROLL_SETTLEMENT` giảm dư ứng theo FIFO, lưu căn cứ từng khoản. Bút toán đảo khôi phục ảnh hưởng theo đúng loại nghiệp vụ và giữ liên kết với bản gốc.
 
 ---
 
 ## Request Approval Flows (Segregation of Duties)
 
 ### Flow 1 — Personal Expense (ADVANCE / EXPENSE / REIMBURSE)
-Nguy hiểm cao (chứng từ gốc, dễ gian lận) → vẫn kiểm soát bằng workflow duyệt và audit trail
-
 ```
-Member tạo request (PENDING)
+Nhân viên lập phiếu (PENDING)
     ↓
-TEAM_LEADER duyệt (DECISION)
+TEAM_LEADER duyệt
     ↓
-APPROVED_BY_TEAM_LEADER   ← Accountant nhìn thấy tại /accountant/disbursements
-    ↓
-PAID
+APPROVED_BY_TEAM_LEADER, chờ Kế toán xử lý
+    ├─ ADVANCE → chi tiền và mở khoản ứng → PAID
+    ├─ EXPENSE → ACCOUNTANT_VERIFIED → thanh toán → PAID
+    └─ REIMBURSE → quyết toán chứng từ vào khoản ứng đã chọn → PAID
 ```
 
-**Trách nhiệm:**
-- TEAM_LEADER: Quyết định approve/reject
-- ACCOUNTANT: Thực hiện giải ngân (execute payout) — không quyết định, chỉ execute
-
-**Wallet operation:** `walletService.settleAndTransfer(PROJECT → USER, REQUEST_PAYMENT)`
+- **ADVANCE** chuyển ví dự án sang ví nhân viên và ghi `ADVANCE_DISBURSED`. Chi phí dự án chưa phát sinh ở bước ứng.
+- **EXPENSE** ghi chi phí và khoản phải hoàn khi xác nhận chứng từ (`EXPENSE_VERIFIED`). Kế toán thanh toán ở bước riêng, chuyển ví dự án sang ví nhân viên, xóa khoản phải hoàn và ghi `EXPENSE_PAID`. Chi phí chỉ được ghi ở bước xác nhận.
+- **REIMBURSE** ghi chi phí và giảm dư ứng bằng `REIMBURSE_SETTLED`. Bước này hoàn tất phiếu với trạng thái `PAID` và giữ nguyên số dư ví.
 
 ---
 
 ### Flow 2 — Project Fund Top-up (PROJECT_TOPUP)
-Nguy hiểm trung bình (internal allocation) → **Auto-pay** sau Manager approve
+Khi Manager duyệt, hệ thống kiểm hạn mức, chuyển số thực duyệt và ghi sổ trong cùng giao dịch cơ sở dữ liệu.
 
 ```
 TEAM_LEADER request vốn (PENDING)
     ↓
 MANAGER duyệt (DECISION)
     ↓
-APPROVED_BY_MANAGER
-    ↓
-[Scheduler auto-pay 1 phút sau]
-    ↓
-PAID (Department → Project transfer)
+APPROVED_BY_MANAGER → chuyển ví phòng ban sang ví dự án → PAID
+    └─ PROJECT_ALLOCATION
 ```
 
-**Trách nhiệm:**
-- MANAGER: Quyết định cấp vốn hay không
-- ACCOUNTANT: Chỉ ghi sổ (post-facto)
-
-**Wallet operation:** `walletService.transfer(DEPARTMENT → PROJECT, PROJECT_QUOTA_ALLOCATION)`
+Giao dịch ví dùng `PROJECT_QUOTA_ALLOCATION`. Bút toán `PROJECT_ALLOCATION` liên kết phiếu và giao dịch ví để Kế toán tra lại.
 
 ---
 
 ### Flow 3 — Department Quota Top-up (DEPARTMENT_TOPUP)
-Nguy hiểm thấp (strategic decision) → **Auto-pay** sau CFO approve
+Khi CFO duyệt, hệ thống chuyển số thực duyệt và ghi sổ trong cùng giao dịch cơ sở dữ liệu.
 
 ```
 MANAGER request quota (PENDING)
     ↓
 CFO duyệt (DECISION)
     ↓
-APPROVED_BY_CFO
-    ↓
-[Scheduler auto-pay 1 phút sau]
-    ↓
-PAID (CompanyFund → Department transfer)
+APPROVED_BY_CFO → chuyển quỹ công ty sang ví phòng ban → PAID
+    └─ DEPARTMENT_ALLOCATION
 ```
 
-**Trách nhiệm:**
-- CFO: Quyết định cấp quota phòng ban
-- ACCOUNTANT: Chỉ ghi sổ (post-facto)
-
-**Wallet operation:** `walletService.transfer(COMPANY_FUND → DEPARTMENT, DEPT_QUOTA_ALLOCATION)`
+Giao dịch ví dùng `DEPT_QUOTA_ALLOCATION`. Bút toán `DEPARTMENT_ALLOCATION` liên kết phiếu và giao dịch ví để Kế toán tra lại.
 
 ---
 
@@ -237,14 +220,15 @@ PUT /api/v1/company-fund/bank-statement  (optional: cập nhật sao kê NH)
 public enum RequestStatus {
     // ─ ADVANCE/EXPENSE/REIMBURSE ─
     PENDING,                        // Member vừa tạo
-    APPROVED_BY_TEAM_LEADER,        // TL duyệt, chờ Accountant execute payout
-    PAID,                           // Đã giải ngân
+    APPROVED_BY_TEAM_LEADER,        // Trưởng nhóm duyệt, chờ Kế toán xử lý
+    ACCOUNTANT_VERIFIED,            // Hoàn chi đã xác nhận chứng từ, chờ thanh toán
+    PAID,                           // Đã thanh toán, cấp vốn hoặc quyết toán
     
     // ─ PROJECT_TOPUP ─
-    APPROVED_BY_MANAGER,            // Manager duyệt, chờ auto-pay
+    APPROVED_BY_MANAGER,            // Mốc duyệt trong lịch sử cấp vốn dự án
     
     // ─ DEPARTMENT_TOPUP ─
-    APPROVED_BY_CFO,                // CFO duyệt, chờ auto-pay
+    APPROVED_BY_CFO,                // Mốc duyệt trong lịch sử cấp vốn phòng
     
     // ─ Common ─
     REJECTED,                       // Reject tại decision stage
@@ -258,12 +242,12 @@ public enum RequestStatus {
 
 | Loại request | Decision (duyệt) | Execution (giải ngân) |
 |---|---|---|
-| ADVANCE/EXPENSE/REIMBURSE | TEAM_LEADER | Theo workflow thanh toán ✅ |
-| PROJECT_TOPUP | MANAGER | Scheduler (auto) ✅ |
-| DEPARTMENT_TOPUP | CFO | Scheduler (auto) ✅ |
+| ADVANCE/EXPENSE/REIMBURSE | TEAM_LEADER | Kế toán chi tiền, xác nhận hoàn chi hoặc quyết toán theo loại phiếu |
+| PROJECT_TOPUP | MANAGER | Hệ thống chuyển ví và ghi sổ khi duyệt |
+| DEPARTMENT_TOPUP | CFO | Hệ thống chuyển ví và ghi sổ khi duyệt |
 | SYSTEM_TOPUP | CFO/Accountant | Ngay lập tức (1-step) ✅ |
 
-**Nguyên tắc:** Người decide ≠ Người execute → chống gian lận, dễ audit
+Luồng yêu cầu cá nhân phân quyền duyệt cho Trưởng nhóm và xử lý chứng từ hoặc chi tiền cho Kế toán. Luồng cấp nội bộ lưu mốc duyệt và mốc cấp tiền trong lịch sử phiếu để truy vết.
 
 ---
 
@@ -286,4 +270,5 @@ public enum RequestStatus {
 - Payroll advanceDeduct reduces open AdvanceBalance records FIFO. It is not a fake User → Project transaction; the payroll journal links the offset amount to each advance.
 - Actual cash return, payroll offset, and old settlement rows whose source cannot be reconstructed are stored separately.
 - Each approved ADVANCE/EXPENSE request tracks its own reserved amount. This prevents one request from consuming funds reserved for another.
-- The accountant ledger separates wallet transactions (Transaction/LedgerEntry) from account journals (AccountingJournal/AccountingJournalLine). Journal postings are implemented for ADVANCE, EXPENSE, REIMBURSE, ADVANCE_RETURN, and payroll; top-ups, deposits, withdrawals, and internal allocations remain wallet movements only.
+- The accountant ledger separates wallet transactions (`Transaction` and `LedgerEntry`) from account journals (`AccountingJournal` and `AccountingJournalLine`). The verified internal events are `ADVANCE_DISBURSED`, `EXPENSE_VERIFIED`, `EXPENSE_PAID`, `REIMBURSE_SETTLED`, `ADVANCE_RETURNED`, `PAYROLL_SETTLEMENT`, `DEPARTMENT_ALLOCATION`, and `PROJECT_ALLOCATION`.
+- `REVERSAL` keeps the original journal and links the correcting lines to it. For a paid EXPENSE, the correction reverses both the payment and the recognized cost. Payroll replacement keeps the reversed original payslip for traceability and counts the replacement in effective payroll totals.

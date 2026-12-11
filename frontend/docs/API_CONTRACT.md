@@ -348,7 +348,7 @@ Notes:
 
 > `unreadCount` trả kèm để FE cập nhật badge mà không cần gọi thêm `/unread-count`.
 
-**Realtime push:** server tự đẩy notification mới qua SSE event `notification` trên kênh `GET /users/stream` (xem §15). FE prepend vào list + tăng badge, không cần poll lại.
+**Cập nhật thông báo.** Khi SSE phát sự kiện `notification` hoặc nối lại, FE tải lại trang thông báo đang xem và số chưa đọc từ server. Mở danh sách chỉ đọc dữ liệu. Bấm mở một thông báo hoặc chọn “Đánh dấu tất cả đã đọc” mới gửi PATCH. Sau khi server xác nhận, các tab cùng tài khoản đồng bộ danh sách và chuông. Khi kết nối gián đoạn, tab đang hiển thị đối chiếu lại khi có mạng và theo chu kỳ 15 giây.
 
 **NotificationType enum** (Java source):
 
@@ -430,6 +430,8 @@ RequestAction: APPROVE | REJECT | VERIFY | PAYOUT | CANCEL
 - Flow 2 (`PROJECT_TOPUP`): cần `projectId`; `phaseId`/`categoryId` = null
 - Flow 3 (`DEPARTMENT_TOPUP`): `projectId`/`phaseId`/`categoryId` = null
 
+Áp dụng mức tối thiểu 1.000 đồng khi tạo yêu cầu hoặc đổi số tiền của phiếu đang chờ. Riêng `REIMBURSE`, nếu tạm ứng gốc còn dư dương dưới 1.000 đồng, người nhận tạm ứng được gửi chứng từ đúng bằng toàn bộ số dư đó. Ví dụ, dư 600 đồng chỉ cho phép lập phiếu quyết toán 600 đồng. Hệ thống đối chiếu lại dư ứng khi duyệt và khi kế toán ghi nhận. Với phiếu thông thường, cấp duyệt vẫn có thể duyệt một phần dưới 1.000 đồng.
+
 **PUT `/requests/:id`:** Chỉ được phép khi `status = PENDING`. `attachments` ghi đè toàn bộ.
 
 **DELETE `/requests/:id`:** Chỉ được phép khi `status = PENDING`. Chuyển sang `CANCELLED`.
@@ -475,6 +477,7 @@ Trả về danh sách các khoản tạm ứng **chưa hoàn toàn hoàn trả**
 | PUT    | `/team-leader/projects/:id/phases/:phaseId` — body: `{ name?, budgetLimit?, endDate?, status? }` |
 | GET    | `/team-leader/projects/:id/categories?phaseId=`                                                  |
 | PUT    | `/team-leader/projects/:id/categories` — body: `{ phaseId, categoryId, budgetLimit }`            |
+| PUT    | `/team-leader/projects/:id/categories/limits` — ghi trọn bộ thay đổi `{ phaseId, limits: [{ categoryId, budgetLimit }] }` trong một giao dịch. Hạn mức 0 hợp lệ khi danh mục chưa phát sinh chi phí hoặc cam kết. |
 | DELETE | `/team-leader/projects/:id/categories` — body: `{ phaseId, categoryId }` — disabled khi `currentSpent > 0` |
 | GET    | `/team-leader/expense-categories?projectId=`                                                     |
 
@@ -637,7 +640,7 @@ Notes:
 | GET    | `/admin/users?role=&departmentId=&status=&search=&page=1&limit=20`  |
 | GET    | `/admin/users/:id`                                                  |
 | POST   | `/admin/users` — body: `{ fullName, email, roleId, departmentId? }` |
-| PUT    | `/admin/users/:id` — body: `{ fullName?, roleId?, departmentId? }`  |
+| PUT    | `/admin/users/:id` — body: `{ fullName?, roleId?, departmentId?, clearDepartment? }` |
 | POST   | `/admin/users/:id/lock`                                             |
 | POST   | `/admin/users/:id/unlock`                                           |
 | POST   | `/admin/users/:id/reset-password`                                   |
@@ -647,6 +650,8 @@ Notes:
 - Tạo user → backend tự generate mật khẩu tạm, gửi email ONBOARD
 - `reset-password` → set `is_first_login = true`, gửi mật khẩu tạm qua email
 - Admin user detail kèm `wallet`, `securitySettings`
+- `GET /admin/roles` trả về `[{id, name, permissions}]` theo phân quyền đang lưu. Form thêm và sửa nhân sự dùng `id` của vai trò được chọn.
+- PUT giữ nguyên phòng ban khi bỏ qua `departmentId` hoặc gửi `null`. Gửi `clearDepartment: true` để gỡ, hoặc `departmentId` để gán. Trưởng phòng phải bàn giao hoặc gỡ chức vụ trong Quản lý phòng ban trước khi điều chuyển hoặc đổi vai trò (HTTP 409).
 
 ### Departments
 
@@ -864,6 +869,8 @@ await fetchEventSource("/api/v1/users/stream", {
 | ------ | -------- | -------- |
 | GET | `/dashboard/admin` | `AdminDashboardResponse` |
 
+`totalWalletBalance` giữ hợp đồng hiện có và là tổng số dư ví loại `USER`, gồm phần đang khóa trong số dư. Dashboard Admin hiển thị “Tổng số dư ví cá nhân”. Khi API này lỗi, màn hình vẫn có thể đọc số tài khoản, phòng ban và audit theo quyền Admin. Thẻ ví báo chưa tải được và cho phép thử lại.
+
 ```json
 {
   "totalUsers": 64,
@@ -991,3 +998,32 @@ Khi Admin bật `SYSTEM_MAINTENANCE_MODE = true` (qua `POST /admin/settings`):
 - Response body: `{ "success": false, "message": "Hệ thống đang trong chế độ bảo trì..." }`
 - Frontend `api-client.ts` bắt 503 → redirect tự động sang `/maintenance`
 - Page `/maintenance` là public route (không cần auth)
+
+
+## Ngân sách, lịch sử và báo cáo
+
+| API hoặc báo cáo | Quy tắc |
+|---|---|
+| Danh sách và chi tiết dự án Manager | `availableBudget` là vốn còn lại sau chi phí. `commitmentAvailable` là phần có thể cam kết thêm ở cấp dự án, bằng hạn mức còn lại sau khi trừ cam kết chưa ghi chi phí và dư tạm ứng. Chi tiết trả thêm `reservedForRequests` và `outstandingAdvances`. Khi duyệt, hệ thống còn kiểm hạn mức giai đoạn, danh mục và khả dụng của ví. |
+| `GET /requests` | `from` và `to` là ngày tạo hồ sơ theo ngày nghiệp vụ Việt Nam, gồm cả hai ngày biên. Phạm vi luôn là yêu cầu do người đăng nhập lập. Lọc trước phân trang, sắp xếp ngày tạo và ID giảm dần. |
+| `GET /requests/summary` | `totalRequests` đếm mọi trạng thái. `pendingApproval` đếm yêu cầu của chính người đăng nhập đang chờ cấp duyệt đầu tiên. Giữ các tên trường chờ riêng của Employee, Team Leader và Manager. `totalVerified` và `totalReversed` tách riêng xác nhận của kế toán và hồ sơ đã đảo. Thẻ tổng dùng toàn bộ lịch sử cá nhân. |
+| Ghi bù hoàn chi | Chọn `EXPENSE_VERIFIED`, `EXPENSE_PAID` hoặc cả hai sự kiện còn thiếu. Mỗi sự kiện có `businessDate`, `postingDate` và `evidenceRef` riêng. Sau mở sổ, đối chiếu ngày sự kiện trực tiếp từ nguồn và chỉ ghi bổ sung sự kiện từ mốc mở sổ vào đúng kỳ gốc đang mở. Thử lại nguồn đã ghi trả `alreadyRecorded`. Ngoại lệ `MISSING_JOURNAL` trong preview đóng kỳ trả `sourceCode` và `businessDate` để mở đúng nguồn. |
+| `GET /accountant/ledger/history/advances` | `employeeId` bắt buộc. `search` tìm trong mã yêu cầu ứng của nhân viên đó. `page` từ 1, `size` mặc định 50, tối đa 100. Trả `PageResponse`. Các căn cứ khấu trừ lịch sử được lưu trong `sourceSnapshot.payrollAllocations` cùng mã khoản ứng và số tiền. |
+| Đảo giải ngân ứng | `disbursementReversedAmount` ghi số đã đảo. `cashReturnedAmount` ghi tiền thực hoàn. Trường cũ được diễn giải lại khi có đủ journal gốc, journal đảo và giao dịch ví liên kết. |
+| Cập nhật phiếu lương nháp | Client gửi lương, thưởng, phụ cấp và các khoản trừ khác. Hệ thống tự tính khấu trừ tạm ứng bằng số nhỏ hơn giữa dư ứng và 50% thu nhập sau các khoản trừ khác, làm tròn hai chữ số. Client cũ gửi `advanceDeduct` khác kết quả hệ thống nhận lỗi 400. |
+| `GET /payslips/summary` | Trả số thực lĩnh còn hiệu lực theo tháng và năm qua `effectiveNet`. Chỉ phiếu `PAID` đóng góp vào tổng. Lịch sử cá nhân cho phép lọc `REVERSED`; Excel giữ số gốc và số hiệu lực ở hai cột. |
+| Biểu đồ Admin | Chi phí dự án theo phòng ban là tổng Nợ trừ Có của `PROJECT_EXPENSE` theo ngày ghi sổ. Bút toán đảo ảnh hưởng kỳ của ngày đảo. Hồ sơ thiếu journal cần xử lý ở đối chiếu lịch sử. |
+| `GET /accountant/ledger/bank-evidence/lines` | `from/to` gồm hai biên. `dateBasis=BOOKING` dùng ngày ghi nhận sau xác nhận và là mặc định. `dateBasis=ORIGINAL` dùng ngày dòng gốc. `asOf` chốt trạng thái theo ngày và `pendingOnly=true` giới hạn dòng chờ tại mốc đó. `page` từ 1, `size` mặc định 50, tối đa 200. Excel truyền cùng bộ lọc, giữ một dòng theo mã sao kê và trả ngày gốc, ngày lọc, ngày và căn cứ xác nhận. |
+| Nhập xác nhận sao kê | Khi xác nhận `BOOKED` cho dòng `PENDING` hiện hữu, giữ cùng số tiền, chiều và tài khoản. Ngày xác nhận từ ngày sao kê gốc trở đi. Để trống `transactionId` để giữ liên kết đối soát hiện hữu. Với các dòng nhập mới, mỗi giao dịch ghép chỉ xuất hiện một lần trong lô. Xem trước và lúc ghi đều kiểm tra hiệu lực ghép. |
+
+### Thông báo nội bộ cho phiếu rút chờ
+
+Chủ luồng rút phát `WithdrawalPendingRecorded(withdrawalId)` qua `ApplicationEventPublisher` trong giao dịch lưu phiếu có trạng thái `PENDING`. Listener chạy sau commit, đọc lại trạng thái phiếu đã lưu và gửi `WITHDRAWAL_PENDING` đến Accountant đang hoạt động có quyền `TRANSACTION_APPROVE_WITHDRAW`. Mỗi cặp phiếu và người nhận có một bản ghi chống trùng riêng. Khi cần phát lại, gửi lại cùng ID trong một giao dịch.
+
+Thông báo trỏ đến `/accountant/withdrawals/notifications/{id}`. Trang đọc `GET /api/v1/notifications/withdrawals/{id}` để hiển thị mã, số tiền, trạng thái hiện tại và ngày tạo. Đây là API chỉ đọc dành cho Accountant có quyền duyệt rút. Phiếu mẫu trong kiểm thử tích hợp gửi sự kiện từ giao dịch tạo fixture.
+
+### Cấu hình đang áp dụng
+
+- `GET /requests/attachment-limits` yêu cầu quyền `REQUEST_CREATE` và trả `maxCount`, `maxSizeMb` từ cấu hình Admin. Trang lập phiếu dùng kích thước tệp trên trình duyệt, kiểm lại giới hạn trước khi tải. Backend kiểm số tệp và dung lượng byte khai báo khi tạo hoặc thay danh sách đính kèm. Bỏ trường `attachments` khi chỉ sửa nội dung sẽ giữ các tệp hiện có. Việc xác nhận byte tại nhà cung cấp lưu trữ thuộc kiểm thử tích hợp.
+- `NOTIFICATION_RETAIN_DAYS` là số ngày giữ thông báo kể từ lần đầu đánh dấu đã đọc. Trình dọn giữ thông báo chưa đọc. Với bản ghi đã đọc từ trước V44, thời hạn bắt đầu tại lúc cài migration.
+- `PIN_MAX_RETRY`, `PIN_LOCK_MINUTES`, `JWT_REFRESH_EXPIRY_DAYS` và `DEFAULT_CURRENCY` trả kèm `readOnly=true` từ các API cấu hình Admin. Giá trị PIN và refresh token phản ánh thiết lập triển khai. Đơn vị tiền là VND.

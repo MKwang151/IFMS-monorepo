@@ -26,7 +26,9 @@
 > và [trạng thái P0–P6](ledger-finalization-plan.md). Kiểm thử browser fixture
 > không thay thế UAT đầu cuối nối trực tiếp backend cho cả sáu vai trò.
 > Hợp đồng API đóng kỳ được ghi tại
-> [IFMS/docs/project_2/ledger-api-contract.md](<../../../LẬP TRÌNH JAVA/IFMS/docs/project_2/ledger-api-contract.md>).
+> [Hợp đồng API sổ cái](../../backend/docs/project_2/ledger-api-contract.md).
+
+Xem [nghiệm thu sổ cái trên PostgreSQL và Chromium với API thật](../../docs/nghiem-thu-on-dinh-va-vai-tro.md#nghiệm-thu-thao-tác-sổ-cái-ngày-11122026) để tra kết quả ghi bổ sung, đóng kỳ, ghép sao kê, đảo chứng từ và thay phiếu lương.
 
 > **Trạng thái 23/10/2026:** Màn hình sổ tài khoản nhận lọc nghiệp vụ, nhân viên,
 > dự án, phòng ban, giai đoạn và danh mục; trang Excel khôi phục bộ lọc từ URL.
