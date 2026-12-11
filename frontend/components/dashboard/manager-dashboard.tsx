@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { useWallet } from "@/contexts/wallet-context";
 import { ApiError, api } from "@/lib/api-client";
+import { requestAmountError } from "@/lib/request-amount";
 import { useToast } from "@/contexts/toast-context";
 import { formatCurrency, formatRelativeTime, getBurnClass } from "@/lib/format";
 import { CurrencyInput } from "@/components/ui/currency-input";
@@ -213,8 +214,9 @@ export function ManagerDashboard() {
 
   const handleCreateQuotaTopup = async () => {
     const amountNumber = quotaAmount ?? 0;
-    if (!Number.isFinite(amountNumber) || amountNumber <= 0) {
-      toast.error("Số tiền xin cấp vốn phải lớn hơn 0.");
+    const amountError = requestAmountError(RequestType.DEPARTMENT_TOPUP, amountNumber);
+    if (amountError) {
+      toast.error(amountError);
       return;
     }
 

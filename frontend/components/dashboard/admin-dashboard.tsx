@@ -4,7 +4,7 @@ import Link from "next/link";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
-  ResponsiveContainer, PieChart, Pie, Cell,
+  ResponsiveContainer, BarChart, Bar, Cell, ReferenceLine,
 } from "recharts";
 import { useAuth } from "@/contexts/auth-context";
 import { ApiError, api } from "@/lib/api-client";
@@ -15,7 +15,6 @@ import {
   AdminUserListItem,
   AuditLogResponse,
   CashFlowPoint,
-  CompanyFundResponse,
   DepartmentListItem,
   PaginatedResponse,
 } from "@/types";
@@ -236,8 +235,11 @@ function StatCard({ title, value, href, accent, icon }: {
 export function AdminDashboard() {
   const { user } = useAuth();
 
-  const [dashboard, setDashboard] = useState<AdminDashboardResponse | null>(null);
+  const [dashboard, setDashboard] = useState<(Omit<AdminDashboardResponse, "totalWalletBalance"> & {
+    totalWalletBalance: number | null;
+  }) | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [period, setPeriod] = useState<PeriodKey>("last6m");
   const [activeDonut, setActiveDonut] = useState<number | null>(null);
@@ -258,12 +260,13 @@ export function AdminDashboard() {
         if (cancelled) return;
         setDashboard(res.data);
       } catch (dashboardErr) {
+        if (cancelled) return;
+        setError(dashboardErr instanceof ApiError ? dashboardErr.apiMessage : "Không thể tải dữ liệu dashboard.");
         try {
-          const [usersRes, departmentsRes, auditsRes, companyFundRes] = await Promise.all([
+          const [usersRes, departmentsRes, auditsRes] = await Promise.all([
             api.get<PaginatedResponse<AdminUserListItem> | AdminUserListItem[]>("/api/v1/admin/users?status=ACTIVE&page=1&limit=1"),
             api.get<PaginatedResponse<DepartmentListItem> | DepartmentListItem[]>("/api/v1/admin/departments?page=1&limit=1"),
             api.get<PaginatedResponse<AuditLogResponse> | AuditLogResponse[]>("/api/v1/admin/audit?page=1&limit=5"),
-            api.get<CompanyFundResponse>("/api/v1/company-fund"),
           ]);
 
           if (cancelled) return;
@@ -271,18 +274,15 @@ export function AdminDashboard() {
           setDashboard({
             totalUsers: getTotal(usersRes.data),
             totalDepartments: getTotal(departmentsRes.data),
-            totalWalletBalance: companyFundRes.data.currentWalletBalance,
+            totalWalletBalance: null,
             recentAuditEvents: audits.map((item) => ({
               id: item.id, actorName: item.actorName,
               action: item.action, entityName: item.entityName, createdAt: item.createdAt,
             })),
           });
-        } catch (composeErr) {
+        } catch {
           if (cancelled) return;
           setDashboard(null);
-          if (dashboardErr instanceof ApiError) setError(dashboardErr.apiMessage);
-          else if (composeErr instanceof ApiError) setError(composeErr.apiMessage);
-          else setError("Không thể tải dữ liệu dashboard.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -291,7 +291,7 @@ export function AdminDashboard() {
 
     void loadDashboard();
     return () => { cancelled = true; };
-  }, []);
+  }, [reload]);
 
   useEffect(() => {
     let cancelled = false;
@@ -370,16 +370,16 @@ export function AdminDashboard() {
           [...Array(4)].map((_, i) => <div key={`admin-skel-${i}`} className="h-24 rounded-2xl bg-white animate-pulse" />)
         ) : (
           <>
-            <StatCard title="Tài khoản đang hoạt động" value={String(dashboard?.totalUsers ?? 0)} href="/admin/users?status=ACTIVE" accent="text-blue-700"
+            <StatCard title="Tài khoản đang hoạt động" value={dashboard ? String(dashboard.totalUsers) : "—"} href="/admin/users?status=ACTIVE" accent="text-blue-700"
               icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197" /></svg>}
             />
-            <StatCard title="Tổng phòng ban" value={String(dashboard?.totalDepartments ?? 0)} href="/admin/departments" accent="text-emerald-700"
+            <StatCard title="Tổng phòng ban" value={dashboard ? String(dashboard.totalDepartments) : "—"} href="/admin/departments" accent="text-emerald-700"
               icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5" /></svg>}
             />
-            <StatCard title="Quỹ hệ thống" value={formatCurrency(dashboard?.totalWalletBalance ?? 0)} accent="text-amber-700"
+            <StatCard title="Tổng số dư ví cá nhân" value={dashboard?.totalWalletBalance == null ? "Chưa tải được" : formatCurrency(dashboard.totalWalletBalance)} accent="text-amber-700"
               icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>}
             />
-            <StatCard title="Hoạt động gần đây" value={String(recentActivity)} href="/admin/audit-logs" accent="text-violet-700"
+            <StatCard title="Hoạt động gần đây" value={dashboard ? String(recentActivity) : "—"} href="/admin/audit-logs" accent="text-violet-700"
               icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
             />
           </>
@@ -474,43 +474,31 @@ export function AdminDashboard() {
             </div>
           </div>
 
-          {/* Dept spending donut */}
           <div className="rounded-3xl border border-slate-200 bg-white shadow-sm p-5">
             <div className="mb-4">
-              <h3 className="text-sm font-bold text-slate-800">Chi tiêu theo phòng ban</h3>
-              <p className="text-xs text-slate-400 mt-0.5">MTD — tháng hiện tại</p>
+              <h3 className="text-sm font-bold text-slate-800">Chi phí dự án theo phòng ban</h3>
+              <p className="mt-0.5 text-xs text-slate-500">Theo ngày ghi sổ trong tháng này, gồm bút toán đảo.</p>
+              <p className="mt-2 text-sm font-semibold text-slate-800">Tổng {formatCurrency(totalDeptSpend)}</p>
             </div>
-
-            <div className="relative mx-auto" style={{ width: "100%", height: 180 }}>
+            {deptSpending.length>0&&<div style={{height:180}}>
               <ResponsiveContainer width="100%" height="100%" debounce={100}>
-                <PieChart>
-                  <Pie
-                    data={deptSpending}
-                    cx="50%" cy="50%"
-                    innerRadius={52} outerRadius={76}
-                    dataKey="spent" paddingAngle={2}
-                    onMouseEnter={(_, i) => setActiveDonut(i)}
-                    onMouseLeave={() => setActiveDonut(null)}
-                  >
-                    {deptSpending.map((d, i) => (
-                      <Cell key={d.dept} fill={d.fill} opacity={activeDonut === null || activeDonut === i ? 1 : 0.4} stroke="white" strokeWidth={2} />
-                    ))}
-                  </Pie>
+                <BarChart data={deptSpending}>
+                  <XAxis dataKey="dept" tick={false} />
+                  <YAxis tickFormatter={fmtM} width={48} />
+                  <ReferenceLine y={0} stroke="#94a3b8" />
                   <RechartsTooltip content={<DonutTooltip />} />
-                </PieChart>
+                  <Bar dataKey="spent" onMouseEnter={(_,i)=>setActiveDonut(i)} onMouseLeave={()=>setActiveDonut(null)}>
+                    {deptSpending.map((d,i)=><Cell key={d.dept} fill={d.fill} opacity={activeDonut===null||activeDonut===i?1:0.4}/>)}
+                  </Bar>
+                </BarChart>
               </ResponsiveContainer>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Tổng</p>
-                <p className="text-base font-black text-slate-800 tabular-nums">{fmtM(totalDeptSpend)}</p>
-              </div>
-            </div>
+            </div>}
 
             <div className="mt-3 space-y-1.5">
               {deptSpending.length === 0 && !analyticsLoading && (
                 <p className="text-xs text-slate-400 text-center py-4">Chưa có dữ liệu chi tiêu tháng này.</p>
               )}
               {deptSpending.map((d, i) => {
-                const pct = totalDeptSpend > 0 ? ((d.spent / totalDeptSpend) * 100).toFixed(1) : "0";
                 return (
                   <div
                     key={d.dept}
@@ -520,7 +508,7 @@ export function AdminDashboard() {
                   >
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.fill }} />
                     <span className="flex-1 text-xs text-slate-600 truncate">{d.dept}</span>
-                    <span className="text-xs text-slate-400 tabular-nums w-9 text-right">{pct}%</span>
+                    <span className="text-xs text-slate-600 tabular-nums text-right">{formatCurrency(d.spent)}</span>
                   </div>
                 );
               })}
@@ -667,7 +655,9 @@ export function AdminDashboard() {
       </div>
 
       {error && (
-        <div className="px-4 py-3 rounded-2xl border border-amber-200 bg-amber-50 text-amber-700 text-sm">{error}</div>
+        <div role="alert" className="px-4 py-3 rounded-2xl border border-amber-200 bg-amber-50 text-amber-700 text-sm">
+          {error} <button type="button" className="ml-2 underline" onClick={() => setReload(value => value + 1)}>Thử lại</button>
+        </div>
       )}
     </div>
   );

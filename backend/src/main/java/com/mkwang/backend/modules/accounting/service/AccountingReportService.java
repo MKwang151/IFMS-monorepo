@@ -77,6 +77,15 @@ public class AccountingReportService {
                         .page(page).size(limit).total(data.getTotalElements()).totalPages(data.getTotalPages()).build());
     }
 
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> departmentExpenses(LocalDate from, LocalDate to) {
+        Map<Long, BigDecimal> result = new HashMap<>();
+        for (Object[] row : lines.departmentExpenses(from, to)) {
+            result.put(((Number) row[0]).longValue(), (BigDecimal) row[1]);
+        }
+        return result;
+    }
+
     private BigDecimal[] zeros() { return new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO}; }
     private Map<String, BigDecimal[]> sums(List<Object[]> rows) {
         Map<String, BigDecimal[]> result = new HashMap<>();

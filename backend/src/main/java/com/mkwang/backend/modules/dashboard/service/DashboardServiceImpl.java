@@ -22,7 +22,7 @@ import com.mkwang.backend.modules.request.service.RequestService;
 import com.mkwang.backend.modules.user.entity.User;
 import com.mkwang.backend.modules.user.service.UserService;
 import com.mkwang.backend.modules.wallet.entity.WalletOwnerType;
-import com.mkwang.backend.modules.wallet.repository.LedgerEntryRepository;
+import com.mkwang.backend.modules.accounting.service.AccountingReportService;
 import com.mkwang.backend.modules.wallet.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -56,7 +56,7 @@ public class DashboardServiceImpl implements DashboardService {
     private final AuditLogService auditLogService;
     private final DepartmentService departmentService;
     private final DepartmentRepository departmentRepository;
-    private final LedgerEntryRepository ledgerEntryRepository;
+    private final AccountingReportService accountingReports;
     private final AdvanceBalanceRepository advanceBalanceRepository;
     private final com.mkwang.backend.modules.request.repository.RequestRepository requestRepository;
     private final com.mkwang.backend.modules.accounting.service.CompanyFundService companyFundService;
@@ -241,18 +241,8 @@ public class DashboardServiceImpl implements DashboardService {
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('USER_VIEW_LIST')")
     public AdminAnalyticsResponse getAdminAnalytics() {
-        LocalDate now     = LocalDate.now();
-        LocalDateTime from = now.withDayOfMonth(1).atStartOfDay();
-        LocalDateTime to   = now.atTime(LocalTime.MAX);
-
-        // ── Dept spending (MTD DEBIT on DEPARTMENT wallets) ─────────
-        List<Object[]> rawSpending = ledgerEntryRepository
-                .sumDebitGroupedByOwnerAndRange(WalletOwnerType.DEPARTMENT, from, to);
-
-        Map<Long, BigDecimal> spendByDeptId = rawSpending.stream()
-                .collect(Collectors.toMap(
-                        row -> (Long) row[0],
-                        row -> (BigDecimal) row[1]));
+        LocalDate now = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        Map<Long, BigDecimal> spendByDeptId = accountingReports.departmentExpenses(now.withDayOfMonth(1), now);
 
         List<Department> allDepts = departmentRepository.findAll();
         List<AdminAnalyticsResponse.DeptSpendingItem> deptSpending = allDepts.stream()
