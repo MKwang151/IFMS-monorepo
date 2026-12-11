@@ -23,9 +23,12 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+@lombok.RequiredArgsConstructor
 public class AccountingPeriodService {
     private static final int DEFAULT_ISSUE_SIZE = 20;
     private static final int MAX_ISSUE_SIZE = 100;
+
+    private final BankEvidenceService bankEvidence;
 
     @PersistenceContext
     private EntityManager em;
@@ -128,7 +131,8 @@ public class AccountingPeriodService {
         long issueTotal = counts.values().stream().mapToLong(Long::longValue).sum();
 
         addBlocker(blockers, invalidJournalCount, "Có bút toán thiếu dòng hoặc không cân bằng");
-        addBlocker(blockers, missingSourceCount, "Có journal thiếu hoặc không tìm thấy hồ sơ nguồn");
+        addBlocker(blockers, missingSourceCount, "Có bút toán thiếu hoặc không tìm thấy hồ sơ nguồn");
+        addBlocker(blockers, count(counts, "MISSING_JOURNAL"), "Có nghiệp vụ trong kỳ chưa được ghi sổ");
         addBlocker(blockers, invalidSourceLinkCount, "Có liên kết journal với yêu cầu, giao dịch hoặc bút toán gốc không hợp lệ");
         addBlocker(blockers, sourceAmountMismatchCount, "Có số tiền journal không khớp nguồn hoặc thiếu phân bổ chứng từ");
         addBlocker(blockers, invalidAdvanceBalanceCount, "Có số dư tạm ứng không khớp các lần quyết toán");
@@ -136,9 +140,11 @@ public class AccountingPeriodService {
 
         @SuppressWarnings("unchecked")
         List<Object[]> issueRows = em.createNativeQuery(issueCte + """
-                SELECT code,severity,journal_id,journal_code,event_type,source_type,source_id,amount,message,action_hint
-                FROM issues
-                ORDER BY code,journal_id NULLS LAST,source_id
+                SELECT i.code,i.severity,i.journal_id,i.journal_code,i.event_type,i.source_type,i.source_id,i.amount,i.message,i.action_hint,
+                       e.code,CAST(e.occurred_at AS date)
+                FROM issues i LEFT JOIN expected_events e ON i.code='MISSING_JOURNAL'
+                    AND e.event_type=i.event_type AND e.source_type=i.source_type AND e.source_id=i.source_id
+                ORDER BY i.code,i.journal_id NULLS LAST,i.source_type,i.source_id,i.event_type
                 LIMIT :limit OFFSET :offset
                 """)
                 .setParameter("period", period)
@@ -149,13 +155,16 @@ public class AccountingPeriodService {
                 new AccountingPeriodCloseIssueResponse((String) row[0], (String) row[1],
                         row[2] == null ? null : ((Number) row[2]).longValue(), (String) row[3],
                         (String) row[4], (String) row[5], (String) row[6], (BigDecimal) row[7],
-                        (String) row[8], (String) row[9])).toList();
+                        (String) row[8], (String) row[9], (String) row[10],
+                        row[11] == null ? null : LocalDate.parse(row[11].toString()))).toList();
 
-        List<String> carryForward = carryForwardNotes(month);
+        LocalDate cutoff = month.atEndOfMonth();
+        long pendingStatements = bankEvidence.pendingAt(cutoff);
+        List<String> carryForward = carryForwardNotes(cutoff,pendingStatements);
         return new AccountingPeriodClosePreviewResponse(period, blockers.isEmpty(), journalCount.longValue(),
                 invalidJournalCount, missingSourceCount, unmatchedTopupCount, invalidSourceLinkCount,
                 sourceAmountMismatchCount, invalidAdvanceBalanceCount, issueTotal, issuePage, issueSize,
-                issues, List.copyOf(blockers), carryForward);
+                issues, List.copyOf(blockers), carryForward, pendingStatements, cutoff);
     }
 
     private long count(Map<String, Long> counts, String code) {
@@ -166,8 +175,7 @@ public class AccountingPeriodService {
         if (count > 0) blockers.add(label + " · " + count);
     }
 
-    private List<String> carryForwardNotes(YearMonth month) {
-        LocalDate cutoff = month.atEndOfMonth();
+    private List<String> carryForwardNotes(LocalDate cutoff,long pendingStatements) {
         Number openAdvances = (Number) em.createNativeQuery("""
                 SELECT COUNT(*) FROM (
                   SELECT l.advance_balance_id
@@ -189,17 +197,10 @@ public class AccountingPeriodService {
                                                     WHERE revPaid.event_type='REVERSAL' AND revPaid.original_journal_id=paid.id
                                                       AND revPaid.posting_date<=:cutoff))
                 """).setParameter("cutoff", cutoff).getSingleResult();
-        Number pendingStatements = (Number) em.createNativeQuery("""
-                SELECT COUNT(*) FROM bank_statement_lines s
-                LEFT JOIN bank_booking_confirmations c ON c.statement_line_id=s.id
-                WHERE s.booking_date<=:cutoff AND s.bank_account=(SELECT bank_account FROM company_funds WHERE id=1)
-                  AND s.state='PENDING' AND c.statement_line_id IS NULL
-                """).setParameter("cutoff", cutoff).getSingleResult();
-
         List<String> notes = new ArrayList<>();
         if (openAdvances.longValue() > 0) notes.add(openAdvances + " khoản tạm ứng còn dư tại ngày chốt được chuyển tiếp theo dõi, chưa tự ghi thành chi phí.");
         if (unpaidExpense.longValue() > 0) notes.add(unpaidExpense + " khoản hoàn chi đã được xác nhận nhưng chưa thanh toán còn theo dõi là khoản phải hoàn.");
-        if (pendingStatements.longValue() > 0) notes.add(pendingStatements + " dòng sao kê đang chờ xác nhận ngân hàng được giữ ở trạng thái chờ, không tự coi là tiền đã ghi sổ.");
+        if (pendingStatements > 0) notes.add(pendingStatements + " dòng sao kê đang chờ xác nhận ngân hàng được giữ ở trạng thái chờ, không tự coi là tiền đã ghi sổ.");
         if (notes.isEmpty()) notes.add("Không có tạm ứng còn dư, khoản hoàn chi chưa thanh toán hoặc sao kê chờ xác nhận tại ngày chốt.");
         return List.copyOf(notes);
     }
@@ -208,7 +209,24 @@ public class AccountingPeriodService {
         return """
                 WITH period_journals AS (
                   SELECT * FROM accounting_journals WHERE posting_period=:period
-                ), issues AS (
+                ), bounds AS (
+                  SELECT to_date(:period || '-01','YYYY-MM-DD') AS starts_at,
+                         to_date(:period || '-01','YYYY-MM-DD') + interval '1 month' AS ends_before
+                ),
+                """ + AccountingSourceTimeline.CTES + """
+                , issues AS (
+                  SELECT 'MISSING_JOURNAL'::text code,'BLOCKER'::text severity,NULL::bigint journal_id,NULL::text journal_code,
+                         e.event_type,e.source_type,e.source_id,e.amount,
+                         'Chưa ghi sổ nghiệp vụ ' || e.code || '.' AS message,
+                         'Mở nguồn hoặc ghi bổ sung có chứng từ vào đúng kỳ nghiệp vụ.'::text action_hint
+                  FROM expected_events e CROSS JOIN bounds b CROSS JOIN opening o
+                  WHERE e.occurred_at>=b.starts_at AND e.occurred_at<b.ends_before
+                    AND (o.cutover IS NULL OR e.occurred_at>=o.cutover)
+                    AND NOT EXISTS (
+                        SELECT 1 FROM accounting_journals j
+                        WHERE j.event_type=e.event_type AND j.source_type=e.source_type AND j.source_id=e.source_id
+                    )
+                  UNION ALL
                   SELECT 'UNBALANCED_JOURNAL'::text code,'BLOCKER'::text severity,j.id journal_id,j.journal_code,
                          j.event_type::text event_type,j.source_type,j.source_id,j.total_amount amount,
                          'Bút toán thiếu dòng hoặc tổng hai bên không bằng số tiền header.'::text message,
@@ -354,7 +372,7 @@ public class AccountingPeriodService {
                   FROM period_journals j JOIN advance_balances a ON a.id=j.advance_balance_id OR EXISTS(
                     SELECT 1 FROM accounting_journal_lines ref WHERE ref.journal_id=j.id AND ref.advance_balance_id=a.id)
                   WHERE (
-                    a.remaining_amount IS DISTINCT FROM (a.original_amount-a.reimbursed_amount-a.cash_returned_amount-a.payroll_offset_amount-a.legacy_unclassified_amount)
+                    a.remaining_amount IS DISTINCT FROM (a.original_amount-a.reimbursed_amount-a.cash_returned_amount-a.payroll_offset_amount-a.legacy_unclassified_amount-a.disbursement_reversed_amount)
                     OR a.remaining_amount<0 OR a.remaining_amount>a.original_amount
                     OR (a.status='SETTLED' AND a.remaining_amount<>0) OR (a.status<>'SETTLED' AND a.remaining_amount=0))
 
@@ -369,7 +387,8 @@ public class AccountingPeriodService {
                     JOIN transactions t ON t.id=m.transaction_id
                     WHERE m.transaction_id=j.wallet_transaction_id AND s.direction='IN' AND s.amount=t.amount
                       AND s.bank_account=(SELECT bank_account FROM company_funds WHERE id=1)
-                      AND (s.state='BOOKED' OR c.statement_line_id IS NOT NULL))
+                      AND s.booking_date < (SELECT ends_before FROM bounds)
+                      AND (s.state='BOOKED' OR c.booking_date < (SELECT ends_before FROM bounds)))
                 )
                 """;
     }

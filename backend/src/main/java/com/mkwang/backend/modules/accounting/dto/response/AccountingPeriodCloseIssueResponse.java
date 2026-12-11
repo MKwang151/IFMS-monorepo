@@ -12,4 +12,6 @@ public record AccountingPeriodCloseIssueResponse(
         String sourceId,
         BigDecimal amount,
         String message,
-        String actionHint) {}
+        String actionHint,
+        String sourceCode,
+        java.time.LocalDate businessDate) {}

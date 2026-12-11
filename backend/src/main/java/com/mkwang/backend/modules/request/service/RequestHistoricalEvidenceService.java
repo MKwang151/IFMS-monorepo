@@ -13,7 +13,7 @@ public class RequestHistoricalEvidenceService {
     private final com.mkwang.backend.modules.user.service.UserService users;
     private final com.mkwang.backend.modules.project.service.ProjectQueryService projects;
     private final com.mkwang.backend.modules.request.mapper.RequestAccountingMapper mapper;
-    @Transactional
+    @Transactional(noRollbackFor = BaseException.class)
     public Request require(Long id,boolean lock) {
         var request=(lock?requests.findByIdForUpdate(id):requests.findById(id)).orElseThrow(()->new ResourceNotFoundException("Request not found"));
         if(request.getStatus()!=RequestStatus.PAID&&request.getStatus()!=RequestStatus.ACCOUNTANT_VERIFIED) throw new BadRequestException("Nguồn chưa hoàn tất nghiệp vụ được ghi sổ");
@@ -44,13 +44,28 @@ public class RequestHistoricalEvidenceService {
             r.getType().name(),r.getStatus().name(),r.getApprovedAmount())).toList();
     }
     @Transactional(readOnly=true)
-    public java.util.List<java.util.Map<String,Object>> employeeAdvances(Long employee) {
-        return advances.findByUserIdOrderByIdAsc(employee,org.springframework.data.domain.PageRequest.of(0,500)).stream()
-            .map(a->com.mkwang.backend.modules.spreadsheet.service.ExcelValues.values("id",a.getId(),"code",a.getAdvanceRequest().getRequestCode(),"employee",a.getUser().getFullName(),"remaining",a.getRemainingAmount(),"legacy",a.getLegacyUnclassifiedAmount())).toList();
+    public java.time.LocalDate expenseEventDate(Long requestId, boolean paid) {
+        if (paid) return requests.findById(requestId).map(Request::getPaidAt).map(java.time.LocalDateTime::toLocalDate).orElse(null);
+        return requests.findHistoriesByRequestId(requestId).stream()
+                .filter(history -> history.getAction() == RequestAction.VERIFY)
+                .map(RequestHistory::getCreatedAt).filter(java.util.Objects::nonNull)
+                .map(java.time.LocalDateTime::toLocalDate).min(java.time.LocalDate::compareTo).orElse(null);
     }
     @Transactional(readOnly=true)
+    public com.mkwang.backend.common.dto.PageResponse<com.mkwang.backend.modules.request.dto.response.HistoricalAdvanceResponse>
+            employeeAdvances(Long employee, String search, int page, int size) {
+        var pageable = org.springframework.data.domain.PageRequest.of(Math.max(1,page)-1, Math.max(1,Math.min(size,100)),
+                org.springframework.data.domain.Sort.by("id"));
+        var filters = com.mkwang.backend.modules.request.repository.AdvanceBalanceSpecification.employeeHistory(employee, search);
+        var results = advances.findAll(filters,pageable);
+        return com.mkwang.backend.common.dto.PageResponse.<com.mkwang.backend.modules.request.dto.response.HistoricalAdvanceResponse>builder()
+                .items(results.stream().map(mapper::toHistoricalAdvance).toList())
+                .total(results.getTotalElements()).page(results.getNumber()+1).size(results.getSize())
+                .totalPages(results.getTotalPages()).build();
+    }
+    @Transactional(readOnly=true, noRollbackFor = BaseException.class)
     public AdvanceBalance advance(Long id){return advances.findById(id).orElseThrow(()->new BadRequestException("Không có tạm ứng nguồn"));}
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true, noRollbackFor = BaseException.class)
     public AdvanceBalance advanceForRequest(Long id){return advances.findByAdvanceRequest_Id(id).orElseThrow(()->new BadRequestException("Thiếu dư tạm ứng gốc"));}
     @Transactional
     public void classifyPayroll(Long id,Long employee,BigDecimal amount) {

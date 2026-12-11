@@ -10,7 +10,12 @@ import org.springframework.http.ResponseEntity;
 @RestController @RequestMapping("/accountant/ledger/history") @RequiredArgsConstructor
 public class AccountingBackfillController {
     private final AccountingBackfillService history;
-    @GetMapping("/advances") public ApiResponse<?> advances(@RequestParam Long employeeId){return ApiResponse.success(history.employeeAdvances(employeeId));}
+    @GetMapping("/advances")
+    public ResponseEntity<ApiResponse<com.mkwang.backend.common.dto.PageResponse<com.mkwang.backend.modules.request.dto.response.HistoricalAdvanceResponse>>>
+            advances(@RequestParam Long employeeId, @RequestParam(required = false) String search,
+                     @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "50") int size) {
+        return ResponseEntity.ok(ApiResponse.success(history.employeeAdvances(employeeId, search, page, size)));
+    }
     @GetMapping("/candidates") public ApiResponse<?> candidates(@RequestParam(required=false)String search){return ApiResponse.success(history.candidates(search));}
     @PostMapping("/preview") public ResponseEntity<ApiResponse<BackfillJournalPreviewResponse>> preview(@Valid @RequestBody BackfillJournalBatchRequest request){
         return ResponseEntity.ok(ApiResponse.success(history.preview(request)));

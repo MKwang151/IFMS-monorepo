@@ -17,4 +17,6 @@ public record AccountingPeriodClosePreviewResponse(
         int issueSize,
         java.util.List<AccountingPeriodCloseIssueResponse> issues,
         List<String> blockingIssues,
-        List<String> carryForwardNotes) {}
+        List<String> carryForwardNotes,
+        long pendingStatementCount,
+        java.time.LocalDate statementCutoff) {}
