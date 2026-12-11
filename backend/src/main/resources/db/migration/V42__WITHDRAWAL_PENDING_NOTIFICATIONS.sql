@@ -1,0 +1,14 @@
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
+ALTER TABLE notifications ADD CONSTRAINT notifications_type_check CHECK (type IN (
+    'REQUEST_SUBMITTED', 'REQUEST_APPROVED_BY_TL', 'REQUEST_REJECTED',
+    'REQUEST_PAID', 'EXPENSE_VERIFIED', 'EXPENSE_PAID',
+    'PROJECT_TOPUP_APPROVED', 'PROJECT_TOPUP_REJECTED',
+    'DEPT_TOPUP_APPROVED', 'DEPT_TOPUP_REJECTED',
+    'SALARY_PAID', 'WITHDRAWAL_PENDING', 'SYSTEM', 'SECURITY_ALERT'
+));
+
+CREATE TABLE withdrawal_notification_receipts (
+    withdrawal_id BIGINT NOT NULL REFERENCES withdrawal_requests (id) ON DELETE CASCADE,
+    recipient_id BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    PRIMARY KEY (withdrawal_id, recipient_id)
+);
