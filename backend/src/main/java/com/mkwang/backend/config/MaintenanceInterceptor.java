@@ -22,8 +22,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MaintenanceInterceptor implements HandlerInterceptor {
 
-    private static final String MAINTENANCE_KEY = "SYSTEM_MAINTENANCE_MODE";
-
     private final SystemConfigService systemConfigService;
     private final ObjectMapper objectMapper;
 
@@ -32,7 +30,7 @@ public class MaintenanceInterceptor implements HandlerInterceptor {
                              HttpServletResponse response,
                              Object handler) throws Exception {
 
-        boolean maintenanceOn = systemConfigService.getAsBoolean(MAINTENANCE_KEY, false);
+        boolean maintenanceOn = systemConfigService.getAsBoolean(SystemConfigService.MAINTENANCE_MODE, false);
 
         if (!maintenanceOn) {
             return true;
@@ -40,14 +38,10 @@ public class MaintenanceInterceptor implements HandlerInterceptor {
 
         String path = request.getRequestURI();
 
-        // Exempt auth and health endpoints so admins can still log in
-        if (path.contains("/auth/") || path.endsWith("/health") || path.contains("/actuator")) {
-            return true;
-        }
-
         log.info("[Maintenance] Blocked request: {} {}", request.getMethod(), path);
 
         response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        response.setHeader("X-IFMS-Maintenance", "true");
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
 

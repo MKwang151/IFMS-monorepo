@@ -14,11 +14,13 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(maintenanceInterceptor)
-                .addPathPatterns("/api/v1/**")
+                // Spring MVC matches paths relative to server.servlet.context-path.
+                .addPathPatterns("/**")
                 .excludePathPatterns(
-                    "/api/v1/auth/**",
-                    "/api/v1/health",
-                    "/api/v1/actuator/**"
+                    "/auth/**", "/maintenance/status", "/health", "/actuator/**",
+                    "/admin/settings", "/system-configs/**",
+                    "/payments/*/ipn", "/payments/*/return",
+                    "/error", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**"
                 );
     }
 }

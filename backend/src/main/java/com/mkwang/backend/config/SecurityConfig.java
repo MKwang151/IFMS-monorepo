@@ -40,6 +40,7 @@ public class SecurityConfig {
                         "/auth/verify-password-reset",
                         "/auth/reset-password",
                         "/auth/first-login/complete",
+                        "/maintenance/status",
                         "/test/public",
                         "/v3/api-docs/**",
                         "/swagger-ui/**",
