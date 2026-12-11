@@ -197,7 +197,6 @@ export interface UpdatePayslipEntryBody {
   bonus?: number;
   allowance?: number;
   deduction?: number;
-  advanceDeduct?: number;
 }
 
 // --- Company Fund (thay thế SystemFund cũ) ---
@@ -381,6 +380,7 @@ export interface AdvanceBalanceDetail {
   originalAmount: number;
   reimbursedAmount: number;
   cashReturnedAmount: number;
+  disbursementReversedAmount?: number;
   payrollOffsetAmount: number;
   legacyUnclassifiedAmount: number;
   remainingAmount: number;

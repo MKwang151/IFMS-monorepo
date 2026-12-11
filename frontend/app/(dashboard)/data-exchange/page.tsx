@@ -10,7 +10,7 @@ type Dataset = { code: string; label: string; supportsDateFilter: boolean; scope
 type ExportLog = { id: number; datasetCode: string; scopeKey: string; filterSnapshot: string; rowCount: number; createdAt: string };
 type Scope = { id: number; label: string };
 const field = "h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100";
-const filterKeys = ["account", "event", "employeeId", "projectId", "departmentId", "phaseId", "categoryId", "requestId", "actor", "action", "search"];
+const filterKeys = ["account", "event", "employeeId", "projectId", "departmentId", "phaseId", "categoryId", "requestId", "actor", "action", "search", "dateBasis", "asOf", "pendingOnly"];
 const dimensions: Record<string, string[]> = {
   journals: ["employeeId", "projectId", "departmentId", "phaseId", "categoryId", "requestId"],
   "account-balances": ["employeeId", "projectId", "departmentId", "phaseId", "categoryId"],
@@ -118,6 +118,7 @@ export default function DataExchangePage() {
     if (dataset.supportsDateFilter) { if (from) query.set("from", from); if (to) query.set("to", to); }
     const keys = [...dimensionFields, ...(accounting ? ["account", "event"] : []), ...(audit ? ["actor", "action"] : [])];
     if (["department-employees", "department-budgets", "project-cost-details", "project-financial-summary"].includes(code)) keys.push("search");
+    if (code === "bank-statements") keys.push("dateBasis","asOf","pendingOnly");
     for (const key of keys) if (filters[key]?.trim()) query.set(key, filters[key].trim());
     setBusy(true); setError("");
     try {
@@ -177,6 +178,12 @@ export default function DataExchangePage() {
           </div>}
           {audit && <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-xs text-slate-500">Người thao tác<input className={field} value={filters.actor || ""} onChange={event => updateFilter("actor", event.target.value)} /></label><label className="grid gap-1 text-xs text-slate-500">Thao tác<select className={field} value={filters.action || ""} onChange={event => updateFilter("action", event.target.value)}><option value="">Tất cả</option>{["INSERT", "UPDATE", "DELETE"].map(value => <option key={value} value={value}>{value}</option>)}</select></label></div>}
           {["department-employees", "department-budgets", "project-cost-details", "project-financial-summary"].includes(code) && <label className="grid gap-1 text-xs text-slate-500">Tìm kiếm<input className={field} value={filters.search || ""} onChange={event => updateFilter("search", event.target.value)} /></label>}
+          {code === "bank-statements" && <div className="flex flex-wrap items-center gap-3 text-sm">
+            <label className="grid gap-1">Loại ngày sao kê<select className={field} value={filters.dateBasis || "BOOKING"} onChange={event=>updateFilter("dateBasis",event.target.value)}>
+              <option value="BOOKING">Ngày ghi nhận</option><option value="ORIGINAL">Ngày sao kê gốc</option>
+            </select></label>
+            {filters.asOf && <span>Trạng thái tại ngày chốt {filters.asOf}{filters.pendingOnly === "true" && " · Chỉ dòng chờ"}</span>}
+          </div>}
           <div className="flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-4">
             {dataset.supportsDateFilter ? <div className="flex flex-wrap gap-3"><label className="grid gap-1 text-xs text-slate-600">Từ ngày<input type="date" className={field} value={from} onChange={event => setFrom(event.target.value)} /></label><label className="grid gap-1 text-xs text-slate-600">Đến ngày<input type="date" className={field} value={to} onChange={event => setTo(event.target.value)} /></label></div> : <p className="text-xs text-slate-500">Báo cáo phản ánh trạng thái tại thời điểm tải file.</p>}
             <button type="button" disabled={busy || !scopeReady} onClick={() => void exportReport()} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">{busy ? "Đang xuất…" : "Xuất Excel"}</button>

@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { JournalActions } from "@/components/accounting/journal-actions";
 import { ApiError, api } from "@/lib/api-client";
-import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
+import { formatExactCurrency as formatCurrency, formatDate, formatDateTime } from "@/lib/format";
 import { ledgerReturnLabel, safeLedgerReturnTo, withLedgerReturnTo } from "@/lib/ledger-navigation";
 import { AccountingJournalDetail, AccountingJournalEvent } from "@/types";
 
@@ -23,36 +23,67 @@ const labels: Record<AccountingJournalEvent, string> = {
   OPENING_BALANCE: "Mở sổ có chứng từ",
 };
 
-export default function AccountantJournalDetailPage() {
-  const { journalId } = useParams<{ journalId: string }>();
-  const [returnTo, setReturnTo] = useState("/accountant/ledger?tab=journal&page=1");
-  const [journal, setJournal] = useState<AccountingJournalDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [reload, setReload] = useState(0);
+type PayrollEvidence = { advanceBalanceId: number; requestCode?: string; amount: number; evidenceRef?: string };
 
-  useEffect(() => {
-    setReturnTo(safeLedgerReturnTo(new URLSearchParams(window.location.search).get("returnTo"), "/accountant/ledger?tab=journal&page=1"));
-  }, []);
+function payrollEvidence(snapshot: string | null): PayrollEvidence[] {
+  if (!snapshot) return [];
+  try {
+    const decoded = JSON.parse(snapshot);
+    if (!Array.isArray(decoded?.payrollAllocations)) return [];
+    return decoded.payrollAllocations.flatMap((entry: unknown) => {
+      if (!entry || typeof entry !== "object") return [];
+      const { advanceBalanceId, requestCode, amount, evidenceRef } = entry as Partial<PayrollEvidence>;
+      if (typeof advanceBalanceId !== "number" || typeof amount !== "number" || !Number.isFinite(amount)) return [];
+      return [{ advanceBalanceId, amount, requestCode: typeof requestCode === "string" ? requestCode : undefined,
+        evidenceRef: typeof evidenceRef === "string" ? evidenceRef : undefined }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export default function AccountantJournalDetailPage() {
+  return <Suspense fallback={<JournalLoading />}><JournalRoute /></Suspense>;
+}
+
+function JournalRoute() {
+  const { journalId } = useParams<{ journalId: string }>();
+  const searchParams = useSearchParams();
+  const returnTo = safeLedgerReturnTo(searchParams.get("returnTo"), "/accountant/ledger?tab=journal&page=1");
+  const [attempt, setAttempt] = useState(0);
+  return <JournalDetail key={`${journalId}:${attempt}`} journalId={journalId} returnTo={returnTo} onRetry={() => setAttempt(value => value + 1)} />;
+}
+
+function JournalLoading() {
+  return <div className="mx-auto w-full max-w-6xl space-y-4"><div className="h-32 animate-pulse rounded-3xl bg-blue-100" /><div className="h-52 animate-pulse rounded-2xl bg-white" /><div className="h-64 animate-pulse rounded-2xl bg-white" /></div>;
+}
+
+function JournalDetail({ journalId, returnTo, onRetry }: { journalId: string; returnTo: string; onRetry: () => void }) {
+  const [result, setResult] = useState<{ journal: AccountingJournalDetail | null } | { error: string } | null>(null);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setJournal(null);
-    setError("");
     api.get<AccountingJournalDetail>(`/api/v1/accountant/ledger/journals/${journalId}`)
-      .then((response) => { if (active) setJournal(response.data); })
-      .catch((reason) => { if (active) setError(reason instanceof ApiError && reason.status === 404 ? "Không tìm thấy bút toán." : reason instanceof ApiError ? reason.apiMessage : "Không tải được chi tiết bút toán."); })
-      .finally(() => { if (active) setLoading(false); });
+      .then(({ data }) => { if (active) setResult({ journal: data }); })
+      .catch((reason) => {
+        if (!active) return;
+        const error = reason instanceof ApiError
+          ? reason.status === 404 ? "Không tìm thấy bút toán." : reason.apiMessage
+          : "Không tải được chi tiết bút toán.";
+        setResult({ error });
+      });
     return () => { active = false; };
-  }, [journalId, reload]);
+  }, [journalId]);
 
-  if (loading) return <div className="mx-auto w-full max-w-6xl space-y-4"><div className="h-32 animate-pulse rounded-3xl bg-blue-100" /><div className="h-52 animate-pulse rounded-2xl bg-white" /><div className="h-64 animate-pulse rounded-2xl bg-white" /></div>;
-  if (error) return <div role="alert" className="mx-auto w-full max-w-6xl rounded-2xl border border-rose-200 bg-rose-50 p-8 text-sm text-rose-800">{error}<button type="button" className="ml-4 font-semibold underline" onClick={() => setReload((value) => value + 1)}>Thử lại</button><Link href={returnTo} className="ml-4 font-semibold underline">Về danh sách</Link></div>;
+  if (!result) return <JournalLoading />;
+  if ("error" in result) return <div role="alert" className="mx-auto w-full max-w-6xl rounded-2xl border border-rose-200 bg-rose-50 p-8 text-sm text-rose-800">{result.error}<button type="button" className="ml-4 font-semibold underline" onClick={onRetry}>Thử lại</button><Link href={returnTo} className="ml-4 font-semibold underline">Về danh sách</Link></div>;
+  const { journal } = result;
   if (!journal) return <div className="mx-auto w-full max-w-6xl rounded-2xl border border-slate-200 bg-white p-8 text-center"><p>Không tìm thấy bút toán.</p><Link href={returnTo} className="mt-3 inline-block font-semibold text-blue-700">Về danh sách</Link></div>;
 
+  const allocations = journal.eventType === "PAYROLL_SETTLEMENT" ? payrollEvidence(journal.sourceSnapshot) : [];
   const currentDetail = withLedgerReturnTo(`/accountant/ledger/journals/${journal.id}`, returnTo);
-  const hasRelatedLinks = Boolean(journal.requestId || journal.walletTransactionId || journal.advanceBalanceId || journal.originalJournalId || journal.reversalJournalId);
+  const payslipId = journal.sourceType === "PAYSLIP" && /^\d+$/.test(journal.sourceId) ? journal.sourceId : null;
+  const hasRelatedLinks = Boolean(journal.requestId || payslipId || journal.walletTransactionId || journal.advanceBalanceId || journal.originalJournalId || journal.reversalJournalId);
 
   return <div className="mx-auto w-full max-w-6xl space-y-5 pb-8">
     <nav aria-label="Đường dẫn sổ cái" className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -89,6 +120,17 @@ export default function AccountantJournalDetailPage() {
       <div className="mx-5 mb-5 rounded-xl border border-slate-100 bg-slate-50 p-4"><p className="text-xs font-semibold text-slate-500">Nội dung ghi sổ</p><p className="mt-1 text-sm leading-6 text-slate-800">{journal.description || "Chưa có mô tả."}</p></div>
     </section>
 
+    {journal.eventType === "PAYROLL_SETTLEMENT" && <section aria-labelledby="payroll-evidence-heading" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 id="payroll-evidence-heading" className="font-bold text-slate-900">Căn cứ khấu trừ tạm ứng</h2>
+      {allocations.length ? <ul className="mt-3 divide-y divide-slate-100">
+        {allocations.map((allocation) => <li key={allocation.advanceBalanceId} className="grid gap-2 py-3 text-sm sm:grid-cols-3">
+          <span className="font-semibold"> {allocation.requestCode || `Khoản #${allocation.advanceBalanceId}`}</span>
+          <span>{formatCurrency(allocation.amount)}</span>
+          <span className="whitespace-pre-wrap break-words">{allocation.evidenceRef || "Thiếu căn cứ trong bản chụp"}</span>
+        </li>)}
+      </ul> : <p className="mt-2 text-sm text-slate-600">Bản chụp chưa lưu căn cứ theo từng khoản ứng.</p>}
+    </section>}
+
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-slate-100 px-5 py-4"><h2 className="text-base font-bold text-slate-900">Tài khoản bị ảnh hưởng</h2><p className="mt-1 text-xs text-slate-600">Mỗi dòng cho biết tài khoản và tác động của nghiệp vụ. Tổng hai phía cần bằng nhau.</p></div>
       <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left"><thead className="bg-blue-50/70 text-xs font-bold text-slate-600"><tr><th className="px-5 py-3">Tài khoản</th><th className="px-5 py-3">Tác động</th><th className="px-5 py-3 text-right">Ghi nhận</th><th className="px-5 py-3 text-right">Đối ứng</th></tr></thead><tbody>{journal.lines.map((line) => <tr key={line.id} className="border-t border-slate-100"><td className="px-5 py-4"><p className="text-sm font-semibold text-slate-900">{line.accountName}</p><p className="mt-1 font-mono text-xs text-slate-500">{line.accountCode}</p></td><td className="px-5 py-4 text-xs leading-5 text-slate-600">{line.effectDescription}</td><td className="px-5 py-4 text-right text-sm font-bold text-emerald-700">{line.debitAmount > 0 ? formatCurrency(line.debitAmount) : "—"}</td><td className="px-5 py-4 text-right text-sm font-bold text-blue-700">{line.creditAmount > 0 ? formatCurrency(line.creditAmount) : "—"}</td></tr>)}</tbody><tfoot className="border-t-2 border-slate-200 bg-slate-50"><tr><td colSpan={2} className="px-5 py-4 text-sm font-bold text-slate-800">Tổng hai phía</td><td className="px-5 py-4 text-right text-sm font-bold text-emerald-700">{formatCurrency(journal.totalDebit)}</td><td className="px-5 py-4 text-right text-sm font-bold text-blue-700">{formatCurrency(journal.totalCredit)}</td></tr></tfoot></table></div>
@@ -98,6 +140,7 @@ export default function AccountantJournalDetailPage() {
       <div className="border-b border-slate-100 px-5 py-4"><h2 className="text-base font-bold text-slate-900">Liên kết kiểm tra chéo</h2><p className="mt-1 text-xs text-slate-600">Mở hồ sơ nguồn hoặc giao dịch tiền tương ứng, sau đó quay lại bút toán này.</p></div>
       <div className="flex flex-wrap gap-2 p-5">
         {journal.requestId && <Link href={withLedgerReturnTo(`/accountant/ledger/sources/requests/${journal.requestId}`, currentDetail)} className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-semibold text-violet-800 hover:bg-violet-100">Yêu cầu nguồn #{journal.requestId} →</Link>}
+        {payslipId && <Link href={withLedgerReturnTo(`/accountant/payslips/${payslipId}`, currentDetail)} className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-semibold text-violet-800 hover:bg-violet-100">Phiếu lương nguồn #{payslipId} →</Link>}
         {journal.walletTransactionId && <Link href={withLedgerReturnTo(`/accountant/ledger/${journal.walletTransactionId}`, currentDetail)} className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Giao dịch ví #{journal.walletTransactionId} →</Link>}
         {journal.advanceBalanceId && journal.employeeName && <Link href={`/accountant/ledger?tab=advances&search=${encodeURIComponent(journal.employeeName)}`} className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 hover:bg-amber-100">Tạm ứng của {journal.employeeName} →</Link>}
         {journal.originalJournalId && <Link href={withLedgerReturnTo(`/accountant/ledger/journals/${journal.originalJournalId}`, currentDetail)} className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-800 hover:bg-blue-100">Bút toán gốc →</Link>}
@@ -107,7 +150,7 @@ export default function AccountantJournalDetailPage() {
     </section>
 
     <section className="rounded-2xl border border-slate-200 bg-white p-5 text-xs text-slate-600 shadow-sm"><h2 className="text-sm font-bold text-slate-900">Dấu vết ghi sổ</h2><p className="mt-2">Người tạo: <strong>{journal.createdByName || "Không có thông tin người tạo"}</strong> · Thời điểm tạo: <strong>{journal.createdAt ? formatDateTime(journal.createdAt) : "Không rõ (bút toán lịch sử)"}</strong></p></section>
-    <JournalActions key={journal.id} journal={journal} />
+    <JournalActions key={journal.id} journal={journal} originalHref={currentDetail} />
   </div>;
 }
 

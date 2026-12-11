@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, api } from "@/lib/api-client";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatExactCurrency as formatCurrency, formatDate } from "@/lib/format";
 import { safeLedgerReturnTo } from "@/lib/ledger-navigation";
 type Source = { approvedAmount?:number; requestCode: string; type: string; status: string; businessDate: string; employeeName: string; departmentName: string | null; projectName: string | null; phaseName: string | null; categoryName: string | null; description: string | null; documents: { id: number; name: string; url: string }[] };
 const typeLabels:Record<string,string>={ADVANCE:"Tạm ứng",EXPENSE:"Chi phí nhân viên tự chi",REIMBURSE:"Quyết toán tạm ứng",PROJECT_TOPUP:"Cấp vốn dự án",DEPARTMENT_TOPUP:"Cấp ngân sách phòng ban"};

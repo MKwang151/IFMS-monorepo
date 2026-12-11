@@ -15,6 +15,7 @@ export function ledgerReturnLabel(returnTo: string): string {
   const url = new URL(returnTo, "http://localhost");
   if (/^\/accountant\/ledger\/journals\/\d+$/.test(url.pathname)) return "Bút toán trước";
   if (/^\/accountant\/ledger\/\d+$/.test(url.pathname)) return "Giao dịch ví trước";
+  if (url.pathname === `${ledgerRoot}/periods`) return "Kỳ kế toán";
   if (url.searchParams.get("tab") === "advances") return "Tạm ứng cần quyết toán";
   if (url.searchParams.get("tab") === "journal") return "Sổ cái kế toán";
   return "Giao dịch ví";

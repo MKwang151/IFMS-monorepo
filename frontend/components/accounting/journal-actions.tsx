@@ -6,8 +6,9 @@ import { AccountingJournalDetail } from "@/types";
 import { SideDrawer } from "@/components/ui/side-drawer";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { formatCurrency } from "@/lib/format";
+import { withLedgerReturnTo } from "@/lib/ledger-navigation";
 
-export function JournalActions({ journal }: { journal: AccountingJournalDetail }) {
+export function JournalActions({ journal, originalHref }: { journal: AccountingJournalDetail; originalHref: string }) {
   const router = useRouter();
   const [open, setOpen] = useState<"reverse" | "replace" | null>(null);
   const [reason, setReason] = useState("");
@@ -48,7 +49,7 @@ export function JournalActions({ journal }: { journal: AccountingJournalDetail }
         const response = await api.post<AccountingJournalDetail[]>(`/api/v1/accountant/ledger/journals/${journal.id}/reverse`, {
           reason: reason.trim(), pin, postingDate: date, bankEvidenceId: bankId ? Number(bankId) : undefined,
         });
-        router.push(`/accountant/ledger/journals/${response.data[0].id}`);
+        router.push(withLedgerReturnTo(`/accountant/ledger/journals/${response.data[0].id}`, originalHref));
       }
       setOpen(null); router.refresh();
     } catch (err) { setError(err instanceof ApiError ? err.apiMessage : "Không thực hiện được điều chỉnh."); }

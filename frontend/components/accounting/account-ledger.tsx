@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ReferencePicker } from "./reference-picker";
 import { useEffect, useState } from "react";
 import { ApiError, api } from "@/lib/api-client";
-import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
+import { formatExactCurrency as formatCurrency, formatDate, formatDateTime } from "@/lib/format";
 
 type Balance = { accountCode: string; accountName: string; normalSide: string; openingBalance: number; debitAmount: number; creditAmount: number; closingBalance: number };
 type Entry = { journalId: number; journalCode: string; postingDate: string; description: string; employeeId: number | null; projectName: string | null; phaseName: string | null; categoryName: string | null; debitAmount: number; creditAmount: number };

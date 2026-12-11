@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
-import { formatCurrency, formatDateTime } from "@/lib/format";
+import { formatExactCurrency as formatCurrency, formatDateTime } from "@/lib/format";
 import { withLedgerReturnTo } from "@/lib/ledger-navigation";
 import {
   AccountantWalletTransactionResponse,
@@ -135,7 +135,7 @@ export default function AccountantLedgerPage() {
     const restore = () => {
       const params = new URLSearchParams(window.location.search);
       const requested = params.get("tab");
-      setTab(requested && ["wallet", "journal", "advances"].includes(requested) ? requested as LedgerTab : "wallet");
+      setTab(requested && ["wallet", "journal", "advances", "budget"].includes(requested) ? requested as LedgerTab : "wallet");
       setSearch(params.get("search") || "");
       setType(params.get("type") || ""); setStatus(params.get("status") || "");
       setReferenceType(params.get("referenceType") || ""); setEvent(params.get("event") || "");
@@ -570,10 +570,11 @@ function AdvanceDetailCard({ advance, onOpenJournal, onOpenRequest }: { advance:
       <SettlementMetric label="Đã giải ngân" amount={advance.originalAmount} color="text-blue-700" />
       <SettlementMetric label="Chứng từ đã duyệt" amount={advance.reimbursedAmount} color="text-violet-700" />
       <SettlementMetric label="Đã hoàn tiền thật" amount={advance.cashReturnedAmount} color="text-emerald-700" />
+      <SettlementMetric label="Đã đảo giải ngân" amount={advance.disbursementReversedAmount ?? 0} color="text-rose-700" />
       <SettlementMetric label="Đã khấu trừ qua lương" amount={advance.payrollOffsetAmount} color="text-slate-700" />
       <SettlementMetric label="Khoản cũ chưa phân loại" amount={accountedLegacy} color="text-orange-700" />
     </div>
-    <p className="mt-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-700">{formatCurrency(advance.originalAmount)} đã giải ngân − {formatCurrency(advance.reimbursedAmount)} chứng từ − {formatCurrency(advance.cashReturnedAmount)} hoàn thật − {formatCurrency(advance.payrollOffsetAmount)} khấu trừ lương − {formatCurrency(accountedLegacy)} khoản lịch sử chưa phân loại = <strong className="text-amber-800">{formatCurrency(advance.remainingAmount)} còn phải quyết toán</strong>.</p>
+    <p className="mt-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-700">{formatCurrency(advance.originalAmount)} đã giải ngân − {formatCurrency(advance.reimbursedAmount)} chứng từ − {formatCurrency(advance.cashReturnedAmount)} hoàn thật − {formatCurrency(advance.disbursementReversedAmount ?? 0)} đảo giải ngân − {formatCurrency(advance.payrollOffsetAmount)} khấu trừ lương − {formatCurrency(accountedLegacy)} khoản lịch sử chưa phân loại = <strong className="text-amber-800">{formatCurrency(advance.remainingAmount)} còn phải quyết toán</strong>.</p>
     <div className="mt-4 border-t border-slate-100 pt-4"><h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Hồ sơ và lịch sử ghi sổ</h3><div className="mt-2 flex flex-wrap gap-2">{advance.requestId && <button type="button" onClick={() => onOpenRequest(advance.requestId!)} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-800 hover:bg-violet-100">Xem yêu cầu và chứng từ {advance.requestCode} →</button>}{advance.activities.map((activity) => <button key={activity.journalId} type="button" onClick={() => onOpenJournal(activity.journalId)} className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-left text-xs font-semibold text-blue-700 hover:bg-blue-100"><span>{eventLabels[activity.eventType]}</span><span className="ml-2 font-mono">{activity.journalCode}</span><span className="ml-2 font-normal text-slate-500">{formatCurrency(activity.amount)}</span></button>)}</div>{advance.activities.length === 0 && <p className="mt-2 text-xs text-slate-500">Chưa có bút toán kế toán liên kết; hãy xem hồ sơ nguồn trước khi kết luận khoản này đã được ghi sổ.</p>}</div>
   </article>;
 }
