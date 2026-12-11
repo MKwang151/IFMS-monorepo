@@ -9,6 +9,8 @@ public interface PayslipService {
 
     PageResponse<PayslipListItemResponse> getMyPayslips(Long userId, Integer year, PayslipStatus status, int page, int limit);
 
+    java.util.List<com.mkwang.backend.modules.accounting.dto.response.PayslipMonthTotalResponse> myMonthlyTotals(Long userId);
+
     PayslipDetailResponse getMyPayslipById(Long userId, Long payslipId);
 
     PayslipDetailResponse getPayslipById(Long payslipId);

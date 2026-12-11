@@ -62,7 +62,7 @@ public class AccountingExcelConfiguration {
     @Bean ExcelDataset outstandingAdvancesExcel(){
         var columns=List.of(column("request","Mã yêu cầu tạm ứng","TEXT",false),column("employee","Nhân viên","TEXT",false),
                 column("department","Phòng ban","TEXT",false),column("project","Dự án","TEXT",false),column("original","Đã giải ngân","MONEY",false),
-                column("reimbursed","Đã quyết toán chứng từ","MONEY",false),column("returned","Đã hoàn tiền thật","MONEY",false),
+                column("reimbursed","Đã quyết toán chứng từ","MONEY",false),column("returned","Đã hoàn tiền thật","MONEY",false),column("disbursementReversed","Đảo giải ngân","MONEY",false),
                 column("payrollOffset","Đã bù trừ qua lương","MONEY",false),column("unclassified","Lịch sử chưa phân loại","MONEY_INFO",false),
                 column("remaining","Còn phải quyết toán","MONEY",false),column("status","Trạng thái","TEXT",false));
         return new ExportExcelDataset("advance-balances","Dư tạm ứng hiện tại theo nhân viên · từng khoản",Set.of("ADMIN","CFO","ACCOUNTANT","MANAGER","TEAM_LEADER","EMPLOYEE"),columns,(actor,filters,max)->{
@@ -90,7 +90,7 @@ public class AccountingExcelConfiguration {
                         "department",balance.getUser().getDepartment()==null?null:balance.getUser().getDepartment().getName(),
                         "project",project==null?null:project.getName(),"phase",request.getPhase()==null?null:request.getPhase().getName(),
                         "category",request.getCategory()==null?null:request.getCategory().getName(),"original",balance.getOriginalAmount(),
-                        "reimbursed",balance.getReimbursedAmount(),"returned",balance.getCashReturnedAmount(),
+                        "reimbursed",balance.getReimbursedAmount(),"returned",balance.getCashReturnedAmount(),"disbursementReversed",balance.getDisbursementReversedAmount(),
                         "payrollOffset",balance.getPayrollOffsetAmount(),"unclassified",balance.getLegacyUnclassifiedAmount(),
                         "remaining",balance.getRemainingAmount(),"status",balance.getStatus());
             }).toList();

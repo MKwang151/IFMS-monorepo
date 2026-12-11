@@ -5,6 +5,7 @@ import { use, useEffect, useState } from "react";
 import { ApiError, api } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
 import { formatCurrency, formatDateTime } from "@/lib/format";
+import { safeLedgerReturnTo } from "@/lib/ledger-navigation";
 import { PayslipDetailResponse, PayslipStatus } from "@/types";
 
 interface PageProps {
@@ -29,9 +30,11 @@ export default function AccountantPayslipDetailPage({ params }: PageProps) {
 
   const [payslip, setPayslip] = useState<PayslipDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [returnTo, setReturnTo] = useState("");
 
   useEffect(() => {
     let cancelled = false;
+    setReturnTo(safeLedgerReturnTo(new URLSearchParams(window.location.search).get("returnTo"), ""));
     const load = async () => {
       setLoading(true);
       try {
@@ -69,11 +72,11 @@ export default function AccountantPayslipDetailPage({ params }: PageProps) {
   if (!payslip) {
     return (
       <div className="space-y-6">
-        <Link href="/accountant/payroll" className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:text-blue-600">
+        <Link href={returnTo || "/accountant/payroll"} className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:text-blue-600">
           <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 19l-7-7 7-7" />
           </svg>
-          Quay lại bảng lương
+          {returnTo ? "Quay lại màn hình trước" : "Quay lại bảng lương"}
         </Link>
         <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-sm">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
@@ -94,6 +97,7 @@ export default function AccountantPayslipDetailPage({ params }: PageProps) {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 pb-8">
+      {returnTo && <Link href={returnTo} className="inline-flex text-sm font-semibold text-blue-700 hover:underline">← Quay lại màn hình trước</Link>}
       <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
         <Link href="/accountant/payroll" className="font-medium hover:text-blue-700 transition-colors">
           Bảng lương

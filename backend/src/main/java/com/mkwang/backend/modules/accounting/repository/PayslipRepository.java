@@ -19,6 +19,16 @@ public interface PayslipRepository extends JpaRepository<Payslip, Long>, org.spr
     Page<Payslip> findHistoricalAccountingSources(@Param("code") String code, Pageable page);
     Optional<Payslip> findByReplacesPayslipId(Long originalId);
 
+    @Query("""
+            select new com.mkwang.backend.modules.accounting.dto.response.PayslipMonthTotalResponse(
+                p.period.year, p.period.month,
+                coalesce(sum(case when p.status = 'PAID' then p.finalNetSalary else 0 end), 0))
+            from Payslip p where p.user.id = :userId
+            group by p.period.year, p.period.month
+            order by p.period.year desc, p.period.month desc
+            """)
+    List<com.mkwang.backend.modules.accounting.dto.response.PayslipMonthTotalResponse> myMonthlyTotals(Long userId);
+
     @Query(
             value = """
                     select p

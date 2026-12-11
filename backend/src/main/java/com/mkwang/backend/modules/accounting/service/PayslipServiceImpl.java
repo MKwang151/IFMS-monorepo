@@ -59,6 +59,13 @@ public class PayslipServiceImpl implements PayslipService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('PAYROLL_VIEW_SELF')")
+    public java.util.List<com.mkwang.backend.modules.accounting.dto.response.PayslipMonthTotalResponse> myMonthlyTotals(Long userId) {
+        return payslipRepository.myMonthlyTotals(userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAuthority('PAYROLL_VIEW_SELF')")
     public PayslipDetailResponse getMyPayslipById(Long userId, Long payslipId) {
         Payslip payslip = payslipRepository.findMyPayslipDetailById(userId, payslipId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payslip", "id", payslipId));

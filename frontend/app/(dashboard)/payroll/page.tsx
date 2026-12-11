@@ -19,10 +19,12 @@ function getStatusClass(status: PayslipStatus): string {
   if (status === PayslipStatus.PAID) {
     return "bg-emerald-50 border-emerald-200 text-emerald-700";
   }
+  if (status === PayslipStatus.REVERSED) return "bg-rose-50 border-rose-200 text-rose-700";
   return "bg-amber-50 border-amber-200 text-amber-700";
 }
 
 function getStatusLabel(status: PayslipStatus): string {
+  if (status === PayslipStatus.REVERSED) return "Đã đảo";
   return status === PayslipStatus.PAID ? "Đã chi" : "Nháp";
 }
 
@@ -50,7 +52,7 @@ const MONTH_SHORT = ["T1","T2","T3","T4","T5","T6","T7","T8","T9","T10","T11","T
 
 function parseStatus(value: string | null): PayslipStatus | undefined {
   if (!value) return undefined;
-  if (value === PayslipStatus.DRAFT || value === PayslipStatus.PAID) {
+  if (value === PayslipStatus.DRAFT || value === PayslipStatus.PAID || value === PayslipStatus.REVERSED) {
     return value;
   }
   return undefined;
@@ -87,7 +89,7 @@ export default function PayrollPage() {
   );
 
   const [payslips, setPayslips] = useState<PayslipListItem[]>([]);
-  const [summaryItems, setSummaryItems] = useState<PayslipListItem[]>([]);
+  const [summaryItems, setSummaryItems] = useState<{year:number;month:number;effectiveNet:number}[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(initial.page);
   const [totalPages, setTotalPages] = useState(1);
@@ -126,19 +128,11 @@ export default function PayrollPage() {
         query.set("page", String(page));
         query.set("limit", String(PAGE_LIMIT));
 
-        const summaryQuery = new URLSearchParams();
-        if (filters.year) summaryQuery.set("year", String(filters.year));
-        if (filters.status) summaryQuery.set("status", filters.status);
-        summaryQuery.set("page", "1");
-        summaryQuery.set("limit", "200");
-
         const [res, summaryRes] = await Promise.all([
           api.get<PaginatedResponse<PayslipListItem>>(
             `/api/v1/payslips?${query.toString()}`,
           ),
-          api.get<PaginatedResponse<PayslipListItem>>(
-            `/api/v1/payslips?${summaryQuery.toString()}`,
-          ),
+          api.get<{year:number;month:number;effectiveNet:number}[]>("/api/v1/payslips/summary"),
         ]);
 
         if (cancelled) return;
@@ -146,7 +140,7 @@ export default function PayrollPage() {
         setPayslips(res.data.items);
         setTotal(res.data.total);
         setTotalPages(res.data.totalPages);
-        setSummaryItems(summaryRes.data.items);
+        setSummaryItems(summaryRes.data);
       } catch (err) {
         if (cancelled) return;
 
@@ -205,12 +199,11 @@ export default function PayrollPage() {
   const currentMonth = currentDate.getMonth() + 1;
 
   const totalEarned = summaryItems
-    .filter((item) => item.status === PayslipStatus.PAID)
-    .reduce((sum, item) => sum + item.finalNetSalary, 0);
+    .reduce((sum, item) => sum + item.effectiveNet, 0);
 
   const currentMonthAmount = summaryItems
     .filter((item) => item.year === currentYear && item.month === currentMonth)
-    .reduce((sum, item) => sum + item.finalNetSalary, 0);
+    .reduce((sum, item) => sum + item.effectiveNet, 0);
 
   const yearOptions = useMemo(() => {
     const years = new Set<number>([currentYear]);
@@ -246,7 +239,7 @@ export default function PayrollPage() {
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
             </span>
           </div>
-          <p className="text-sm text-slate-500">Tổng đã nhận</p>
+          <p className="text-sm text-slate-500">Tổng thực lĩnh hiệu lực · mọi kỳ</p>
           <p className="text-3xl font-bold text-emerald-700 mt-1">
             {formatCurrency(totalEarned)}
           </p>
@@ -292,6 +285,7 @@ export default function PayrollPage() {
             <option value="">Tất cả trạng thái</option>
             <option value={PayslipStatus.DRAFT}>Chờ thanh toán</option>
             <option value={PayslipStatus.PAID}>Đã thanh toán</option>
+            <option value={PayslipStatus.REVERSED}>Đã đảo</option>
           </select>
         </div>
       </div>

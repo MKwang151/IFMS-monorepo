@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { use, useEffect, useMemo, useState } from "react";
-import { ApiError, api, downloadFile } from "@/lib/api-client";
+import { ApiError, api } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { ExcelImportPanel } from "@/components/data-exchange/excel-import-panel";
@@ -66,7 +66,6 @@ export default function AccountantPayrollDetailPage({ params }: PageProps) {
   const [bonus, setBonus] = useState<number | null>(0);
   const [allowance, setAllowance] = useState<number | null>(0);
   const [deduction, setDeduction] = useState<number | null>(0);
-  const [advanceDeduct, setAdvanceDeduct] = useState<number | null>(0);
   const [entryError, setEntryError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -109,7 +108,6 @@ export default function AccountantPayrollDetailPage({ params }: PageProps) {
     setBonus(entry.bonus);
     setAllowance(entry.allowance);
     setDeduction(entry.deduction);
-    setAdvanceDeduct(entry.advanceDeduct);
     setEntryError(null);
   };
 
@@ -124,9 +122,8 @@ export default function AccountantPayrollDetailPage({ params }: PageProps) {
     const nextBonus = bonus ?? editingEntry.bonus;
     const nextAllowance = allowance ?? editingEntry.allowance;
     const nextDeduction = deduction ?? editingEntry.deduction;
-    const nextAdvance = advanceDeduct ?? editingEntry.advanceDeduct;
 
-    if (nextBase + nextBonus + nextAllowance < nextDeduction + nextAdvance) {
+    if (nextBase + nextBonus + nextAllowance < nextDeduction) {
       setEntryError("Tổng lương không thể nhỏ hơn tổng khấu trừ.");
       return;
     }
@@ -139,7 +136,6 @@ export default function AccountantPayrollDetailPage({ params }: PageProps) {
       bonus: nextBonus,
       allowance: nextAllowance,
       deduction: nextDeduction,
-      advanceDeduct: nextAdvance,
     };
 
     try {
@@ -533,7 +529,8 @@ export default function AccountantPayrollDetailPage({ params }: PageProps) {
               </div>
               <div>
                 <label className="block text-sm text-slate-600 mb-2">Khấu trừ tạm ứng</label>
-                <CurrencyInput value={advanceDeduct} onChange={setAdvanceDeduct} />
+                <span className="block rounded-xl bg-slate-50 p-3">{formatCurrency(editingEntry.advanceDeduct)}</span>
+                <span className="block text-xs text-slate-500">Hệ thống tính lại khi lưu, tối đa 50% thu nhập sau các khoản trừ khác và trong phạm vi dư ứng.</span>
               </div>
             </div>
             {entryError && (

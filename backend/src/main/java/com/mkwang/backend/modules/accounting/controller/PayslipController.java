@@ -36,6 +36,12 @@ public class PayslipController {
         ));
     }
 
+    @GetMapping("/summary")
+    public ResponseEntity<ApiResponse<java.util.List<com.mkwang.backend.modules.accounting.dto.response.PayslipMonthTotalResponse>>>
+            myMonthlyTotals(@AuthenticationPrincipal UserDetailsAdapter userDetails) {
+        return ResponseEntity.ok(ApiResponse.success(payslipService.myMonthlyTotals(userDetails.getUser().getId())));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<PayslipDetailResponse>> getMyPayslipDetail(
             @AuthenticationPrincipal UserDetailsAdapter userDetails,

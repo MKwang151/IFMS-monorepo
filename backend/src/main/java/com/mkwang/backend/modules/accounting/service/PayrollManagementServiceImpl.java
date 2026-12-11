@@ -247,16 +247,8 @@ public class PayrollManagementServiceImpl implements PayrollManagementService {
             Long userId = payslip.getUser().getId();
             BigDecimal outstandingDebt = requestService.getTotalOutstandingDebt(userId);
 
-            BigDecimal grossBeforeAdvance = safe(payslip.getBaseSalary())
-                    .add(safe(payslip.getBonus()))
-                    .add(safe(payslip.getAllowance()))
-                    .subtract(safe(payslip.getDeduction()));
-
-            BigDecimal cap = grossBeforeAdvance
-                    .multiply(BigDecimal.valueOf(0.5))
-                    .setScale(2, RoundingMode.HALF_UP);
-
-            BigDecimal deductedAmount = outstandingDebt.min(cap);
+            BigDecimal grossBeforeAdvance = earningsBeforeAdvance(payslip);
+            BigDecimal deductedAmount = calculateAdvanceOffset(grossBeforeAdvance, outstandingDebt);
             payslip.setAdvanceDeduct(deductedAmount);
             payslip.setFinalNetSalary(grossBeforeAdvance.subtract(deductedAmount));
 
@@ -321,13 +313,11 @@ public class PayrollManagementServiceImpl implements PayrollManagementService {
         for (Payslip payslip : period.getPayslips().stream()
                 .sorted(java.util.Comparator.comparing(p -> p.getUser().getId())).toList()) {
             if (payslip.getStatus() != PayslipStatus.DRAFT) throw new BadRequestException("Period contains a non-draft payslip");
-            BigDecimal earnings = safe(payslip.getBaseSalary()).add(safe(payslip.getBonus()))
-                    .add(safe(payslip.getAllowance())).subtract(safe(payslip.getDeduction()));
+            BigDecimal earnings = earningsBeforeAdvance(payslip);
             BigDecimal offset = safe(payslip.getAdvanceDeduct());
-            BigDecimal expectedOffset = requestService.getTotalOutstandingDebt(payslip.getUser().getId())
-                    .min(earnings.multiply(new BigDecimal("0.5")).setScale(2,RoundingMode.HALF_UP));
-            if (offset.compareTo(expectedOffset) != 0 || earnings.signum() < 0 || offset.signum() < 0 || offset.compareTo(earnings.multiply(new BigDecimal("0.5")).setScale(2,RoundingMode.HALF_UP)) > 0
-                    || offset.compareTo(requestService.getTotalOutstandingDebt(payslip.getUser().getId())) > 0
+            BigDecimal expectedOffset = calculateAdvanceOffset(earnings,
+                    requestService.getTotalOutstandingDebt(payslip.getUser().getId()));
+            if (offset.compareTo(expectedOffset) != 0
                     || earnings.subtract(offset).compareTo(safe(payslip.getFinalNetSalary())) != 0) {
                 throw new BadRequestException("Payroll figures or advance balances changed; apply auto-netting again");
             }
@@ -405,23 +395,21 @@ public class PayrollManagementServiceImpl implements PayrollManagementService {
         Payslip payslip = payslipRepository.findByIdAndPeriodId(payslipId, periodId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payslip", "id", payslipId));
 
-        for (BigDecimal value : new BigDecimal[]{request.baseSalary(),request.bonus(),request.allowance(),request.deduction(),request.advanceDeduct()}) {
+        for (BigDecimal value : new BigDecimal[]{request.baseSalary(),request.bonus(),request.allowance(),request.deduction()}) {
             if (value != null && (value.signum() < 0 || value.scale() > 2)) throw new BadRequestException("Các khoản lương phải không âm, tối đa 2 số lẻ");
         }
         if (request.baseSalary()    != null) payslip.setBaseSalary(request.baseSalary());
         if (request.bonus()         != null) payslip.setBonus(request.bonus());
         if (request.allowance()     != null) payslip.setAllowance(request.allowance());
         if (request.deduction()     != null) payslip.setDeduction(request.deduction());
-        if (request.advanceDeduct() != null) payslip.setAdvanceDeduct(request.advanceDeduct());
-
-        BigDecimal finalNet = safe(payslip.getBaseSalary())
-                .add(safe(payslip.getBonus()))
-                .add(safe(payslip.getAllowance()))
-                .subtract(safe(payslip.getDeduction()))
-                .subtract(safe(payslip.getAdvanceDeduct()));
-        if (finalNet.signum() < 0) throw new BadRequestException("Final net salary cannot be negative");
         if (payslip.getStatus() != PayslipStatus.DRAFT) throw new BadRequestException("Paid payslips cannot be edited");
-        payslip.setFinalNetSalary(finalNet);
+        requestService.lockEmployeeFinancialScope(payslip.getUser().getId());
+        BigDecimal earnings = earningsBeforeAdvance(payslip);
+        BigDecimal offset = calculateAdvanceOffset(earnings, requestService.getTotalOutstandingDebt(payslip.getUser().getId()));
+        if (request.advanceDeduct() != null && offset.compareTo(request.advanceDeduct()) != 0)
+            throw new BadRequestException("Khấu trừ tạm ứng do hệ thống tính từ thu nhập và dư nợ hiện tại");
+        payslip.setAdvanceDeduct(offset);
+        payslip.setFinalNetSalary(earnings.subtract(offset));
         period.setNettingApplied(false);
 
         return payrollManagementMapper.toEntryResponse(payslip);
@@ -506,6 +494,16 @@ public class PayrollManagementServiceImpl implements PayrollManagementService {
             result.put(pid, new AggregateMetrics(empCount, total));
         }
         return result;
+    }
+
+    private BigDecimal earningsBeforeAdvance(Payslip payslip) {
+        return safe(payslip.getBaseSalary()).add(safe(payslip.getBonus()))
+                .add(safe(payslip.getAllowance())).subtract(safe(payslip.getDeduction()));
+    }
+
+    private BigDecimal calculateAdvanceOffset(BigDecimal earnings, BigDecimal debt) {
+        if (earnings.signum() < 0) throw new BadRequestException("Các khoản trừ khác vượt thu nhập");
+        return debt.min(earnings.multiply(BigDecimal.valueOf(0.5)).setScale(2, RoundingMode.HALF_UP));
     }
 
     private BigDecimal safe(BigDecimal value) {

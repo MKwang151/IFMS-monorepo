@@ -210,11 +210,20 @@ export default function ProfilePage() {
   }, [toast]);
 
   const handleSaveProfile = async () => {
+    const fullName = profileForm.fullName.trim();
+    const phoneNumber = profileForm.phoneNumber?.trim() ?? "";
+    const errors: Record<string, string> = {};
+    if (!fullName) errors.fullName = "Họ và tên là bắt buộc.";
+    if (!phoneNumber) errors.phoneNumber = "Vui lòng nhập số điện thoại.";
+    if (Object.keys(errors).length) {
+      setProfileErrors(errors);
+      return;
+    }
     setSavingInfo(true);
     try {
       const res = await api.put<UserProfileResponse>("/api/v1/users/me/profile", {
-        fullName:    profileForm.fullName.trim(),
-        phoneNumber: profileForm.phoneNumber?.trim() || undefined,
+        fullName,
+        phoneNumber,
         address:     profileForm.address?.trim()     || undefined,
         dateOfBirth: profileForm.dateOfBirth?.trim() || undefined,
         citizenId:   profileForm.citizenId?.trim()   || undefined,
