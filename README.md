@@ -1,15 +1,158 @@
-# IFMS — Internal Financial Management System (monorepo)
+<h1 align="center">IFMS</h1>
 
-| Thư mục | Nội dung | Cổng mặc định |
-|---|---|---|
-| `backend/` | Spring Boot 3.4.1 (PostgreSQL, Redis, RabbitMQ, SSE) | 8080 |
-| `frontend/` | Next.js 16 / React 19 | 3000 |
-| `mockbank/` | MockBank — API ngân hàng giả lập để demo rút tiền | 8081 |
+<p align="center">
+  <strong>Internal Financial Management System</strong><br>
+  Quản lý dòng tiền nội bộ từ cấp vốn, duyệt chi và trả lương đến ghi sổ, đối soát.
+</p>
 
-Gộp từ 3 repo cũ (giữ nguyên lịch sử commit bằng git subtree):
-- backend ← ifms2026/IFMS (nhánh feat/ai-complete-audit)
-- frontend ← Quoosc/INTERNAL_FINANCIAL_CASHFLOW_MANAGEMENT_SYSTEM_USING_INTERNAL_WALLET_MODEL_FRONTEND (nhánh feat/ai-complete-audit)
-- mockbank ← akhim0709/Mockbank (main)
+<p align="center">
+  <a href="#nghiệp-vụ">Nghiệp vụ</a> ·
+  <a href="#kiến-trúc">Kiến trúc</a> ·
+  <a href="#chạy-cục-bộ">Chạy cục bộ</a> ·
+  <a href="#kiểm-thử">Kiểm thử</a> ·
+  <a href="#tài-liệu">Tài liệu</a>
+</p>
 
-Hạ tầng local: `cd backend && docker compose up -d` (Postgres :5433, Redis :6379, RabbitMQ :5672).
-Bí mật đặt trong `backend/.env` và `frontend/.env.local` (không commit).
+[![Màn đăng nhập IFMS](docs/assets/readme/ifms-login.png)](docs/assets/readme/ifms-login.png)
+
+*Màn đăng nhập của IFMS.*
+
+## Bài toán
+
+Một khoản chi có thể đi qua nhiều người, từ lúc nhân viên nộp chứng từ đến khi kế toán xác nhận, thanh toán và ghi sổ. Nếu hồ sơ duyệt, ngân sách và giao dịch ví nằm rời nhau, người quản lý khó biết dự án còn bao nhiêu tiền để cam kết, còn kế toán phải lần lại căn cứ của từng số liệu.
+
+IFMS liên kết yêu cầu, chứng từ, giao dịch ví và bút toán theo cùng nguồn nghiệp vụ. Nhân viên theo dõi phiếu của mình, người duyệt thấy số khả dụng trong phạm vi phụ trách, còn kế toán có thể truy ngược từ sổ cái về hồ sơ gốc.
+
+## Nghiệp vụ
+
+| Nhóm chức năng | Người dùng làm được gì |
+| --- | --- |
+| **Cấp vốn và ngân sách** | Cấp vốn từ quỹ công ty xuống phòng ban, sau đó cấp cho dự án. Theo dõi ngân sách kế hoạch, khoản đã cam kết và số còn khả dụng đến giai đoạn, danh mục. |
+| **Tạm ứng, hoàn chi và quyết toán** | Lập phiếu kèm chứng từ, theo dõi duyệt và giải ngân. Quyết toán hoặc hoàn lại phần ứng chưa dùng từ đúng khoản ứng gốc. |
+| **Lương** | Lập kỳ lương, nhập Excel, tính khấu trừ tạm ứng và chi lương. Nhân viên tra cứu phiếu lương của mình. |
+| **Sổ cái và đối soát** | Xem bút toán Nợ/Có, mở sổ, ghi bổ sung nguồn đủ căn cứ, đảo chứng từ và kiểm ngoại lệ trước khi khóa kỳ. Kế toán đối chiếu dòng sao kê với giao dịch IFMS. |
+| **Báo cáo và Excel** | Tải mẫu, xem trước và xử lý lỗi từng dòng trước khi nhập. Lọc và xuất báo cáo theo phạm vi và quyền của từng vai trò. |
+| **Quản trị và thông báo** | Quản lý tài khoản, phân công phòng ban, cấu hình và nhật ký thao tác. Nhận thông báo nghiệp vụ và đồng bộ trạng thái đã đọc qua các phiên. |
+
+### Một khoản hoàn chi đi qua IFMS như thế nào?
+
+1. **Nhân viên** chọn dự án, giai đoạn, danh mục và gửi phiếu cùng chứng từ.
+2. **Trưởng nhóm** duyệt trong phạm vi dự án. **Kế toán** kiểm chứng từ và xác nhận chi phí để ghi nhận khoản phải trả.
+3. Khi **Kế toán** thực hiện bước trả tiền, ví Nhân viên tăng theo số thanh toán. Bút toán thanh toán được ghi riêng với bút toán xác nhận chi phí.
+4. Từ sổ cái, **Kế toán** mở lại bút toán và hồ sơ nguồn để đối chiếu. [Luồng tài chính và vòng đời chứng từ](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/backend/docs/project_1/financial-architecture.md)
+
+### Sáu vai trò
+
+| Vai trò | Phạm vi điển hình |
+| --- | --- |
+| **Nhân viên · Employee** | Yêu cầu, chứng từ, khoản ứng, ví và phiếu lương cá nhân. |
+| **Trưởng nhóm · Team Leader** | Duyệt đề nghị trong nhóm, quản lý giai đoạn, thành viên và danh mục của dự án phụ trách. |
+| **Quản lý phòng ban · Manager** | Theo dõi ngân sách phòng, đề nghị cấp vốn và duyệt cấp vốn dự án. |
+| **Kế toán · Accountant** | Kiểm chứng từ, giải ngân, chi lương, ghi sổ và đối soát. |
+| **Giám đốc tài chính · CFO** | Theo dõi quỹ công ty, duyệt cấp vốn phòng ban và xem báo cáo tài chính theo quyền. |
+| **Quản trị viên · Admin** | Quản lý nhân sự, phòng ban, vai trò, cấu hình và nhật ký hệ thống. |
+
+Quyền thao tác và phạm vi dữ liệu được kiểm tra tại backend. [Mô hình phân quyền](backend/docs/project_1/rbac-model.md)
+
+### Trợ lý và đọc chứng từ
+
+Khi tích hợp Gemini được cấu hình, biểu mẫu có thể đọc ảnh/PDF để đề xuất số tiền, ngày, thông tin hóa đơn và danh mục phù hợp. Người lập phiếu kiểm tra, sửa hoặc nhập tay. Trợ lý hỏi đáp quy trình tra cứu tài liệu nội bộ. Qwen nội bộ, PaddleOCR, PhoBERT và hỏi đáp số liệu tài chính là các hướng nâng cấp. [Phạm vi tích hợp AI](frontend/docs/ifms-ai-upgrade-technical-report.md)
+
+## Kiến trúc
+
+```mermaid
+flowchart LR
+    User["Người dùng theo vai trò"] --> Web["Next.js · React"]
+    Web <-->|"REST /api/v1 · SSE"| API["Spring Boot"]
+    API --> DB["PostgreSQL · Flyway"]
+    API --> Cache["Redis · bộ nhớ đệm và phiên"]
+    API --> Queue["RabbitMQ · thông báo, email và audit"]
+    API -.-> Optional["Tích hợp tùy cấu hình<br/>Gemini · Cloudinary · Brevo · VNPay · MockBank"]
+```
+
+| Thành phần | Công nghệ | Cổng trên máy |
+| --- | --- | --- |
+| [Frontend](frontend/) | Next.js 16, React 19, TypeScript, Tailwind CSS, Recharts | `3000` |
+| [Backend](backend/) | Java 21, Spring Boot 3.4.1, Spring Security, REST và SSE | `8080`, tiền tố `/api/v1` |
+| [Hạ tầng dữ liệu](backend/docker-compose.yml) | PostgreSQL 16, Flyway, Redis 7, RabbitMQ | `5433`, `6379`, `5672` |
+| [MockBank](mockbank/) | Spring Boot, H2 và API ngân hàng mô phỏng cho luồng thử rút tiền | `8081`, chạy riêng khi cần |
+
+Monorepo tập hợp giao diện, API và MockBank. [Tài liệu nghiệp vụ và nghiệm thu](docs/) nằm cạnh mã nguồn. Các bộ kiểm thử nằm trong `backend/src/test/` và `frontend/tests/`.
+
+## Chạy cục bộ
+
+Cần **JDK 21**, **Node.js 22 + npm** và **Docker Compose**. Các lệnh PowerShell dưới đây chạy phiên bản đã nghiệm thu trên nhánh `Quoosc`.
+
+### 1. Lấy mã nguồn và khởi động hạ tầng
+
+```powershell
+git clone --branch Quoosc https://github.com/MKwang151/IFMS-monorepo.git
+cd IFMS-monorepo
+docker compose -f backend/docker-compose.yml up -d
+```
+
+### 2. Cấu hình và chạy backend
+
+Tạo `backend/.env` từ mẫu sau. Thay hai giá trị trong dấu `<>` trước khi chạy.
+
+```dotenv
+DATABASE_URL=jdbc:postgresql://127.0.0.1:5433/IFMSdb
+DB_USERNAME=IFMSadmin
+DB_PASSWORD=IFMS
+REDIS_URL=redis://127.0.0.1:6379
+RABBITMQ_PRIVATE_URL=amqp://guest:guest@127.0.0.1:5672
+JWT_SECRET_KEY=<khoa-base64>
+BOOTSTRAP_ADMIN_EMAIL=admin@example.test
+BOOTSTRAP_ADMIN_PASSWORD=<mat-khau-cuc-bo-it-nhat-12-ky-tu>
+AI_ENABLED=false
+CHATBOT_ENABLED=false
+```
+
+`DB_USERNAME`, `DB_PASSWORD` và thông tin RabbitMQ ở trên khớp với Compose dành cho máy phát triển. Tạo khóa JWT riêng bằng lệnh sau và dán kết quả vào `JWT_SECRET_KEY`.
+
+```powershell
+node -p "require('node:crypto').randomBytes(64).toString('base64')"
+```
+
+Từ thư mục gốc của repo, chạy backend trong terminal riêng.
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run
+```
+
+Flyway khởi tạo schema. Trên cơ sở dữ liệu trống, backend tạo Admin đầu tiên từ hai biến `BOOTSTRAP_ADMIN_*`. Dùng tài khoản đã cấu hình để đăng nhập và làm theo màn hình thiết lập lần đầu. Profile `demo` nạp dữ liệu mẫu và dành cho cơ sở dữ liệu thử riêng.
+
+### 3. Chạy frontend
+
+Mở terminal khác tại thư mục gốc của repo.
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Mở [giao diện IFMS](http://localhost:3000) hoặc [Swagger UI](http://localhost:8080/api/v1/swagger-ui.html). Nếu backend dùng địa chỉ khác, đặt `NEXT_PUBLIC_API_URL` trong `frontend/.env.local`, ví dụ `http://127.0.0.1:8080`. Next.js tự chuyển tiếp đường dẫn `/api`.
+
+Email, lưu tệp, AI và cổng thanh toán có cấu hình nhà cung cấp riêng. Đặt thông tin bí mật ở phía backend và giữ các tệp `.env` cục bộ. [Hợp đồng API cho frontend](frontend/docs/API_CONTRACT.md)
+
+## Kiểm thử
+
+| Bộ kiểm thử | Kết quả cục bộ đã ghi nhận |
+| --- | --- |
+| **Maven + PostgreSQL thử** | 63 ca đạt. |
+| **Chromium + API mô phỏng** | 36 ca đạt. |
+| **Chromium + API thật trên dữ liệu thử** | 71 ca đạt cho sáu vai trò. Lượt bổ sung gồm 12 ca về bộ lọc và đọc bù thông báo. |
+| **Node và build frontend** | 5 ca kiểm API client đạt. Build production và TypeScript đạt. |
+
+Kiểm thử tích hợp tài chính dùng PostgreSQL riêng có tên chứa `ledger_review` và các biến `IFMS_TEST_DATABASE_*`. Báo cáo của nhánh `Quoosc` ghi cách chạy lại, dữ liệu thử và các tích hợp còn chờ nghiệm thu. [Báo cáo nghiệm thu và cách chạy lại](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/docs/nghiem-thu-on-dinh-va-vai-tro.md)
+
+## Tài liệu
+
+| Nếu cần tìm hiểu | Tài liệu |
+| --- | --- |
+| Ví, cấp vốn, khoản ứng và bút toán phát sinh | [Kiến trúc tài chính](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/backend/docs/project_1/financial-architecture.md) · [Ma trận nguồn và sự kiện ghi sổ](frontend/docs/ledger-event-source-matrix.md) |
+| Sổ cái, mở sổ, khóa kỳ và đối soát | [Hướng dẫn sổ kế toán](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/frontend/docs/ledger-accounting.md) · [Hợp đồng API sổ cái](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/backend/docs/project_2/ledger-api-contract.md) |
+| Quyền và thao tác theo vai trò | [Mô hình RBAC](backend/docs/project_1/rbac-model.md) · [Checklist nghiệm thu sáu vai trò](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/docs/checklist-nghiem-thu-theo-vai-tro.md) |
+| Trình bày đồ án và kế hoạch AI | [Kịch bản demo](backend/docs/project_2/kich-ban-demo-gvhd.md) · [Báo cáo nâng cấp AI](frontend/docs/ifms-ai-upgrade-technical-report.md) |
