@@ -1,5 +1,6 @@
 package com.mkwang.backend.modules.accounting.service;
 import com.mkwang.backend.common.exception.BadRequestException;
+import com.mkwang.backend.modules.accounting.dto.request.BankStatementQueryRequest;
 import com.mkwang.backend.modules.spreadsheet.dto.response.*;
 import com.mkwang.backend.modules.spreadsheet.service.*;
 import com.mkwang.backend.modules.user.entity.User;
@@ -25,6 +26,7 @@ public class BankStatementExcelDataset implements ExcelDataset {
         );
     }
     public List<ExcelRowErrorResponse> validate(List<ExcelRowResponse> rows,User actor,Long scope){
+        Map<Long,Integer> matchedTransactions = new HashMap<>();
         return ExcelValidation.rows(rows,row->row.values().get("bankAccount")+":"+row.values().get("bankReference").toUpperCase(Locale.ROOT),row->{
             var v=row.values();
             if(!bank.account().equals(v.get("bankAccount"))) throw new BadRequestException("Sao kê không thuộc tài khoản công ty đã cấu hình");
@@ -32,11 +34,29 @@ public class BankStatementExcelDataset implements ExcelDataset {
             if(!Set.of("IN","OUT").contains(v.get("direction"))||!Set.of("BOOKED","PENDING").contains(v.get("state"))) throw new BadRequestException("Chiều/trạng thái sao kê không hợp lệ");
             var amount=money(v,"amount");var date=date(v,"bookingDate");
             if(amount.signum()<=0||date==null||date.isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) throw new BadRequestException("Số tiền/ngày sao kê không hợp lệ");
-            bank.validateImport(v.get("bankAccount"),v.get("bankReference").toUpperCase(Locale.ROOT),amount,v.get("direction"),v.get("state"));
-            Long transaction=id(v,"transactionId");if(transaction!=null) bank.validateMatch(transaction,amount,v.get("direction"));
+            var transactionId = id(v,"transactionId");
+            bank.validateImport(v.get("bankAccount"),v.get("bankReference").toUpperCase(Locale.ROOT),
+                    date,amount,v.get("direction"),v.get("state"),transactionId);
+            if (transactionId != null) {
+                Integer first = matchedTransactions.putIfAbsent(transactionId,row.row());
+                if (first != null) throw new BadRequestException("transactionId đã dùng ở dòng " + first);
+            }
         });
     }
     public String commit(ExcelRowResponse row,User actor,Long scope){var v=row.values();return "BANK_LINE:"+bank.importLine(v.get("bankAccount"),v.get("bankReference").toUpperCase(Locale.ROOT),date(v,"bookingDate"),v.get("direction"),money(v,"amount"),v.get("state"),v.get("description"),actor.getId(),id(v,"transactionId"));}
-    public List<ExcelColumnResponse> exportColumns(){var result=new ArrayList<>(columns());result.add(column("matchingStatus","MATCHED/UNMATCHED/IN_TRANSIT","TEXT",false));return result;}
-    public List<Map<String,Object>> export(User actor,Long scope,Map<String,String> filters,int max){return bank.lines(date(filters,"from"),date(filters,"to"),max);}
+    public List<ExcelColumnResponse> exportColumns() {
+        var result=new ArrayList<>(columns());
+        result.set(2,column("bookingDate","Ngày theo loại lọc","TEXT",false));
+        result.addAll(List.of(column("matchingStatus","MATCHED/UNMATCHED/IN_TRANSIT","TEXT",false),
+                column("originalBookingDate","Ngày sao kê gốc","TEXT",false),
+                column("confirmationBookingDate","Ngày xác nhận BOOKED","TEXT",false),
+                column("confirmationEvidence","Căn cứ xác nhận BOOKED","TEXT",false),
+                column("dateBasis","Loại ngày lọc","TEXT",false),column("asOf","Ngày chốt trạng thái","TEXT",false)));
+        return result;
+    }
+    public List<Map<String,Object>> export(User actor,Long scope,Map<String,String> filters,int max) {
+        return bank.lines(new BankStatementQueryRequest(date(filters,"from"),date(filters,"to"),
+                BankStatementQueryRequest.parseBasis(filters.get("dateBasis")),date(filters,"asOf"),
+                Boolean.parseBoolean(filters.get("pendingOnly"))),max);
+    }
 }

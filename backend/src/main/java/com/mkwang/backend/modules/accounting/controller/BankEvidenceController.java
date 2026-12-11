@@ -33,6 +33,17 @@ public class BankEvidenceController {
             @RequestParam(required=false)@DateTimeFormat(iso=DateTimeFormat.ISO.DATE)LocalDate to) {
         return ResponseEntity.ok(ApiResponse.success(bank.lines(from,to,2000)));
     }
+    @GetMapping("/lines")
+    public ResponseEntity<ApiResponse<com.mkwang.backend.common.dto.PageResponse<com.mkwang.backend.modules.accounting.dto.response.BankStatementLineResponse>>> linePage(
+            @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue="BOOKING") com.mkwang.backend.modules.accounting.dto.request.BankStatementQueryRequest.DateBasis dateBasis,
+            @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate asOf,
+            @RequestParam(defaultValue="false") boolean pendingOnly,
+            @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="50") int size) {
+        var filters = new com.mkwang.backend.modules.accounting.dto.request.BankStatementQueryRequest(from,to,dateBasis,asOf,pendingOnly);
+        return ResponseEntity.ok(ApiResponse.success(bank.linePage(filters,page,size)));
+    }
     @PostMapping("/account") public ResponseEntity<ApiResponse<String>> account(@Valid @RequestBody ConfigureBankAccountRequest request) {
         bank.configure(request);return ResponseEntity.ok(ApiResponse.success("Đã xác nhận phạm vi tài khoản ngân hàng"));
     }
