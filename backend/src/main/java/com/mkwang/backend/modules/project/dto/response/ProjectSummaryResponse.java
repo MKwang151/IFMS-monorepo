@@ -10,6 +10,7 @@ public record ProjectSummaryResponse(
         String status,
         BigDecimal totalBudget,
         BigDecimal availableBudget,
+        BigDecimal commitmentAvailable,
         BigDecimal totalSpent,
         int memberCount,
         Long currentPhaseId,

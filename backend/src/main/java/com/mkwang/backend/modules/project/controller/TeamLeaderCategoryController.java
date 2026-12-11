@@ -5,6 +5,7 @@ import com.mkwang.backend.modules.auth.security.UserDetailsAdapter;
 import com.mkwang.backend.modules.project.dto.request.CreateExpenseCategoryRequest;
 import com.mkwang.backend.modules.project.dto.request.RemovePhaseCategoryBudgetsRequest;
 import com.mkwang.backend.modules.project.dto.request.SetCategoryBudgetsRequest;
+import com.mkwang.backend.modules.project.dto.request.UpdateCategoryLimitsRequest;
 import com.mkwang.backend.modules.project.dto.response.ExpenseCategoryResponse;
 import com.mkwang.backend.modules.project.dto.response.PhaseCategoryBudgetResponse;
 import com.mkwang.backend.modules.project.service.CategoryBudgetService;
@@ -61,6 +62,15 @@ public class TeamLeaderCategoryController {
             @AuthenticationPrincipal UserDetailsAdapter principal) {
         PhaseCategoryBudgetResponse result = categoryBudgetService.updatePhaseCategoryBudgets(id, request, principal.getUser());
         return ResponseEntity.ok(ApiResponse.success(result));
+    }
+
+    @PutMapping("/projects/{id}/categories/limits")
+    @Operation(summary = "Update a phase's existing category limits in one transaction")
+    public ResponseEntity<ApiResponse<PhaseCategoryBudgetResponse>> updateCategoryLimits(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateCategoryLimitsRequest request,
+            @AuthenticationPrincipal UserDetailsAdapter principal) {
+        return ResponseEntity.ok(ApiResponse.success(categoryBudgetService.updateCategoryLimits(id, request, principal.getUser())));
     }
 
     @DeleteMapping("/projects/{id}/categories")

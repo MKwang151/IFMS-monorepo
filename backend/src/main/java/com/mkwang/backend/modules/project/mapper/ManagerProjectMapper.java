@@ -76,13 +76,14 @@ public class ManagerProjectMapper {
     }
 
     public ProjectSummaryResponse toProjectSummaryResponse(Project project, int memberCount) {
-        return toProjectSummaryResponse(project, memberCount, project.getAvailableBudget(), project.getTotalSpent(), null, null);
+        return toProjectSummaryResponse(project, memberCount, project.getAvailableBudget(), null, project.getTotalSpent(), null, null);
     }
 
     public ProjectSummaryResponse toProjectSummaryResponse(
             Project project,
             int memberCount,
             BigDecimal availableBudget,
+            BigDecimal commitmentAvailable,
             BigDecimal totalSpent,
             Long teamLeaderId,
             String teamLeaderName) {
@@ -94,6 +95,7 @@ public class ManagerProjectMapper {
                 project.getStatus().name(),
                 project.getTotalBudget(),
                 availableBudget,
+                commitmentAvailable,
                 totalSpent,
                 memberCount,
                 project.getCurrentPhase() != null ? project.getCurrentPhase().getId() : null,
@@ -109,7 +111,7 @@ public class ManagerProjectMapper {
             List<PhaseDetailResponse> phases,
             List<ProjectMemberResponse> members) {
 
-        return toProjectDetailResponse(project, phases, members, project.getAvailableBudget(), project.getTotalSpent());
+        return toProjectDetailResponse(project, phases, members, project.getAvailableBudget(), null, null, null, project.getTotalSpent());
     }
 
     public ProjectDetailResponse toProjectDetailResponse(
@@ -117,6 +119,9 @@ public class ManagerProjectMapper {
             List<PhaseDetailResponse> phases,
             List<ProjectMemberResponse> members,
             BigDecimal availableBudget,
+            BigDecimal commitmentAvailable,
+            BigDecimal reservedForRequests,
+            BigDecimal outstandingAdvances,
             BigDecimal totalSpent) {
 
         return new ProjectDetailResponse(
@@ -127,6 +132,9 @@ public class ManagerProjectMapper {
                 project.getStatus().name(),
                 project.getTotalBudget(),
                 availableBudget,
+                commitmentAvailable,
+                reservedForRequests,
+                outstandingAdvances,
                 totalSpent,
                 project.getDepartment() != null ? project.getDepartment().getId() : null,
                 project.getDepartment() != null ? project.getDepartment().getName() : null,

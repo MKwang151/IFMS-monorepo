@@ -64,6 +64,7 @@ public class ManagerProjectServiceImpl implements ManagerProjectService {
     private final com.mkwang.backend.modules.organization.service.DepartmentService departmentService;
     private final BusinessCodeGenerator businessCodeGenerator;
     private final ManagerProjectMapper managerProjectMapper;
+    private final ProjectFinancialGuard financialGuard;
 
     @Override
     @Transactional(readOnly = true)
@@ -160,6 +161,7 @@ public class ManagerProjectServiceImpl implements ManagerProjectService {
                             project,
                             memberCounts.getOrDefault(project.getId(), 0),
                             resolveAvailableBudget(project, totalSpent),
+                            financialGuard.commitmentAvailable(project),
                             totalSpent,
                             leader != null ? leader.getUser().getId() : null,
                             leader != null ? leader.getUser().getFullName() : null);
@@ -311,11 +313,15 @@ public class ManagerProjectServiceImpl implements ManagerProjectService {
                 project,
                 phaseCategoryBudgetRepository.sumCurrentSpentByProjectId(project.getId()));
 
+        var commitment = financialGuard.commitments(project);
         return managerProjectMapper.toProjectDetailResponse(
                 project,
                 phases,
                 members,
                 resolveAvailableBudget(project, totalSpent),
+                commitment.available(),
+                commitment.reserved(),
+                commitment.outstanding(),
                 totalSpent);
     }
 

@@ -78,15 +78,14 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
     public PageResponse<ProjectSummaryResponse> getLeaderProjects(
             User currentUser, ProjectStatus status, String search, int page, int limit) {
 
+        page = Math.max(1, page);
+        limit = Math.max(1, limit);
         String searchLike = (search == null || search.isBlank()) ? "%" : "%" + search.toLowerCase() + "%";
         List<Project> allProjects = projectRepository.findLeaderProjects(
                 currentUser.getId(), status, searchLike);
 
         int total = allProjects.size();
-        int fromIndex = Math.max(0, (page - 1) * limit);
-        int toIndex = Math.min(fromIndex + limit, total);
-
-        List<Project> pageProjects = allProjects.subList(fromIndex, toIndex);
+        List<Project> pageProjects = pageItems(allProjects, page, limit);
         Map<Long, BigDecimal> spentByProject = loadProjectCategorySpent(pageProjects.stream().map(Project::getId).toList());
 
         List<ProjectSummaryResponse> items = pageProjects.stream()
@@ -102,6 +101,7 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
                             p.getStatus().name(),
                             p.getTotalBudget(),
                             resolveAvailableBudget(p, totalSpent),
+                            null,
                             totalSpent,
                             memberCount,
                             currentPhaseId,
@@ -168,6 +168,9 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
                 project.getStatus().name(),
                 project.getTotalBudget(),
                 resolveAvailableBudget(project, totalSpent),
+                null,
+                null,
+                null,
                 totalSpent,
                 project.getDepartment() != null ? project.getDepartment().getId() : null,
                 project.getDepartment() != null ? project.getDepartment().getName() : null,
@@ -463,6 +466,8 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
     public PageResponse<TeamMemberSummaryResponse> getTeamMembers(
             User currentUser, Long projectId, String search, int page, int limit) {
 
+        page = Math.max(1, page);
+        limit = Math.max(1, limit);
         // 1. Determine TL's project scope
         List<Long> leaderProjectIds = projectMemberRepository.findProjectIdsByLeader(currentUser.getId());
         if (leaderProjectIds.isEmpty()) {
@@ -494,9 +499,7 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
         // 6. Apply in-memory pagination on the deduplicated user list
         List<Long> allUserIds = new ArrayList<>(byUser.keySet());
         int total = allUserIds.size();
-        int fromIndex = Math.max(0, (page - 1) * limit);
-        int toIndex = Math.min(fromIndex + limit, total);
-        List<Long> pageUserIds = allUserIds.subList(fromIndex, toIndex);
+        List<Long> pageUserIds = pageItems(allUserIds, page, limit);
 
         // 7. Determine scope for pending-count query (narrow if projectId filter applied)
         List<Long> pendingScope = (projectId != null) ? List.of(projectId) : leaderProjectIds;
@@ -624,6 +627,12 @@ public class TeamLeaderProjectServiceImpl implements TeamLeaderProjectService {
     // ─────────────────────────────────────────────────────────────────
     // Private helpers
     // ─────────────────────────────────────────────────────────────────
+
+    private static <T> List<T> pageItems(List<T> items, int page, int limit) {
+        int start = (int) Math.min((long) (page - 1) * limit, items.size());
+        int end = (int) Math.min((long) start + limit, items.size());
+        return items.subList(start, end);
+    }
 
     private Map<Long, BigDecimal> loadProjectCategorySpent(List<Long> projectIds) {
         if (projectIds.isEmpty()) {

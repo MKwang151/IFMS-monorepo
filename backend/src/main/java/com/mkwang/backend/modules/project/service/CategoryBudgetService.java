@@ -3,6 +3,7 @@ package com.mkwang.backend.modules.project.service;
 import com.mkwang.backend.modules.project.dto.request.CreateExpenseCategoryRequest;
 import com.mkwang.backend.modules.project.dto.request.RemovePhaseCategoryBudgetsRequest;
 import com.mkwang.backend.modules.project.dto.request.SetCategoryBudgetsRequest;
+import com.mkwang.backend.modules.project.dto.request.UpdateCategoryLimitsRequest;
 import com.mkwang.backend.modules.project.dto.response.ExpenseCategoryResponse;
 import com.mkwang.backend.modules.project.dto.response.PhaseCategoryBudgetResponse;
 import com.mkwang.backend.modules.user.entity.User;
@@ -15,6 +16,8 @@ public interface CategoryBudgetService {
     PhaseCategoryBudgetResponse getPhaseCategoryBudgets(Long projectId, Long phaseId, User currentUser);
 
     PhaseCategoryBudgetResponse updatePhaseCategoryBudgets(Long projectId, SetCategoryBudgetsRequest request, User currentUser);
+
+    PhaseCategoryBudgetResponse updateCategoryLimits(Long projectId, UpdateCategoryLimitsRequest request, User currentUser);
 
     PhaseCategoryBudgetResponse removePhaseCategoryBudgets(Long projectId, RemovePhaseCategoryBudgetsRequest request, User currentUser);
 

@@ -6,6 +6,7 @@ import com.mkwang.backend.common.exception.UnauthorizedException;
 import com.mkwang.backend.modules.project.dto.request.CreateExpenseCategoryRequest;
 import com.mkwang.backend.modules.project.dto.request.RemovePhaseCategoryBudgetsRequest;
 import com.mkwang.backend.modules.project.dto.request.SetCategoryBudgetsRequest;
+import com.mkwang.backend.modules.project.dto.request.UpdateCategoryLimitsRequest;
 import com.mkwang.backend.modules.project.dto.response.CategoryBudgetItemResponse;
 import com.mkwang.backend.modules.project.dto.response.ExpenseCategoryResponse;
 import com.mkwang.backend.modules.project.dto.response.PhaseCategoryBudgetResponse;
@@ -28,7 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -96,14 +99,49 @@ public class CategoryBudgetServiceImpl implements CategoryBudgetService {
         BigDecimal finalTotal = currentTotal
                 .subtract(targetBudget.getBudgetLimit())
                 .add(request.budgetLimit());
-        if (finalTotal.compareTo(phase.getBudgetLimit()) > 0) {
-            throw new BadRequestException(
-                    "Tong category budget sau cap nhat (" + finalTotal + ") vuot qua phase budget limit (" + phase.getBudgetLimit() + ")"
-            );
-        }
+        assertWithinPhaseLimit(phase, finalTotal);
 
         targetBudget.setBudgetLimit(request.budgetLimit());
         phaseCategoryBudgetRepository.save(targetBudget);
+        return buildPhaseCategoryBudgetResponse(projectId, phase);
+    }
+
+    private void assertWithinPhaseLimit(ProjectPhase phase, BigDecimal finalTotal) {
+        if (finalTotal.compareTo(phase.getBudgetLimit()) > 0) {
+            throw new BadRequestException(
+                    "Tổng hạn mức danh mục (" + finalTotal + ") vượt hạn mức giai đoạn (" + phase.getBudgetLimit() + ")"
+            );
+        }
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasAnyAuthority('PROJECT_BUDGET_ALLOCATE','PROJECT_CATEGORY_MANAGE')")
+    public PhaseCategoryBudgetResponse updateCategoryLimits(Long projectId, UpdateCategoryLimitsRequest request, User currentUser) {
+        projectRepository.findByIdForUpdate(projectId).orElseThrow(() -> new ResourceNotFoundException("Project", "id", projectId));
+        assertTlLeaderOf(currentUser.getId(), projectId);
+        ProjectPhase phase = getPhaseOrThrow(request.phaseId());
+        assertPhaseInProject(phase, projectId);
+
+        Map<Long, BigDecimal> limits = new HashMap<>();
+        for (var change : request.limits()) {
+            if (limits.putIfAbsent(change.categoryId(), change.budgetLimit()) != null) {
+                throw new BadRequestException("Danh mục xuất hiện nhiều lần trong cùng một yêu cầu");
+            }
+        }
+        List<PhaseCategoryBudget> rows = phaseCategoryBudgetRepository.findByIdPhaseId(phase.getId());
+        BigDecimal total = BigDecimal.ZERO;
+        for (var row : rows) {
+            Long categoryId = row.getId().getCategoryId();
+            BigDecimal limit = limits.remove(categoryId);
+            if (limit != null) {
+                financialGuard.assertLimit(projectId, phase.getId(), categoryId, row.getCurrentSpent(), limit);
+                row.setBudgetLimit(limit);
+            }
+            total = total.add(row.getBudgetLimit());
+        }
+        if (!limits.isEmpty()) throw new BadRequestException("Danh mục không còn thuộc giai đoạn này");
+        assertWithinPhaseLimit(phase, total);
         return buildPhaseCategoryBudgetResponse(projectId, phase);
     }
 

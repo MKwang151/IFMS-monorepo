@@ -62,6 +62,7 @@ public class ProjectMemberSpecification {
 
             return cb.or(
                     cb.like(cb.lower(user.get("fullName")), pattern),
+                    cb.like(cb.lower(user.get("email")), pattern),
                     cb.like(cb.lower(profile.get("employeeCode")), pattern)
             );
         };
