@@ -25,6 +25,8 @@ IFMS liên kết yêu cầu, chứng từ, giao dịch ví và bút toán theo c
 
 ## Nghiệp vụ
 
+Bộ demo doanh nghiệp có hồ sơ liên vai trò, chứng từ, sổ lương và dự toán từ tháng 10/2026 đến tháng 01/2027. [Dữ liệu trên app](demo/enterprise/README.md) · [Tài liệu theo tháng](demo/enterprise/monthly/README.md)
+
 | Nhóm chức năng | Người dùng làm được gì |
 | --- | --- |
 | **Cấp vốn và ngân sách** | Cấp vốn từ quỹ công ty xuống phòng ban, sau đó cấp cho dự án. Theo dõi ngân sách kế hoạch, khoản đã cam kết và số còn khả dụng đến giai đoạn, danh mục. |
