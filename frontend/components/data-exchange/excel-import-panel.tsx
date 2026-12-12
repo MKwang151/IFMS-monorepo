@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, api, downloadFile } from "@/lib/api-client";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { AuthenticatedPdfButton } from "@/components/request/authenticated-pdf-button";
 import { useToast } from "@/contexts/toast-context";
 import { uploadRegisteredDocument } from "@/lib/upload-document";
 
@@ -16,6 +17,7 @@ type Preview = {
   errorRows: number;
   rows: { row: number; values: Record<string, string> }[];
   errors: { row: number; column: string; message: string }[];
+  downloadablePdfIds?: number[];
 };
 
 type Props = {
@@ -171,7 +173,47 @@ export function ExcelImportPanel({ datasetCode, scope, title, description, onImp
             </div>
           </div>
           {preview.errors.length > 0 && <ul role="alert" className="max-h-48 overflow-auto border-t border-rose-100 bg-rose-50 p-4 text-sm text-rose-800">{preview.errors.map((item, index) => <li key={index}>Dòng {item.row}{item.column ? ` · ${item.column}` : ""}: {item.message}</li>)}</ul>}
-          <div className="max-h-80 overflow-auto"><table className="min-w-full text-left text-xs"><thead className="sticky top-0 bg-blue-50 text-slate-700"><tr><th className="whitespace-nowrap p-3">Dòng</th>{dataset?.columns.map(col => <th key={col.key} className="whitespace-nowrap p-3">{col.label}</th>)}</tr></thead><tbody>{preview.rows.slice(0, 30).map(row => <tr key={row.row} className="border-t border-slate-100"><td className="p-3 text-slate-500">{row.row}</td>{dataset?.columns.map(col => <td key={col.key} className="whitespace-nowrap p-3">{row.values[col.key] || "—"}</td>)}</tr>)}</tbody></table></div>
+          <div className="max-h-80 overflow-auto">
+            <table className="min-w-full text-left text-xs">
+              <thead className="sticky top-0 bg-blue-50 text-slate-700">
+                <tr>
+                  <th className="whitespace-nowrap p-3">Dòng</th>
+                  {dataset?.columns.map(col => <th key={col.key} className="whitespace-nowrap p-3">{col.label}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {preview.rows.slice(0, 30).map(row => (
+                  <tr key={row.row} className="border-t border-slate-100">
+                    <td className="p-3 text-slate-500">{row.row}</td>
+                    {dataset?.columns.map(col => {
+                      const value = row.values[col.key];
+                      const isDocumentCell = datasetCode === "requests" && col.key === "documentIds"
+                        && preview.state === "PREVIEW" && !preview.errors.some(error => error.row === row.row);
+                      return (
+                        <td key={col.key} className="whitespace-nowrap p-3">
+                          {value && isDocumentCell ? (
+                            <div className="flex flex-wrap gap-2">
+                              {value.split(";").map((part, index) => {
+                                const id = Number(part.trim());
+                                return preview.downloadablePdfIds?.includes(id) ? (
+                                  <AuthenticatedPdfButton
+                                    key={index}
+                                    fileId={id}
+                                    label={`Xem PDF #${id}`}
+                                    className="rounded-lg bg-blue-50 px-2 py-1 font-semibold text-blue-700 hover:bg-blue-100"
+                                  />
+                                ) : <span key={index}>{part.trim()}</span>;
+                              })}
+                            </div>
+                          ) : value || "—"}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {preview.totalRows > 30 && <p className="border-t border-slate-100 p-3 text-xs text-slate-500">Hiển thị 30 dòng đầu; hệ thống đã kiểm tra toàn bộ file.</p>}
         </div>}
       </div>

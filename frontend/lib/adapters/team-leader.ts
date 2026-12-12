@@ -53,6 +53,7 @@ function mapAttachments(value: unknown): RequestAttachmentResponse[] {
     return {
       fileId: asNumber(raw.fileId, index + 1),
       fileName: asString(raw.fileName, "attachment"),
+      authenticatedPdfDownload: raw.authenticatedPdfDownload === true,
       cloudinaryPublicId: asNullableString(raw.cloudinaryPublicId) ?? undefined,
       url: asString(raw.url, "#"),
       fileType: asString(raw.fileType, "application/octet-stream"),

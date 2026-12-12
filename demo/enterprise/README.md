@@ -23,6 +23,12 @@ Mỗi hồ sơ có marker duy nhất, tìm lại theo marker rồi tiếp tục 
 
 Phiếu yêu cầu sử dụng trạng thái thực của hệ thống. Ví dụ cần bổ sung hồ sơ dùng `REJECTED` kèm lý do. Kỳ lương tháng 12/2026 và 01/2027 dùng `DRAFT`. Giai đoạn Nghiệm thu tháng 01 giữ `PLANNED`. Các hồ sơ đính kèm dùng tên `<marker>.pdf` tại `/demo-documents/enterprise/`. Bộ tài liệu PDF cần được đặt tại đường dẫn frontend tương ứng trước khi demo mở chứng từ. Ba khoản ứng và 18 tệp đã chuẩn bị cho Excel 07/09 được giữ riêng.
 
+## Xem PDF trong bản xem trước Excel
+
+Trên bản sao IFMSdb đã có chứng từ Cloudinary, nạp cấu hình Cloudinary của môi trường demo vào tiến trình backend qua `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` và `CLOUDINARY_API_SECRET`. Đặt `AUTHENTICATED_PDF_IDS` thành danh sách ID ngăn cách bằng dấu phẩy. Chỉ bật các PDF đã đối chiếu với đúng cloud, chủ sở hữu và tệp nguồn của DB đang chạy. Trên IFMSdb đã chuẩn bị, 18 PDF của MK004 mang ID liên tiếp từ 9 đến 26. Nếu biến này để trống, API tải PDF được xác thực sẽ không phục vụ chứng từ nào.
+
+Đăng nhập bằng MK004, vào **Yêu cầu → Nhập yêu cầu từ Excel**, rồi chọn một trong sáu tệp 07/09 trong thư mục `EMPLOYEE`. IFMS tự tạo bản xem trước. Cột `documentIds` hiện **Xem PDF #…** cho mỗi PDF hợp lệ được bật. Mở PDF, kiểm nội dung, rồi đóng hộp thoại để trở về cùng bản xem trước. Có thể đối chiếu bằng `GET /api/v1/uploads/documents/{fileId}/content` với phiên đăng nhập MK004. Khi tệp đã gắn phiếu, IFMS áp lại quyền xem của phiếu trước khi trả PDF.
+
 ## Định danh và cách kiểm
 
 ```sql

@@ -1,5 +1,7 @@
 "use client";
 
+import { AuthenticatedPdfButton } from "@/components/request/authenticated-pdf-button";
+
 import React, { use, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeListReturnTo } from "@/lib/list-navigation";
@@ -614,7 +616,9 @@ export default function RequestDetailPage({ params }: PageProps) {
                         </div>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
+                    {file.authenticatedPdfDownload ? (
+                      <AuthenticatedPdfButton fileId={file.fileId} fileName={file.fileName} />
+                    ) : <div className="flex items-center gap-2">
                       <a
                         href={file.url}
                         target="_blank"
@@ -630,7 +634,7 @@ export default function RequestDetailPage({ params }: PageProps) {
                       >
                         Tải xuống
                       </a>
-                    </div>
+                    </div>}
                   </div>
                 ))}
               </div>

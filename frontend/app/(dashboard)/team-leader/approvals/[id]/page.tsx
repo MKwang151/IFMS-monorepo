@@ -1,5 +1,7 @@
 "use client";
 
+import { AuthenticatedPdfButton } from "@/components/request/authenticated-pdf-button";
+
 import Link from "next/link";
 import React, { use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -791,7 +793,9 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
                       </div>
                     </div>
 
-                    <a
+                    {file.authenticatedPdfDownload ? (
+                      <AuthenticatedPdfButton fileId={file.fileId} fileName={file.fileName} />
+                    ) : <a
                       href={file.url}
                       target="_blank"
                       rel="noreferrer"
@@ -811,7 +815,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
                           d="M12 5v14m0 0l-4-4m4 4l4-4"
                         />
                       </svg>
-                    </a>
+                    </a>}
                   </div>
                 ))}
               </div>

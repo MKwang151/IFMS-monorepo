@@ -61,6 +61,7 @@ export enum RequestAction {
 
 /** File attachment trong request response */
 export interface RequestAttachmentResponse {
+  authenticatedPdfDownload?: boolean;
   receiptScan?: {
     fileId: number;
     invoiceNumber: string | null;

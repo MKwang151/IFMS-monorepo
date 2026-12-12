@@ -2,6 +2,7 @@ package com.mkwang.backend.modules.request.mapper;
 
 import com.mkwang.backend.modules.request.dto.response.AttachmentResponse;
 import com.mkwang.backend.modules.ai.dto.response.LinkedReceiptResponse;
+import com.mkwang.backend.modules.file.service.RegisteredPdfPolicy;
 import com.mkwang.backend.modules.request.dto.response.AccountantDisbursementDetailResponse;
 import com.mkwang.backend.modules.request.dto.response.AccountantDisbursementSummaryResponse;
 import com.mkwang.backend.modules.request.dto.response.AccountantRejectResponse;
@@ -28,6 +29,7 @@ import com.mkwang.backend.modules.project.entity.ProjectPhase;
 import com.mkwang.backend.modules.organization.entity.Department;
 import com.mkwang.backend.modules.profile.entity.UserProfile;
 import com.mkwang.backend.modules.user.entity.User;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -37,7 +39,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
+@RequiredArgsConstructor
 public class RequestMapper {
+
+    private final RegisteredPdfPolicy pdfPolicy;
 
     public RequestSummaryResponse toSummaryResponse(Request request) {
         return RequestSummaryResponse.builder()
@@ -119,6 +124,7 @@ public class RequestMapper {
                 .url(attachment.getFile().getUrl())
                 .fileType(attachment.getFile().getFileType())
                 .size(attachment.getFile().getSize())
+                .authenticatedPdfDownload(pdfPolicy.allows(attachment.getFile()))
                 .build();
     }
 

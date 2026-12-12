@@ -4,6 +4,9 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mkwang.backend.common.exception.*;
 import com.mkwang.backend.modules.auth.security.UserDetailsAdapter;
+import com.mkwang.backend.modules.file.entity.FileStorage;
+import com.mkwang.backend.modules.file.repository.FileStorageRepository;
+import com.mkwang.backend.modules.file.service.RegisteredPdfPolicy;
 import com.mkwang.backend.modules.spreadsheet.dto.response.*;
 import com.mkwang.backend.modules.spreadsheet.entity.ExcelImportBatch;
 import com.mkwang.backend.modules.spreadsheet.repository.ExcelImportBatchRepository;
@@ -30,6 +33,8 @@ public class SpreadsheetService {
     private final ExcelImportBatchRepository batches;
     private final ExcelExportLogRepository exportLogs;
     private final ObjectMapper json;
+    private final FileStorageRepository files;
+    private final RegisteredPdfPolicy pdfPolicy;
     @PersistenceContext private EntityManager em;
     @Value("${app.excel.preview-ttl-minutes:30}") private long ttlMinutes;
     @Value("${app.excel.max-export-rows:20000}") private int maxExportRows;
@@ -139,11 +144,30 @@ public class SpreadsheetService {
     }
     private ExcelPreviewResponse validate(ExcelImportBatch batch,ExcelDataset dataset,Long scope) {
         var payload=read(batch.getPayload(),Payload.class);
+        User actor=actor();
         var errors=new ArrayList<>(payload.parseErrors());
-        errors.addAll(dataset.validate(payload.rows(),actor(),scope));
-        int invalid=(int)errors.stream().map(ExcelRowErrorResponse::row).distinct().count();
+        errors.addAll(dataset.validate(payload.rows(),actor,scope));
+        var invalidRows=new HashSet<>(errors.stream().map(ExcelRowErrorResponse::row).toList());
+        int invalid=invalidRows.size();
+        var downloadable = "requests".equals(dataset.code()) && "PREVIEW".equals(batch.getState())
+                ? downloadablePdfIds(payload.rows(), invalidRows, actor.getId()) : List.<Long>of();
         return new ExcelPreviewResponse(batch.getId(),batch.getDataset(),batch.getState(),payload.rows().size(),
-                payload.rows().size()-invalid,invalid,payload.rows(),errors,List.of());
+                payload.rows().size()-invalid,invalid,payload.rows(),errors,List.of(),downloadable);
+    }
+
+    private List<Long> downloadablePdfIds(List<ExcelRowResponse> rows, Set<Integer> invalidRows, Long actorId) {
+        var ids = rows.stream().filter(row -> !invalidRows.contains(row.row()))
+                .map(row -> row.values().get("documentIds"))
+                .filter(value -> value != null && !value.isBlank())
+                .flatMap(value -> Arrays.stream(value.split(";")))
+                .map(value -> Long.valueOf(value.trim()))
+                .collect(java.util.stream.Collectors.toSet());
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return files.findAllById(ids).stream()
+                .filter(file -> actorId.equals(file.getCreatedBy()) && pdfPolicy.allows(file))
+                .map(FileStorage::getId).sorted().toList();
     }
     private ExcelImportBatch owned(String id) {
         return batches.findLocked(id,actor().getId()).orElseThrow(()->new ResourceNotFoundException("Excel batch not found"));

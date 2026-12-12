@@ -1,4 +1,6 @@
 "use client";
+
+import { AuthenticatedPdfButton } from "@/components/request/authenticated-pdf-button";
 import { FinancialDocumentEditor, type DocumentVerificationDraft, validDocumentAllocation, verifiedDocumentPayload } from "@/components/accounting/financial-document-editor";
 
 import Link from "next/link";
@@ -641,7 +643,9 @@ export default function AccountantDisbursementDetailPage({
                       </div>
                     </div>
 
-                    <a
+                    {file.authenticatedPdfDownload ? (
+                      <AuthenticatedPdfButton fileId={file.fileId} fileName={file.fileName} />
+                    ) : <a
                       href={file.url}
                       target="_blank"
                       rel="noreferrer"
@@ -661,7 +665,7 @@ export default function AccountantDisbursementDetailPage({
                           d="M14 3h7m0 0v7m0-7L10 14"
                         />
                       </svg>
-                    </a>
+                    </a>}
                   </div>
                 ))}
               </div>

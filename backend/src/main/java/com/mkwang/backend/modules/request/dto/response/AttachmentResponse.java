@@ -13,6 +13,7 @@ public class AttachmentResponse {
     private String url;
     private String fileType;
     private Long size;
+    private boolean authenticatedPdfDownload;
     private LinkedReceiptResponse receiptScan;
 }
 

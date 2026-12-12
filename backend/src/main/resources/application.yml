@@ -150,6 +150,8 @@ cloudinary:
 
 # ── Application Security ───────────────────────────────────
 application:
+  file-storage:
+    authenticated-pdf-ids: ${AUTHENTICATED_PDF_IDS:}
   security:
     jwt:
       secret-key: ${JWT_SECRET_KEY:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
