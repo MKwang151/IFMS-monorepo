@@ -100,7 +100,7 @@ function LogoutIcon() {
   );
 }
 
-export function Header({ unreadCount }: { unreadCount: number }) {
+export function Header({ unreadCount, onOpenNavigation }: { unreadCount: number; onOpenNavigation?: () => void }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -132,7 +132,21 @@ export function Header({ unreadCount }: { unreadCount: number }) {
     <header className="sticky top-0 z-40 border-b border-blue-200/80 bg-linear-to-r from-white via-blue-100/75 to-cyan-50/70 shadow-lg shadow-blue-950/10 backdrop-blur-xl">
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-blue-400/80 to-transparent" />
       <div className="flex min-h-20 items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center">
+        <div className="flex min-w-0 items-center gap-2">
+          {onOpenNavigation && (
+            <button
+              type="button"
+              onClick={onOpenNavigation}
+              aria-label="Mở điều hướng"
+              aria-haspopup="dialog"
+              aria-controls="dashboard-mobile-navigation"
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 lg:hidden"
+            >
+              <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+          )}
           <div className="min-w-0">
             <div className="mb-1 flex min-w-0 items-center gap-2 text-xs font-semibold text-blue-700">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-sm shadow-emerald-500/40" />
@@ -167,6 +181,7 @@ export function Header({ unreadCount }: { unreadCount: number }) {
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
               className="group flex h-12 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-2.5 pr-3 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50 hover:shadow-md"
+              aria-label="Menu tài khoản"
               aria-expanded={menuOpen}
               aria-haspopup="menu"
             >

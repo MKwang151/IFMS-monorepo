@@ -28,6 +28,7 @@ function itemClassName(tone: KebabMenuItem["tone"]): string {
 export function KebabMenu({ items, label = "Mở menu thao tác" }: KebabMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -37,7 +38,10 @@ export function KebabMenu({ items, label = "Mở menu thao tác" }: KebabMenuPro
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        if (rootRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
+      }
     };
 
     document.addEventListener("pointerdown", handlePointerDown);
@@ -49,11 +53,14 @@ export function KebabMenu({ items, label = "Mở menu thao tác" }: KebabMenuPro
   }, [open]);
 
   return (
-    <div ref={rootRef} className="relative inline-flex">
+    <div ref={rootRef} className="relative inline-flex" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-lg leading-none text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+        className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-lg leading-none text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
         aria-label={label}
         aria-expanded={open}
       >
@@ -68,10 +75,11 @@ export function KebabMenu({ items, label = "Mở menu thao tác" }: KebabMenuPro
               type="button"
               disabled={item.disabled}
               onClick={() => {
+                triggerRef.current?.focus();
                 setOpen(false);
                 item.onClick();
               }}
-              className={`block w-full px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 ${itemClassName(item.tone)}`}
+              className={`block min-h-10 w-full px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50 ${itemClassName(item.tone)}`}
             >
               {item.label}
             </button>

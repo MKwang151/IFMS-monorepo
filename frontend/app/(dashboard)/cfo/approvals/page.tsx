@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
-import { useToast } from "@/contexts/toast-context";
+import { ApprovalListState } from "@/components/ui/approval-list-state";
 import {
   AdminApprovalFilterParams,
   AdminApprovalListItem,
@@ -25,7 +25,7 @@ function parseApprovalTab(value: string | null): ApprovalTab {
 
 function parsePage(value: string | null): number {
   const page = Number(value ?? "1");
-  return Number.isFinite(page) && page > 0 ? page : 1;
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
 }
 
 function pickItems<T>(payload: PaginatedResponse<T> | T[]): T[] {
@@ -33,7 +33,6 @@ function pickItems<T>(payload: PaginatedResponse<T> | T[]): T[] {
 }
 
 export default function CfoApprovalsPage() {
-  const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -51,11 +50,16 @@ export default function CfoApprovalsPage() {
   const [systemFundBalance, setSystemFundBalance] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [searchInput, setSearchInput] = useState(search);
 
-  useEffect(() => {
+  const [previousSearch, setPreviousSearch] = useState(search);
+  if (previousSearch !== search) {
+    setPreviousSearch(search);
     setSearchInput(search);
-  }, [search]);
+  }
 
   const pushWithParams = useCallback(
     (params: URLSearchParams) => {
@@ -116,6 +120,7 @@ export default function CfoApprovalsPage() {
 
     const loadApprovals = async () => {
       setLoading(true);
+      setError(null);
 
       try {
         const filters: AdminApprovalFilterParams = {
@@ -149,9 +154,14 @@ export default function CfoApprovalsPage() {
           ? Math.max(1, Math.ceil(apiTotal / PAGE_LIMIT))
           : approvalsRes.data.totalPages;
 
+        if (page > Math.max(1, apiTotalPages)) {
+          goToPage(Math.max(1, apiTotalPages));
+          return;
+        }
+
         setItems(filteredItems);
         setTotal(apiTotal);
-        setTotalPages(apiTotalPages);
+        setTotalPages(Math.max(1, apiTotalPages));
         setSystemFundBalance(companyFundRes.data.currentWalletBalance);
       } catch (err) {
         if (cancelled) return;
@@ -159,7 +169,7 @@ export default function CfoApprovalsPage() {
         setTotal(0);
         setTotalPages(1);
         setSystemFundBalance(0);
-        toast.error(err instanceof ApiError ? err.apiMessage : "Không thể tải danh sách yêu cầu.");
+        setError(err instanceof ApiError ? err.apiMessage : "Kiểm tra kết nối rồi thử tải lại.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -170,12 +180,18 @@ export default function CfoApprovalsPage() {
     return () => {
       cancelled = true;
     };
-  }, [approvalStatus, page, search, toast]);
+  }, [approvalStatus, page, search, attempt, goToPage]);
 
   const totalRequestedAmount = useMemo(
     () => items.reduce((sum, item) => sum + item.amount, 0),
     [items]
   );
+
+  const clearSearch = () => {
+    setSearchInput("");
+    updateParam("search", undefined);
+    searchRef.current?.focus();
+  };
 
   const filtered = Boolean(search.trim());
 
@@ -212,13 +228,10 @@ export default function CfoApprovalsPage() {
             <h2 className="text-base font-bold text-slate-900">Bộ lọc phê duyệt</h2>
             <p className="mt-1 text-sm text-slate-500">Tìm theo mã yêu cầu, phòng ban hoặc người gửi yêu cầu.</p>
           </div>
-          {filtered && (
+          {filtered && (loading || error || items.length > 0) && (
             <button
               type="button"
-              onClick={() => {
-                setSearchInput("");
-                updateParam("search", undefined);
-              }}
+              onClick={clearSearch}
               className="rounded-xl bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
             >
               Xóa tìm kiếm
@@ -227,10 +240,12 @@ export default function CfoApprovalsPage() {
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <TabButton active={approvalTab === "pending"} onClick={() => handleTabChange("pending")}>
+          <TabButton active={approvalTab === "pending"} aria-pressed={!isApprovedTab}
+            onClick={() => handleTabChange("pending")}>
             Chưa duyệt
           </TabButton>
-          <TabButton active={approvalTab === "approved"} onClick={() => handleTabChange("approved")}>
+          <TabButton active={approvalTab === "approved"} aria-pressed={isApprovedTab}
+            onClick={() => handleTabChange("approved")}>
             Đã duyệt
           </TabButton>
         </div>
@@ -240,6 +255,8 @@ export default function CfoApprovalsPage() {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-4.35-4.35m1.6-5.65a7.25 7.25 0 11-14.5 0 7.25 7.25 0 0114.5 0z" />
           </svg>
           <input
+            ref={searchRef}
+            aria-label="Tìm yêu cầu cần duyệt"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder="Tìm theo mã yêu cầu, phòng ban, Manager..."
@@ -250,20 +267,14 @@ export default function CfoApprovalsPage() {
 
       {loading ? (
         <CardListSkeleton rows={5} height="h-44" />
-      ) : items.length === 0 ? (
-        <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-sm">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-600">
-            <svg className="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 13V7a2 2 0 00-2-2H6a2 2 0 00-2 2v6m16 0l-2 7H6l-2-7m16 0H4" />
-            </svg>
-          </div>
-          <p className="mt-4 font-semibold text-slate-700">
-            {isApprovedTab ? "Chưa có yêu cầu cấp ngân sách đã duyệt." : "Không có yêu cầu cấp ngân sách phòng ban chờ duyệt."}
-          </p>
-          <p className="mt-1 text-sm text-slate-500">
-            {isApprovedTab ? "Các yêu cầu đã được CFO duyệt sẽ hiển thị tại đây." : "Khi Manager gửi yêu cầu mới, danh sách sẽ hiển thị tại đây."}
-          </p>
-        </div>
+      ) : error || items.length === 0 ? (
+        <ApprovalListState
+          error={error}
+          search={search.trim()}
+          approved={isApprovedTab}
+          onRetry={() => setAttempt((value) => value + 1)}
+          onClearSearch={clearSearch}
+        />
       ) : (
         <div className="space-y-4">
           {items.map((item) => {
@@ -276,7 +287,7 @@ export default function CfoApprovalsPage() {
                 key={item.id}
                 type="button"
                 onClick={() => router.push(`/cfo/approvals/${item.id}`)}
-                className="w-full overflow-hidden rounded-3xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-blue-200 hover:bg-blue-50/40"
+                className="w-full overflow-hidden rounded-3xl border border-slate-200 bg-white text-left shadow-sm motion-safe:transition-colors hover:border-blue-200 hover:bg-blue-50/40"
               >
                 <div className="flex flex-col gap-4 p-5">
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -347,16 +358,16 @@ export default function CfoApprovalsPage() {
           <button
             type="button"
             onClick={() => goToPage(page - 1)}
-            disabled={page <= 1}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={loading || Boolean(error) || page <= 1}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 motion-safe:transition-colors hover:border-blue-200 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Trước
           </button>
           <button
             type="button"
             onClick={() => goToPage(page + 1)}
-            disabled={page >= totalPages}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={loading || Boolean(error) || page >= totalPages}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 motion-safe:transition-colors hover:border-blue-200 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Sau
           </button>

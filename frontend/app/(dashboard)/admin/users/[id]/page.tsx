@@ -1,7 +1,8 @@
 "use client";
 
 import React, { use, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { safeListReturnTo } from "@/lib/list-navigation";
 import { ApiError, api } from "@/lib/api-client";
 import { departmentOptions, resolveRoleId } from "@/lib/api/admin-organization";
 import { useToast } from "@/contexts/toast-context";
@@ -76,6 +77,7 @@ function normalizeMoney(value: number | null | undefined): number {
 
 export default function AdminUserDetailPage({ params }: PageProps) {
   const router = useRouter();
+  const returnTo = safeListReturnTo(useSearchParams().get("returnTo"), "/admin/users");
   const { id } = use(params);
   const toast = useToast();
 
@@ -300,7 +302,7 @@ export default function AdminUserDetailPage({ params }: PageProps) {
 
       <button
         type="button"
-        onClick={() => router.push("/admin/users")}
+        onClick={() => router.push(returnTo)}
         className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

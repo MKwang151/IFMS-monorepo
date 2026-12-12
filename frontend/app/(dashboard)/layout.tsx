@@ -522,7 +522,9 @@ const ROLE_LABELS: Partial<Record<RoleName, string>> = {
   [RoleName.ADMIN]: "Quản trị viên",
 };
 
-function Sidebar({ isCollapsed, onToggle, unreadCount }: { isCollapsed: boolean; onToggle: () => void; unreadCount: number }) {
+function Sidebar({ isCollapsed, onToggle, unreadCount, mobile = false }: {
+  isCollapsed: boolean; onToggle: () => void; unreadCount: number; mobile?: boolean;
+}) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
@@ -537,7 +539,9 @@ function Sidebar({ isCollapsed, onToggle, unreadCount }: { isCollapsed: boolean;
   return (
     <>
       <aside
-        className={`fixed left-0 top-0 h-full flex flex-col z-50 transition-all duration-200 overflow-hidden ${isCollapsed ? "w-[68px]" : "w-64"}`}
+        className={`flex h-full flex-col overflow-hidden ${mobile
+          ? "relative w-full"
+          : `fixed left-0 top-0 z-50 motion-safe:transition-[width] ${isCollapsed ? "w-[68px]" : "w-64"}`}`}
       >
         {/* Gradient background */}
         <div className="absolute inset-0 bg-gradient-to-b from-blue-700 to-indigo-800" />
@@ -546,13 +550,13 @@ function Sidebar({ isCollapsed, onToggle, unreadCount }: { isCollapsed: boolean;
         <div className="absolute inset-0 opacity-[0.07] text-white pointer-events-none">
           <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
             <defs>
-              <pattern id="sidebar-hex" x="0" y="0" width="40" height="70" patternUnits="userSpaceOnUse">
+              <pattern id={mobile ? "sidebar-hex-mobile" : "sidebar-hex"} x="0" y="0" width="40" height="70" patternUnits="userSpaceOnUse">
                 <path d="M20 0 L40 10 L40 30 L20 40 L0 30 L0 10 Z" fill="none" stroke="currentColor" strokeWidth="1" />
                 <path d="M20 40 L20 60 L0 50 L0 30 Z" fill="none" stroke="currentColor" strokeWidth="1" />
                 <path d="M20 40 L20 60 L40 50 L40 30 Z" fill="none" stroke="currentColor" strokeWidth="1" />
               </pattern>
             </defs>
-            <rect width="100%" height="100%" fill="url(#sidebar-hex)" />
+            <rect width="100%" height="100%" fill={mobile ? "url(#sidebar-hex-mobile)" : "url(#sidebar-hex)"} />
           </svg>
         </div>
 
@@ -572,8 +576,8 @@ function Sidebar({ isCollapsed, onToggle, unreadCount }: { isCollapsed: boolean;
           <button
             type="button"
             onClick={onToggle}
-            title={isCollapsed ? "Mở rộng sidebar" : "Thu nhỏ sidebar"}
-            className={`shrink-0 w-7 h-7 rounded-lg hover:bg-white/10 flex items-center justify-center text-blue-200 hover:text-white transition-colors ${isCollapsed ? "" : "ml-auto"}`}
+            aria-label={mobile ? "Đóng điều hướng" : isCollapsed ? "Mở rộng thanh điều hướng" : "Thu nhỏ thanh điều hướng"}
+            className={`flex shrink-0 items-center justify-center rounded-lg text-blue-100 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white ${mobile ? "ml-auto h-11 w-11" : isCollapsed ? "h-7 w-7" : "ml-auto h-7 w-7"}`}
           >
             <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${isCollapsed ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -582,7 +586,7 @@ function Sidebar({ isCollapsed, onToggle, unreadCount }: { isCollapsed: boolean;
         </div>
 
         {/* Navigation */}
-        <nav className="relative flex-1 overflow-y-auto py-3 px-2 space-y-1">
+        <nav aria-label="Điều hướng chính" className="relative flex-1 overflow-y-auto py-3 px-2 space-y-1">
           {navGroups.map((group) => (
             <div key={group.label}>
               {!isCollapsed && (
@@ -598,8 +602,10 @@ function Sidebar({ isCollapsed, onToggle, unreadCount }: { isCollapsed: boolean;
                     <Link
                       key={item.href}
                       href={item.href}
+                      onClick={mobile ? onToggle : undefined}
+                      aria-current={active ? "page" : undefined}
                       title={isCollapsed ? item.label : undefined}
-                      className={`relative flex items-center rounded-xl text-base font-semibold transition-all duration-150 [&>svg]:h-6 [&>svg]:w-6 ${isCollapsed ? "justify-center px-2 py-3" : "gap-3 px-4 py-3.5"} ${
+                      className={`relative flex items-center rounded-xl text-base font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-white [&>svg]:h-6 [&>svg]:w-6 ${isCollapsed ? "justify-center px-2 py-3" : "gap-3 px-4 py-3.5"} ${
                         active
                           ? "bg-white/15 text-white"
                           : "text-blue-100 hover:text-white hover:bg-white/10"
@@ -653,7 +659,7 @@ function Sidebar({ isCollapsed, onToggle, unreadCount }: { isCollapsed: boolean;
                     {user?.role ? (ROLE_LABELS[user.role as RoleName] ?? user.role) : "—"}
                   </p>
                 </div>
-                <button
+                {!mobile && <button
                   onClick={() => setShowLogoutConfirm(true)}
                   className="rounded-xl border border-rose-300/40 bg-rose-500/20 p-2 text-rose-100 shadow-sm shadow-rose-950/20 transition-colors hover:bg-rose-500 hover:text-white shrink-0"
                   title="Đăng xuất"
@@ -661,7 +667,7 @@ function Sidebar({ isCollapsed, onToggle, unreadCount }: { isCollapsed: boolean;
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                   </svg>
-                </button>
+                </button>}
               </>
             )}
           </div>
@@ -716,7 +722,16 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
   const unreadCount = useUnreadNotificationCount(user?.id);
   const [isCollapsed, setIsCollapsed] = React.useState(false);
+  const mobileNav = React.useRef<HTMLDialogElement>(null);
   useUserStream();
+  React.useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) mobileNav.current?.close();
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
 
   if (isLoading) {
     return (
@@ -750,13 +765,24 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-blue-50 print:min-h-0 print:bg-white">
       <div className="contents print:hidden">
-        <Sidebar unreadCount={unreadCount} isCollapsed={isCollapsed} onToggle={() => setIsCollapsed((prev) => !prev)} />
+        <div className="hidden lg:block">
+          <Sidebar unreadCount={unreadCount} isCollapsed={isCollapsed} onToggle={() => setIsCollapsed((prev) => !prev)} />
+        </div>
+        <dialog
+          id="dashboard-mobile-navigation"
+          ref={mobileNav}
+          aria-label="Menu điều hướng"
+          className="fixed inset-0 m-0 h-dvh max-h-none w-[min(20rem,calc(100%-2rem))] max-w-none border-0 p-0 backdrop:bg-slate-950/55"
+          onClick={(event) => { if (event.target === event.currentTarget) mobileNav.current?.close(); }}
+        >
+          <Sidebar unreadCount={unreadCount} mobile isCollapsed={false} onToggle={() => mobileNav.current?.close()} />
+        </dialog>
         <ToastStack />
         <ChatWidget />
       </div>
-      <div className="flex flex-col min-h-screen transition-all duration-200 print:ml-0! print:min-h-0" style={{ marginLeft: isCollapsed ? 68 : 256 }}>
-        <div className="contents print:hidden"><Header unreadCount={unreadCount} /></div>
-        <main className="flex-1 p-6 print:p-0">
+      <div className={`flex min-h-screen min-w-0 flex-col motion-safe:transition-[margin] print:ml-0! print:min-h-0 ${isCollapsed ? "lg:ml-[68px]" : "lg:ml-64"}`}>
+        <div className="contents print:hidden"><Header unreadCount={unreadCount} onOpenNavigation={() => mobileNav.current?.showModal()} /></div>
+        <main className="min-w-0 flex-1 p-3 sm:p-5 lg:p-6 print:p-0">
           <ErrorBoundary>
             <React.Suspense
               fallback={

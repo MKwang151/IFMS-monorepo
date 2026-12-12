@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
 import {
@@ -12,7 +12,7 @@ import {
 import { formatCurrency, formatRelativeTime as formatSharedRelativeTime } from "@/lib/format";
 import { CardListSkeleton } from "@/components/ui/skeleton";
 import { normalizeTLApprovalListItem } from "@/lib/adapters/team-leader";
-import { useToast } from "@/contexts/toast-context";
+import { ApprovalListState } from "@/components/ui/approval-list-state";
 import { useAuth } from "@/contexts/auth-context";
 
 const PAGE_LIMIT = 10;
@@ -88,7 +88,7 @@ function parseType(value: string | null): RequestType | undefined {
 
 function parsePage(value: string | null): number {
   const page = Number(value ?? "1");
-  return Number.isFinite(page) && page > 0 ? page : 1;
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
 }
 
 function pickItems<T>(payload: PaginatedResponse<T> | T[]): T[] {
@@ -100,7 +100,6 @@ export default function TLApprovalsPage() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const toast = useToast();
   const { user } = useAuth();
 
   const searchParamsString = searchParams.toString();
@@ -130,11 +129,16 @@ export default function TLApprovalsPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [searchInput, setSearchInput] = useState(search);
 
-  useEffect(() => {
+  const [previousSearch, setPreviousSearch] = useState(search);
+  if (previousSearch !== search) {
+    setPreviousSearch(search);
     setSearchInput(search);
-  }, [search]);
+  }
 
   const pushWithParams = useCallback(
     (params: URLSearchParams) => {
@@ -199,6 +203,7 @@ export default function TLApprovalsPage() {
 
     const loadApprovals = async () => {
       setLoading(true);
+      setError(null);
 
       try {
         const query = new URLSearchParams();
@@ -225,15 +230,20 @@ export default function TLApprovalsPage() {
           ? Math.max(1, Math.ceil(apiTotal / PAGE_LIMIT))
           : res.data.totalPages;
 
+        if (page > Math.max(1, apiTotalPages)) {
+          goToPage(Math.max(1, apiTotalPages));
+          return;
+        }
+
         setItems(normalizedItems);
         setTotal(apiTotal);
-        setTotalPages(apiTotalPages);
+        setTotalPages(Math.max(1, apiTotalPages));
       } catch (err) {
         if (cancelled) return;
         setItems([]);
         setTotal(0);
         setTotalPages(1);
-        toast.error(err instanceof ApiError ? err.apiMessage : "Không thể tải danh sách yêu cầu.");
+        setError(err instanceof ApiError ? err.apiMessage : "Kiểm tra kết nối rồi thử tải lại.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -244,7 +254,7 @@ export default function TLApprovalsPage() {
     return () => {
       cancelled = true;
     };
-  }, [approvalStatus, goToPage, page, search, typeFilter, toast, user?.id]);
+  }, [approvalStatus, goToPage, page, search, typeFilter, attempt, user?.id]);
 
   const typeTabs: { label: string; value?: RequestType }[] = [
     { label: "Tất cả" },
@@ -252,6 +262,12 @@ export default function TLApprovalsPage() {
     { label: "Chi phí", value: RequestType.EXPENSE },
     { label: "Hoàn ứng", value: RequestType.REIMBURSE },
   ];
+  const clearSearch = () => {
+    setSearchInput("");
+    updateParam("search", undefined);
+    searchRef.current?.focus();
+  };
+
   const filtered = Boolean(typeFilter || search);
   const totalAmount = items.reduce((sum, item) => sum + item.amount, 0);
   const overBudgetCount = items.filter((item) => {
@@ -296,7 +312,7 @@ export default function TLApprovalsPage() {
             <h2 className="text-base font-bold text-slate-900">Bộ lọc duyệt yêu cầu</h2>
             <p className="mt-1 text-sm text-slate-500">Lọc theo loại yêu cầu hoặc tìm nhanh theo mã và nhân viên.</p>
           </div>
-          {filtered && (
+          {filtered && (loading || error || items.length > 0) && (
             <button
               type="button"
               onClick={() => {
@@ -316,8 +332,9 @@ export default function TLApprovalsPage() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            aria-pressed={!isApprovedTab}
             onClick={() => handleTabChange("pending")}
-            className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold transition ${
+            className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
               !isApprovedTab
                 ? "border-blue-200 bg-blue-600 text-white shadow-sm shadow-blue-500/20"
                 : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50"
@@ -327,8 +344,9 @@ export default function TLApprovalsPage() {
           </button>
           <button
             type="button"
+            aria-pressed={isApprovedTab}
             onClick={() => handleTabChange("approved")}
-            className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold transition ${
+            className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
               isApprovedTab
                 ? "border-blue-200 bg-blue-600 text-white shadow-sm shadow-blue-500/20"
                 : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50"
@@ -347,7 +365,7 @@ export default function TLApprovalsPage() {
                 key={tab.label}
                 type="button"
                 onClick={() => updateParam("type", tab.value)}
-                className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold transition ${
+                className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
                   active
                     ? "border-blue-200 bg-blue-600 text-white shadow-sm shadow-blue-500/20"
                     : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50"
@@ -374,6 +392,8 @@ export default function TLApprovalsPage() {
             />
           </svg>
           <input
+            ref={searchRef}
+            aria-label="Tìm yêu cầu cần duyệt"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder="Tìm mã YC, tên nhân viên..."
@@ -384,30 +404,16 @@ export default function TLApprovalsPage() {
 
       {loading ? (
         <CardListSkeleton rows={5} height="h-36" />
-      ) : items.length === 0 ? (
-        <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-sm">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
-            <svg
-              className="w-7 h-7"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={1.5}
-                d="M20 13V7a2 2 0 00-2-2H6a2 2 0 00-2 2v6m16 0l-2 7H6l-2-7m16 0H4"
-              />
-            </svg>
-          </div>
-          <h3 className="mt-4 text-base font-bold text-slate-900">
-            {isApprovedTab
-              ? "Chưa có yêu cầu nào đã duyệt"
-              : "Không có yêu cầu nào đang chờ duyệt"}
-          </h3>
-          <p className="mt-1 text-sm text-slate-500">Hàng chờ đang trống hoặc bộ lọc chưa có dữ liệu phù hợp.</p>
-        </div>
+      ) : error || items.length === 0 ? (
+        <ApprovalListState
+          error={error}
+          search={search.trim()}
+          approved={isApprovedTab}
+          onRetry={() => setAttempt((value) => value + 1)}
+          onClearSearch={clearSearch}
+          hasTypeFilter={Boolean(typeFilter)}
+          onClearType={() => updateParam("type", undefined)}
+        />
       ) : (
         <div className="space-y-3">
           {items.map((item) => {
@@ -427,7 +433,7 @@ export default function TLApprovalsPage() {
                 key={item.id}
                 type="button"
                 onClick={() => router.push(`/team-leader/approvals/${item.id}`)}
-                className="group w-full rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/10"
+                className="group w-full rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm motion-safe:transition-colors hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/10"
               >
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -522,16 +528,16 @@ export default function TLApprovalsPage() {
           <button
             type="button"
             onClick={() => goToPage(page - 1)}
-            disabled={page <= 1}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={loading || Boolean(error) || page <= 1}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 motion-safe:transition-colors hover:border-blue-200 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Trước
           </button>
           <button
             type="button"
             onClick={() => goToPage(page + 1)}
-            disabled={page >= totalPages}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={loading || Boolean(error) || page >= totalPages}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 motion-safe:transition-colors hover:border-blue-200 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Sau
           </button>

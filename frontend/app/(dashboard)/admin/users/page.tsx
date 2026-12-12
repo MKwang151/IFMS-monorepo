@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { listDetailHref } from "@/lib/list-navigation";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
 import { departmentOptions, resolveRoleId } from "@/lib/api/admin-organization";
@@ -123,6 +125,7 @@ export default function AdminUsersPage() {
   const [totalPages, setTotalPages] = useState(1);
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState(search);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -131,6 +134,12 @@ export default function AdminUsersPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newRole, setNewRole] = useState<RoleName>(RoleName.EMPLOYEE);
   const [newDepartmentId, setNewDepartmentId] = useState("");
+  const [createError, setCreateError] = useState<{ message: string; field?: "name" | "email" | "role" } | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const emailInput = useRef<HTMLInputElement>(null);
+  const roleInput = useRef<HTMLSelectElement>(null);
+  const createErrorElement = useRef<HTMLParagraphElement>(null);
+  const createdSuccessfully = useRef(false);
 
   const [processingUserId, setProcessingUserId] = useState<number | null>(null);
   const [confirmState, setConfirmState] = useState<{
@@ -142,6 +151,10 @@ export default function AdminUsersPage() {
   useEffect(() => {
     setSearchInput(search);
   }, [search]);
+
+  useEffect(() => {
+    if (createError && !createError.field) createErrorElement.current?.focus();
+  }, [createError]);
 
   const pushWithParams = useCallback(
     (params: URLSearchParams) => {
@@ -214,6 +227,7 @@ export default function AdminUsersPage() {
 
     const loadUsers = async () => {
       setLoading(true);
+      setLoadError(null);
 
       try {
         const filters: AdminUserFilterParams = {
@@ -245,7 +259,7 @@ export default function AdminUsersPage() {
         setItems([]);
         setTotal(0);
         setTotalPages(1);
-        toast.error(err instanceof ApiError ? err.apiMessage : "Không thể tải danh sách người dùng.");
+        setLoadError(err instanceof ApiError ? err.apiMessage : "Không thể tải danh sách người dùng.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -256,25 +270,29 @@ export default function AdminUsersPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, roleFilter, search, statusFilter, toast, reload]);
+  }, [page, roleFilter, search, statusFilter, reload]);
 
   const handleCreateUser = async () => {
     const selectedRole = ROLE_OPTIONS.find((option) => option.value === newRole);
     if (!selectedRole) {
-      toast.error("Không xác định được role hợp lệ.");
+      setCreateError({ field: "role", message: "Chọn một vai trò hợp lệ." });
+      roleInput.current?.focus();
       return;
     }
 
     if (!newFullName.trim()) {
-      toast.error("Họ tên là bắt buộc.");
+      setCreateError({ field: "name", message: "Nhập họ tên của người dùng." });
+      nameInput.current?.focus();
       return;
     }
 
-    if (!newEmail.trim() || !newEmail.includes("@")) {
-      toast.error("Email không hợp lệ.");
+    if (!newEmail.trim() || emailInput.current?.validity.typeMismatch) {
+      setCreateError({ field: "email", message: "Nhập email hợp lệ." });
+      emailInput.current?.focus();
       return;
     }
 
+    setCreateError(null);
     setCreating(true);
 
     const departmentIdNumber = Number(newDepartmentId);
@@ -288,14 +306,14 @@ export default function AdminUsersPage() {
       };
       await api.post("/api/v1/admin/users", body);
       setReload(previous => previous + 1);
-      toast.success("Đã tạo tài khoản mới.");
+      createdSuccessfully.current = true;
       setShowCreateModal(false);
       setNewFullName("");
       setNewEmail("");
       setNewRole(RoleName.EMPLOYEE);
       setNewDepartmentId("");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.apiMessage : "Không thể tạo người dùng. Vui lòng thử lại.");
+      setCreateError({ message: err instanceof ApiError ? err.apiMessage : "Không thể tạo người dùng. Thử lại khi kết nối ổn định." });
     } finally {
       setCreating(false);
     }
@@ -372,15 +390,35 @@ export default function AdminUsersPage() {
     </span>
   );
 
+  function renderUserActions(user: AdminUserListItem, mobile = false) {
+    if (processingUserId === user.id) {
+      return <span role="status" className="text-sm text-slate-600">Đang xử lý…</span>;
+    }
+    const href = listDetailHref(`/admin/users/${user.id}`, "/admin/users", searchParamsString);
+    const lockLabel = user.status === UserStatus.LOCKED ? "Mở khóa" : "Khóa tài khoản";
+    if (mobile) {
+      const control = "inline-flex min-h-11 items-center justify-center rounded-lg px-2 py-2 text-center text-sm font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
+      return (
+        <div className="flex flex-wrap items-center gap-1">
+          <Link href={href} className={`${control} border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100`}>Xem chi tiết</Link>
+          <button type="button" onClick={() => handleToggleLock(user)} className={`${control} text-slate-700 hover:bg-slate-100`}>{lockLabel}</button>
+          <button type="button" onClick={() => handleResetPassword(user)} className={`${control} text-slate-700 hover:bg-slate-100`}>Reset mật khẩu</button>
+        </div>
+      );
+    }
+    return <KebabMenu items={[
+      { label: "Xem chi tiết", onClick: () => router.push(href) },
+      { label: lockLabel, onClick: () => handleToggleLock(user), tone: user.status === UserStatus.LOCKED ? "default" : "danger" },
+      { label: "Reset mật khẩu", onClick: () => handleResetPassword(user), tone: "warning" },
+    ]} />;
+  }
+
+
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-5">
       <section className="overflow-hidden rounded-3xl border border-blue-200 bg-linear-to-br from-blue-700 via-blue-600 to-indigo-700 p-6 text-white shadow-xl shadow-blue-900/10">
         <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
           <div className="max-w-3xl">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-blue-50">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-              Admin workspace
-            </div>
             <h1 className="text-3xl font-bold tracking-tight">Quản lý nhân sự</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100">
               Theo dõi tài khoản, phân quyền truy cập và trạng thái vận hành của toàn bộ nhân sự trong hệ thống IFMS.
@@ -389,8 +427,8 @@ export default function AdminUsersPage() {
 
           <button
             type="button"
-            onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center justify-center rounded-2xl bg-white px-5 py-3 text-sm font-bold text-blue-700 shadow-lg shadow-blue-950/10 transition hover:bg-blue-50"
+            onClick={() => { setCreateError(null); setShowCreateModal(true); }}
+            className="inline-flex items-center justify-center rounded-2xl bg-white px-5 py-3 text-sm font-bold text-blue-700 shadow-lg shadow-blue-950/10 motion-safe:transition-colors hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             Tạo người dùng
           </button>
@@ -402,7 +440,7 @@ export default function AdminUsersPage() {
         <div className="mt-3"><ExcelImportPanel datasetCode="employees" title="Nhập nhân sự" /></div>
       </details>
 
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-4">
+      <section className="grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-4">
         <MetricCard label="Tổng người dùng" value={total.toLocaleString("vi-VN")} tone="blue" />
         <MetricCard label="Đang hoạt động" value={String(activeOnPage)} tone="emerald" />
         <MetricCard label="Đã khóa" value={String(lockedOnPage)} tone="rose" />
@@ -426,11 +464,12 @@ export default function AdminUsersPage() {
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <select
+            aria-label="Vai trò nhân sự"
             value={roleFilter}
             onChange={(event) => updateParam("role", event.target.value || undefined)}
-            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 min-w-0 text-base text-slate-900 motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
           >
             <option value="">Tất cả vai trò</option>
             {ROLE_OPTIONS.map((role) => (
@@ -441,9 +480,10 @@ export default function AdminUsersPage() {
           </select>
 
           <select
+            aria-label="Trạng thái nhân sự"
             value={statusFilter}
             onChange={(event) => updateParam("status", event.target.value || undefined)}
-            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 min-w-0 text-base text-slate-900 motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
           >
             <option value="">Tất cả trạng thái</option>
             <option value={UserStatus.ACTIVE}>Đang hoạt động</option>
@@ -451,7 +491,7 @@ export default function AdminUsersPage() {
             <option value={UserStatus.PENDING}>Chờ kích hoạt</option>
           </select>
 
-          <div className="relative md:col-span-2">
+          <div className="relative sm:col-span-2">
             <svg
               className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
               fill="none"
@@ -466,39 +506,88 @@ export default function AdminUsersPage() {
               />
             </svg>
             <input
+              aria-label="Tìm nhân sự"
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="Tìm theo tên, email, mã nhân viên..."
-              className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+              className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-base text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
             />
           </div>
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+      <section className="rounded-3xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-1 border-b border-slate-200 bg-blue-50/50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-bold text-slate-900">Danh sách người dùng</h2>
-            <p className="text-sm text-slate-500">Mỗi dòng có menu thao tác nhanh ở cột cuối.</p>
           </div>
           <span className="text-sm font-medium text-blue-700">Trang {page}/{totalPages}</span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1040px]">
+        <div className="xl:hidden">
+          <div className="border-b border-slate-200 px-4 py-3">
+            <label className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-700">
+              Sắp xếp trang hiện tại
+              <select
+                value={sortBy ? `${sortBy}-${sortDir}` : ""}
+                onChange={(event) => {
+                  const [field, direction] = event.target.value.split("-") as ["fullName" | "role" | "status" | "", "asc" | "desc"];
+                  setSortBy(field || null);
+                  setSortDir(direction ?? "asc");
+                }}
+                className="min-h-11 min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              >
+                <option value="">Mặc định</option>
+                <option value="fullName-asc">Tên A–Z</option><option value="fullName-desc">Tên Z–A</option>
+                <option value="role-asc">Vai trò A–Z</option><option value="role-desc">Vai trò Z–A</option>
+                <option value="status-asc">Trạng thái A–Z</option><option value="status-desc">Trạng thái Z–A</option>
+              </select>
+            </label>
+          </div>
+          {loading ? <p role="status" className="px-4 py-8 text-center text-sm text-slate-600">Đang tải danh sách nhân sự…</p>
+          : loadError ? <div role="alert" className="space-y-3 px-4 py-8 text-center text-sm text-rose-700"><p>{loadError}</p><button type="button" className="min-h-11 rounded-lg border border-rose-200 px-3 font-semibold hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-700" onClick={() => setReload((value) => value + 1)}>Thử lại</button></div>
+          : !items.length ? <p role="status" className="px-4 py-8 text-center text-sm text-slate-600">Không có người dùng phù hợp bộ lọc hiện tại.</p>
+          : (
+            <ul aria-label="Danh sách người dùng" className="divide-y divide-slate-200">
+              {sortedItems.map((user) => (
+                <li key={user.id} className="grid gap-3 px-4 py-4">
+                  <div className="min-w-0">
+                    <h3 className="break-words text-base font-bold text-slate-950">{user.fullName}</h3>
+                    <p className="break-all text-sm text-slate-600">{user.email}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <span className={`rounded-full border px-2.5 py-1 text-sm font-medium ${roleBadgeClass(user.role)}`}>{roleLabel(user.role)}</span>
+                    <span className={`rounded-full border px-2.5 py-1 text-sm font-medium ${statusBadgeClass(user.status)}`}>{statusLabel(user.status)}</span>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-3 text-sm">
+                    <div><dt className="text-slate-600">Mã nhân viên</dt><dd className="break-words font-medium text-slate-900">{user.employeeCode ?? "Chưa gán"}</dd></div>
+                    <div><dt className="text-slate-600">Phòng ban</dt><dd className="break-words font-medium text-slate-900">{user.departmentName ?? "Chưa gán"}</dd></div>
+                  </dl>
+                  {renderUserActions(user, true)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+
+        <div className="hidden xl:block">
+          <table className="w-full table-fixed">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-slate-200 bg-white">
-                <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 cursor-pointer select-none hover:text-slate-600" onClick={() => handleSort("fullName")}>Nhân sự<SortIcon col="fullName" /></th>
-                <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">Mã NV</th>
-                <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 cursor-pointer select-none hover:text-slate-600" onClick={() => handleSort("role")}>Vai trò<SortIcon col="role" /></th>
-                <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">Phòng ban</th>
-                <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 cursor-pointer select-none hover:text-slate-600" onClick={() => handleSort("status")}>Trạng thái<SortIcon col="status" /></th>
-                <th className="px-5 py-4 text-right text-[10px] font-bold uppercase tracking-wider text-slate-400">Thao tác</th>
+                <th scope="col" aria-sort={sortBy === "fullName" ? (sortDir === "asc" ? "ascending" : "descending") : "none"} className="w-[29%] px-3 py-2 text-left"><button type="button" className="min-h-10 rounded-md px-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600" onClick={() => handleSort("fullName")}>Nhân sự<SortIcon col="fullName" /></button></th>
+                <th className="px-5 py-4 text-left text-xs font-semibold text-slate-700">Mã NV</th>
+                <th scope="col" aria-sort={sortBy === "role" ? (sortDir === "asc" ? "ascending" : "descending") : "none"} className="w-[16%] px-3 py-2 text-left"><button type="button" className="min-h-10 rounded-md px-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600" onClick={() => handleSort("role")}>Vai trò<SortIcon col="role" /></button></th>
+                <th className="px-5 py-4 text-left text-xs font-semibold text-slate-700">Phòng ban</th>
+                <th scope="col" aria-sort={sortBy === "status" ? (sortDir === "asc" ? "ascending" : "descending") : "none"} className="w-[16%] px-3 py-2 text-left"><button type="button" className="min-h-10 rounded-md px-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600" onClick={() => handleSort("status")}>Trạng thái<SortIcon col="status" /></button></th>
+                <th className="px-5 py-4 text-right text-xs font-semibold text-slate-700">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <TableRowSkeleton colSpan={6} rows={6} />
+              ) : loadError ? (
+                <tr><td colSpan={6} className="space-y-3 px-5 py-12 text-center text-sm text-rose-700"><p role="alert">{loadError}</p><button type="button" className="min-h-11 rounded-lg border border-rose-200 px-3 font-semibold hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-700" onClick={() => setReload((value) => value + 1)}>Thử lại</button></td></tr>
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-14 text-center text-sm text-slate-500">
@@ -514,8 +603,8 @@ export default function AdminUsersPage() {
                           {initials(user.fullName)}
                         </div>
                         <div>
-                          <p className="text-sm font-semibold text-slate-900">{user.fullName}</p>
-                          <p className="mt-1 text-xs text-slate-500">{user.email}</p>
+                          <p className="break-words text-sm font-semibold text-slate-900">{user.fullName}</p>
+                          <p className="mt-1 break-all text-sm text-slate-600">{user.email}</p>
                         </div>
                       </div>
                     </td>
@@ -532,31 +621,7 @@ export default function AdminUsersPage() {
                       </span>
                     </td>
                     <td className="px-5 py-4 text-right">
-                      {processingUserId === user.id ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 px-2">
-                          <svg className="animate-spin h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-                          Đang xử lý...
-                        </span>
-                      ) : (
-                        <KebabMenu
-                          items={[
-                            {
-                              label: "Xem chi tiết",
-                              onClick: () => router.push(`/admin/users/${user.id}`),
-                            },
-                            {
-                              label: user.status === UserStatus.LOCKED ? "Mở khóa" : "Khóa tài khoản",
-                              onClick: () => handleToggleLock(user),
-                              tone: user.status === UserStatus.LOCKED ? "default" : "danger",
-                            },
-                            {
-                              label: "Reset mật khẩu",
-                              onClick: () => handleResetPassword(user),
-                              tone: "warning",
-                            },
-                          ]}
-                        />
-                      )}
+                      {renderUserActions(user)}
                     </td>
                   </tr>
                 ))
@@ -595,12 +660,19 @@ export default function AdminUsersPage() {
         open={showCreateModal}
         title="Tạo người dùng mới"
         description="Hệ thống sẽ tạo mật khẩu tạm và gửi email onboarding cho người dùng."
-        onClose={() => setShowCreateModal(false)}
+        onClose={() => { if (!creating) setShowCreateModal(false); }}
+        onClosed={() => {
+          if (createdSuccessfully.current) {
+            createdSuccessfully.current = false;
+            toast.success("Đã tạo tài khoản mới.");
+          }
+        }}
         footer={
           <div className="flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={() => setShowCreateModal(false)}
+              disabled={creating}
               className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200"
             >
               Hủy
@@ -617,26 +689,45 @@ export default function AdminUsersPage() {
         }
       >
         <div className="space-y-5">
+          {createError && (
+            <p ref={createErrorElement} id="create-user-error" role="alert" tabIndex={-1} className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+              {createError.message}
+            </p>
+          )}
           <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4 text-sm text-blue-800">
             Tài khoản mới cần email công ty hợp lệ. Phòng ban có thể để trống nếu nhân sự chưa được phân công.
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-700">Họ tên</label>
+            <label htmlFor="create-user-name" className="mb-2 block text-sm font-semibold text-slate-700">Họ tên</label>
             <input
+              ref={nameInput}
+              id="create-user-name"
+              aria-invalid={createError?.field === "name"}
+              aria-describedby={createError?.field === "name" ? "create-user-error" : undefined}
               value={newFullName}
-              onChange={(event) => setNewFullName(event.target.value)}
+              onChange={(event) => {
+                setNewFullName(event.target.value);
+                if (createError?.field === "name") setCreateError(null);
+              }}
               placeholder="Nhập họ tên"
               className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
             />
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-700">Email công ty</label>
+            <label htmlFor="create-user-email" className="mb-2 block text-sm font-semibold text-slate-700">Email công ty</label>
             <input
+              ref={emailInput}
+              id="create-user-email"
+              aria-invalid={createError?.field === "email"}
+              aria-describedby={createError?.field === "email" ? "create-user-error" : undefined}
               type="email"
               value={newEmail}
-              onChange={(event) => setNewEmail(event.target.value)}
+              onChange={(event) => {
+                setNewEmail(event.target.value);
+                if (createError?.field === "email") setCreateError(null);
+              }}
               placeholder="name@ifms.vn"
               className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
             />
@@ -644,8 +735,12 @@ export default function AdminUsersPage() {
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">Vai trò</label>
+              <label htmlFor="create-user-role" className="mb-2 block text-sm font-semibold text-slate-700">Vai trò</label>
               <select
+                ref={roleInput}
+                id="create-user-role"
+                aria-invalid={createError?.field === "role"}
+                aria-describedby={createError?.field === "role" ? "create-user-error" : undefined}
                 value={newRole}
                 onChange={(event) => setNewRole(event.target.value as RoleName)}
                 className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
@@ -659,8 +754,9 @@ export default function AdminUsersPage() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">Phòng ban</label>
+              <label htmlFor="create-user-department" className="mb-2 block text-sm font-semibold text-slate-700">Phòng ban</label>
               <select
+                id="create-user-department"
                 value={newDepartmentId}
                 onChange={(event) => setNewDepartmentId(event.target.value)}
                 className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
@@ -704,8 +800,8 @@ function MetricCard({
   }[tone];
 
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className={`mb-4 h-2 w-12 rounded-full border ${toneClassName}`} />
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
+      <div className={`mb-3 hidden h-1.5 w-10 rounded-full border sm:block ${toneClassName}`} />
       <p className="text-sm font-medium text-slate-500">{label}</p>
       <p className="mt-2 text-2xl font-bold text-slate-900">{value}</p>
     </div>

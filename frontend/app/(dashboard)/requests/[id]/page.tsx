@@ -1,7 +1,8 @@
 "use client";
 
 import React, { use, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { safeListReturnTo } from "@/lib/list-navigation";
 import { ApiError, api } from "@/lib/api-client";
 import { RequestAmountInput } from "@/components/ui/request-amount-input";
 import { formatRequestAmount, requestAmountError } from "@/lib/request-amount";
@@ -249,6 +250,7 @@ function formatAttachmentSize(bytes: number): string {
 
 export default function RequestDetailPage({ params }: PageProps) {
   const router = useRouter();
+  const returnTo = safeListReturnTo(useSearchParams().get("returnTo"), "/requests");
   const toast = useToast();
   const { id } = use(params);
 
@@ -421,7 +423,7 @@ export default function RequestDetailPage({ params }: PageProps) {
         try {
           await api.delete(`/api/v1/requests/${id}`);
           toast.success("Đã hủy yêu cầu thành công.");
-          router.push("/requests");
+          router.push(returnTo);
         } catch (err) {
           if (err instanceof ApiError) {
             toast.error(err.apiMessage);
@@ -451,7 +453,7 @@ export default function RequestDetailPage({ params }: PageProps) {
       <div className="max-w-3xl mx-auto space-y-4">
         <button
           type="button"
-          onClick={() => router.push("/requests")}
+          onClick={() => router.push(returnTo)}
           className="inline-flex items-center gap-2 text-slate-600 hover:text-slate-900"
         >
           <svg
@@ -480,7 +482,7 @@ export default function RequestDetailPage({ params }: PageProps) {
     <div className="max-w-6xl mx-auto space-y-6">
       <button
         type="button"
-        onClick={() => router.push("/requests")}
+        onClick={() => router.push(returnTo)}
         className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-white hover:text-blue-700"
       >
         <svg

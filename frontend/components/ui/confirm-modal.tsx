@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useId, useRef } from "react";
+
 interface ConfirmModalProps {
   open: boolean;
   message: string;
@@ -17,16 +19,25 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
-  if (!open) return null;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const messageId = useId();
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (open && !element.open) element.showModal();
+    else if (!open && element.open) element.close();
+  }, [open]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
-      onClick={onCancel}
+    <dialog
+      ref={dialog}
+      aria-labelledby={messageId}
+      className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-sm overflow-visible border-0 bg-transparent p-0 backdrop:bg-slate-950/45"
+      onCancel={(event) => { event.preventDefault(); onCancel(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onCancel(); }}
     >
       <div
-        className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm mx-4 space-y-4"
-        onClick={(e) => e.stopPropagation()}
+        className="w-full space-y-4 rounded-2xl bg-white p-6 shadow-xl"
       >
         <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-full bg-amber-100 flex items-center justify-center shrink-0 mt-0.5">
@@ -44,25 +55,25 @@ export function ConfirmModal({
               />
             </svg>
           </div>
-          <p className="text-slate-800 text-sm leading-relaxed pt-1">{message}</p>
+          <p id={messageId} className="text-slate-800 text-sm leading-relaxed pt-1">{message}</p>
         </div>
         <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-sm font-medium transition-colors"
+            className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold transition-colors"
+            className="min-h-11 rounded-xl bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700"
           >
             {confirmLabel}
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
