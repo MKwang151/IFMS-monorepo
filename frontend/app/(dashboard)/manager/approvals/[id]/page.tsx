@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import React, { use, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { ApprovalDialog } from "@/components/ui/approval-dialog";
+import { safeListReturnTo } from "@/lib/list-navigation";
+import type { ProjectPhasesResponse } from "@/types/project";
+import React, { use, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
 import {
@@ -101,6 +104,7 @@ function timelineIcon(action: RequestAction): React.ReactNode {
 
 export default function ManagerApprovalDetailPage({ params }: PageProps) {
   const router = useRouter();
+  const returnTo = safeListReturnTo(useSearchParams().get("returnTo"), "/manager/approvals");
   const { id } = use(params);
   const toast = useToast();
 
@@ -115,6 +119,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
   const [rejectReason, setRejectReason] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
+  const submitInFlight = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -184,7 +189,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
   };
 
   const handleApprove = async () => {
-    if (!request) return;
+    if (!request || submitInFlight.current) return;
 
     const numericAmount = Number(approvedAmount);
 
@@ -198,6 +203,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
       return;
     }
 
+    submitInFlight.current = true;
     setSubmitting(true);
     setActionError(null);
 
@@ -207,45 +213,45 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
     };
 
     try {
-      await api.post<ManagerApproveResponse>(`/api/v1/manager/approvals/${id}/approve`, body);
-      toast.success("Đã duyệt yêu cầu thành công.");
-      router.replace("/manager/approvals?tab=approved");
-      router.refresh();
+      const { data } = await api.post<ManagerApproveResponse>(`/api/v1/manager/approvals/${id}/approve`, body);
+      toast.success(`Đã duyệt ${data?.requestCode || request.requestCode}${data?.approvedAmount != null ? ` · ${formatCurrency(data.approvedAmount)}` : ""}.`);
+      router.replace(returnTo === "/manager/approvals" ? `/manager/approvals?tab=approved` : returnTo);
     } catch (err) {
       if (err instanceof ApiError) {
         setActionError(err.apiMessage);
       } else {
         setActionError("Không thể duyệt yêu cầu. Vui lòng thử lại.");
       }
-    } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };
 
   const handleReject = async () => {
-    if (!request) return;
+    if (!request || submitInFlight.current) return;
 
     if (rejectReason.trim().length < 10) {
       setActionError("Lý do từ chối cần ít nhất 10 ký tự.");
       return;
     }
 
+    submitInFlight.current = true;
     setSubmitting(true);
     setActionError(null);
 
     const body: ManagerRejectBody = { reason: rejectReason.trim() };
 
     try {
-      await api.post<ManagerRejectResponse>(`/api/v1/manager/approvals/${id}/reject`, body);
-      toast.success("Đã từ chối yêu cầu.");
-      router.push("/manager/approvals");
+      const { data } = await api.post<ManagerRejectResponse>(`/api/v1/manager/approvals/${id}/reject`, body);
+      toast.success(`Đã từ chối ${data?.requestCode || request.requestCode}.`);
+      router.replace(returnTo);
     } catch (err) {
       if (err instanceof ApiError) {
         setActionError(err.apiMessage);
       } else {
         setActionError("Không thể từ chối yêu cầu. Vui lòng thử lại.");
       }
-    } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };
@@ -263,7 +269,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
   if (!request) {
     return (
       <div className="space-y-4">
-        <Link href="/manager/approvals" className="inline-flex items-center gap-2 text-slate-600 hover:text-slate-900">
+        <Link href={returnTo} className="inline-flex items-center gap-2 text-slate-600 hover:text-slate-900">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 19l-7-7 7-7" />
           </svg>
@@ -285,6 +291,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
   const sortedTimeline = [...request.timeline].sort(
     (a, b) => (parseApiDate(a.createdAt)?.getTime() ?? 0) - (parseApiDate(b.createdAt)?.getTime() ?? 0)
   );
+  const latestComment = sortedTimeline.findLast((entry) => entry.comment?.trim());
   const projectedTransfer = canTakeAction ? previewApprovedAmount : 0;
   const remainingDeptBudget = Math.max(0, request.department.totalAvailableBalance - projectedTransfer);
   const projectAfterApproval = request.project.availableBudget + projectedTransfer;
@@ -300,7 +307,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(255,255,255,0.28),_transparent_32%),radial-gradient(circle_at_bottom_left,_rgba(103,232,249,0.22),_transparent_34%)]" />
           <div className="relative">
             <Link
-              href="/manager/approvals"
+              href={returnTo}
               className="inline-flex items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/15"
             >
               <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -412,7 +419,16 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-lg font-bold text-slate-900">Nội dung yêu cầu</h2>
             <p className="text-sm text-slate-600 whitespace-pre-line">{request.description || "Không có mô tả"}</p>
+            <div className="mt-4 border-t border-slate-200 pt-4">
+              <h3 className="text-sm font-semibold text-slate-900">Ý kiến xử lý gần nhất</h3>
+              {latestComment ? <>
+                <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-700">{latestComment.comment}</p>
+                <p className="mt-1 text-xs text-slate-600">{formatDateTime(latestComment.createdAt)}</p>
+              </> : <p className="mt-1 text-sm text-slate-600">Chưa có ý kiến được ghi nhận.</p>}
+            </div>
           </div>
+
+          <ProjectPhaseBudgets key={request.project.id} projectId={request.project.id} />
 
           {canTakeAction && (
             <div className="rounded-3xl border border-blue-100 bg-blue-50/60 p-5">
@@ -473,15 +489,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
       </div>
 
       {showApproveModal && (
-        <div className="fixed inset-0 z-50">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/70"
-            onClick={() => setShowApproveModal(false)}
-            aria-label="Đóng modal duyệt"
-          />
-
-          <div className="absolute inset-x-0 top-10 mx-auto w-[calc(100%-2rem)] max-w-xl rounded-3xl border border-blue-100 bg-white p-6 shadow-2xl shadow-slate-950/20">
+        <ApprovalDialog label="Duyệt yêu cầu" busy={submitting} onClose={() => setShowApproveModal(false)}>
             <div className="mb-5">
               <h3 className="text-xl font-bold text-slate-900">Xác nhận duyệt yêu cầu</h3>
               <p className="mt-1 text-sm text-slate-500">{request.requestCode}</p>
@@ -517,7 +525,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
             </div>
 
             {actionError && (
-              <div className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
+              <div role="alert" className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
                 {actionError}
               </div>
             )}
@@ -526,6 +534,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
               <button
                 type="button"
                 onClick={() => setShowApproveModal(false)}
+                disabled={submitting}
                 className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200"
               >
                 Hủy
@@ -536,24 +545,15 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
                 disabled={submitting || maxApprovable <= 0}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting && <svg className="animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
+                {submitting && <svg className="motion-safe:animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
                 {submitting ? "Đang xử lý..." : "Xác nhận duyệt"}
               </button>
             </div>
-          </div>
-        </div>
+        </ApprovalDialog>
       )}
 
       {showRejectModal && (
-        <div className="fixed inset-0 z-50">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/70"
-            onClick={() => setShowRejectModal(false)}
-            aria-label="Đóng modal từ chối"
-          />
-
-          <div className="absolute inset-x-0 top-10 mx-auto w-[calc(100%-2rem)] max-w-xl rounded-3xl border border-rose-100 bg-white p-6 shadow-2xl shadow-slate-950/20">
+        <ApprovalDialog label="Từ chối yêu cầu" busy={submitting} onClose={() => setShowRejectModal(false)}>
             <div className="mb-5">
               <h3 className="text-xl font-bold text-slate-900">Từ chối yêu cầu - {request.requestCode}</h3>
               <p className="mt-1 text-sm text-slate-500">Lý do từ chối sẽ được ghi vào timeline xử lý.</p>
@@ -587,7 +587,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
             </div>
 
             {actionError && (
-              <div className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
+              <div role="alert" className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
                 {actionError}
               </div>
             )}
@@ -596,6 +596,7 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
               <button
                 type="button"
                 onClick={() => setShowRejectModal(false)}
+                disabled={submitting}
                 className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200"
               >
                 Hủy
@@ -606,14 +607,56 @@ export default function ManagerApprovalDetailPage({ params }: PageProps) {
                 disabled={rejectReason.trim().length < 10 || submitting}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting && <svg className="animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
+                {submitting && <svg className="motion-safe:animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
                 {submitting ? "Đang xử lý..." : "Xác nhận từ chối"}
               </button>
             </div>
-          </div>
-        </div>
+        </ApprovalDialog>
       )}
     </div>
+  );
+}
+
+function ProjectPhaseBudgets({ projectId }: { projectId: number }) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ attempt: number; phases: ProjectPhasesResponse["phases"] } | { attempt: number; error: string } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.get<ProjectPhasesResponse>(`/api/v1/projects/${projectId}/phases`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setResult({ attempt, phases: data?.phases ?? [] });
+      }).catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setResult({ attempt, error: error instanceof ApiError && [403, 404].includes(error.status)
+          ? "Không có dữ liệu giai đoạn trong phạm vi của bạn."
+          : "Không tải được ngân sách giai đoạn." });
+      });
+    return () => controller.abort();
+  }, [attempt, projectId]);
+
+  const current = result?.attempt === attempt ? result : null;
+  return (
+    <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-bold text-slate-900">Ngân sách từng giai đoạn</h2>
+      <p className="mt-1 text-sm text-slate-600">Số liệu hiện tại của các giai đoạn trong dự án.</p>
+      {!current ? <p role="status" className="mt-3 text-sm text-slate-600">Đang tải giai đoạn…</p>
+        : "error" in current ? (
+          <p role="alert" className="mt-3 text-sm text-slate-700">{current.error} <button type="button" onClick={() => setAttempt((value) => value + 1)} className="min-h-10 px-2 font-semibold text-blue-700 hover:underline">Thử lại</button></p>
+        ) : current.phases.length ? (
+          <ul className="mt-3 divide-y divide-slate-200">
+            {current.phases.map((phase) => (
+              <li key={phase.id} className="py-3 first:pt-0">
+                <p className="break-words text-sm font-semibold text-slate-900">{phase.name}</p>
+                <dl className="mt-1 grid grid-cols-2 gap-3 text-sm tabular-nums">
+                  <div><dt className="text-slate-600">Hạn mức</dt><dd className="font-medium">{phase.budgetLimit == null ? "Chưa ghi nhận" : formatCurrency(phase.budgetLimit)}</dd></div>
+                  <div><dt className="text-slate-600">Đã chi</dt><dd className="font-medium">{phase.currentSpent == null ? "Chưa ghi nhận" : formatCurrency(phase.currentSpent)}</dd></div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="mt-3 text-sm text-slate-600">Dự án chưa có giai đoạn.</p>}
+    </section>
   );
 }
 

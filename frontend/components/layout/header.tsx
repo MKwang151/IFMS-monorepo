@@ -16,13 +16,14 @@ const BREADCRUMB_MAP: Record<string, string[]> = {
   "/notifications": ["Thông báo"],
   "/requests": ["Yêu cầu của tôi"],
   "/requests/new": ["Yêu cầu của tôi", "Tạo mới"],
+  "/advances": ["Tạm ứng & quyết toán"],
   "/payroll": ["Phiếu lương"],
   "/projects": ["Dự án"],
   "/profile": ["Hồ sơ cá nhân"],
   "/team-leader/approvals": ["Trưởng nhóm", "Duyệt yêu cầu"],
   "/team-leader/projects": ["Trưởng nhóm", "Dự án"],
-  "/team-leader/team": ["Trưởng nhóm", "Nhóm của tôi"],
-  "/manager/approvals": ["Manager", "Duyệt nạp quỹ"],
+  "/team-leader/team": ["Trưởng nhóm", "Thành viên nhóm"],
+  "/manager/approvals": ["Trưởng phòng", "Duyệt cấp vốn dự án"],
   "/manager/projects": ["Manager", "Dự án"],
   "/manager/department": ["Manager", "Phòng ban"],
   "/accountant/disbursements": ["Kế toán", "Giải ngân"],
@@ -30,12 +31,14 @@ const BREADCRUMB_MAP: Record<string, string[]> = {
   "/accountant/payslips": ["Kế toán", "Phiếu lương"],
   "/data-exchange": ["IFMS", "Báo cáo & xuất Excel"],
   "/accountant/ledger": ["Kế toán", "Sổ cái"],
+  "/accountant/ledger/periods": ["Kế toán", "Sổ cái", "Kỳ kế toán"],
+  "/accountant/ledger/accounts": ["Kế toán", "Sổ cái", "Sổ theo tài khoản"],
   "/accountant/withdrawals": ["Kế toán", "Rút tiền"],
   "/accountant/system-fund": ["Kế toán", "Quỹ hệ thống"],
   "/admin/users": ["Quản trị", "Nhân sự"],
   "/admin/departments": ["Quản trị", "Phòng ban"],
   "/admin/settings": ["Quản trị", "Cấu hình"],
-  "/admin/audit-logs": ["Quản trị", "Nhật ký hệ thống"],
+  "/admin/audit-logs": ["Quản trị", "Nhật ký kiểm toán"],
   "/admin/roles": ["Quản trị", "Phân quyền"],
   "/admin/system-fund": ["Quản trị", "Quỹ hệ thống"],
   "/cfo/approvals": ["CFO", "Duyệt ngân sách"],
@@ -54,6 +57,14 @@ const ROLE_LABELS: Partial<Record<RoleName, string>> = {
 
 function getBreadcrumbs(pathname: string): string[] {
   if (BREADCRUMB_MAP[pathname]) return BREADCRUMB_MAP[pathname];
+
+  const ledgerDetails = [
+    [/^\/accountant\/ledger\/journals\/\d+$/, "Chi tiết bút toán"],
+    [/^\/accountant\/ledger\/sources\/requests\/\d+$/, "Hồ sơ nguồn"],
+    [/^\/accountant\/ledger\/\d+$/, "Chi tiết giao dịch"],
+  ] as const;
+  const ledgerDetail = ledgerDetails.find(([route]) => route.test(pathname));
+  if (ledgerDetail) return [...BREADCRUMB_MAP["/accountant/ledger"], ledgerDetail[1]];
 
   const exactParent = Object.keys(BREADCRUMB_MAP)
     .filter((path) => pathname.startsWith(`${path}/`))
@@ -153,7 +164,7 @@ export function Header({ unreadCount, onOpenNavigation }: { unreadCount: number;
               <span className="truncate">{sectionLabel}</span>
             </div>
             <div className="flex min-w-0 items-center gap-3">
-              <h1 className="truncate text-xl font-bold text-slate-950 sm:text-2xl">{pageTitle}</h1>
+              <h1 className="break-words text-base font-bold leading-tight text-slate-950 sm:text-2xl">{pageTitle}</h1>
               <div className="hidden rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 md:block">
                 {roleLabel}
               </div>

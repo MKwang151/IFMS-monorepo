@@ -157,6 +157,7 @@ export interface RequestSummaryResponse {
 /** GET /requests/my-advance-balances — một khoản tạm ứng chưa hoàn */
 export interface AdvanceBalanceItem {
   id: number;
+  requestId?: number;
   requestCode: string;
   projectName: string | null;
   disbursedDate: string | null;

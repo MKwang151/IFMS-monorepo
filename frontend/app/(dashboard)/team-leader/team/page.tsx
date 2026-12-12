@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
@@ -59,16 +59,20 @@ export default function TLTeamPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, retry] = useState(0);
 
   const [selectedMember, setSelectedMember] = useState<TLTeamMemberDetailResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [showDetail, setShowDetail] = useState(false);
 
   const [searchInput, setSearchInput] = useState(search);
-
-  useEffect(() => {
+  const [previousSearch, setPreviousSearch] = useState(search);
+  const searchField = useRef<HTMLInputElement>(null);
+  if (previousSearch !== search) {
+    setPreviousSearch(search);
     setSearchInput(search);
-  }, [search]);
+  }
 
   const pushWithParams = useCallback(
     (params: URLSearchParams) => {
@@ -114,6 +118,7 @@ export default function TLTeamPage() {
     let cancelled = false;
     const loadMembers = async () => {
       setLoading(true);
+      setLoadError("");
       try {
         const query = new URLSearchParams();
         if (search.trim()) query.set("search", search.trim());
@@ -131,8 +136,7 @@ export default function TLTeamPage() {
         setMembers([]);
         setTotal(0);
         setTotalPages(1);
-        if (err instanceof ApiError) toast.error(err.apiMessage);
-        else toast.error("Không thể tải danh sách thành viên.");
+        setLoadError(err instanceof ApiError ? err.apiMessage : "Không thể tải danh sách thành viên.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -141,7 +145,7 @@ export default function TLTeamPage() {
     return () => {
       cancelled = true;
     };
-  }, [goToPage, page, projectFilter, search, toast]);
+  }, [attempt, goToPage, page, projectFilter, search]);
 
   const projectOptions = useMemo(() => {
     const map = new Map<number, string>();
@@ -151,6 +155,11 @@ export default function TLTeamPage() {
     return [...map.entries()].map(([id, label]) => ({ id, label }));
   }, [members]);
   const filtered = Boolean(search || projectFilter);
+  function clearSearch() {
+    setSearchInput("");
+    updateParam(search ? "search" : "projectId", undefined);
+    searchField.current?.focus();
+  }
   const debtMembers = members.filter((member) => member.debtBalance > 0).length;
   const pendingRequests = members.reduce((sum, member) => sum + member.pendingRequestsCount, 0);
   const projectCount = projectOptions.length;
@@ -208,16 +217,10 @@ export default function TLTeamPage() {
           {filtered && (
             <button
               type="button"
-              onClick={() => {
-                const params = new URLSearchParams(searchParamsString);
-                params.delete("search");
-                params.delete("projectId");
-                params.delete("page");
-                pushWithParams(params);
-              }}
-              className="rounded-xl bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-700 transition hover:bg-violet-100"
+              onClick={clearSearch}
+              className="min-h-11 rounded-xl bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-700 motion-safe:transition-colors hover:bg-violet-100 focus-visible:outline-2"
             >
-              Xóa bộ lọc
+              {search ? "Xóa tìm kiếm" : "Bỏ lọc dự án"}
             </button>
           )}
         </div>
@@ -228,25 +231,31 @@ export default function TLTeamPage() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M21 21l-4.35-4.35m1.6-5.65a7.25 7.25 0 11-14.5 0 7.25 7.25 0 0114.5 0z" />
             </svg>
             <input
+              ref={searchField}
+              aria-label="Tìm thành viên theo tên, mã hoặc email"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Tìm theo tên, mã, email..."
               className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-violet-300 focus:bg-white focus:ring-4 focus:ring-violet-500/10"
             />
           </div>
-        <select value={projectFilter} onChange={(e) => updateParam("projectId", e.target.value || undefined)} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-violet-300 focus:ring-4 focus:ring-violet-500/10">
+        <select aria-label="Lọc thành viên theo dự án" value={projectFilter} onChange={(e) => updateParam("projectId", e.target.value || undefined)} className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-violet-300 focus:ring-4 focus:ring-violet-500/10">
           <option value="">Tất cả dự án</option>
+          {projectFilter && !projectOptions.some((option) => String(option.id) === projectFilter) && <option value={projectFilter}>Dự án #{projectFilter}</option>}
           {projectOptions.map((opt) => (
             <option key={opt.id} value={String(opt.id)}>{opt.label}</option>
           ))}
         </select>
         </div>
+        <p role="status" className="mt-3 text-sm text-slate-600">{loading ? "Đang tìm thành viên…" : loadError ? "" : `${total.toLocaleString("vi-VN")} thành viên${search ? ` khớp “${search}”` : " trong phạm vi dự án phụ trách"}`}</p>
       </section>
 
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {[...Array(6)].map((_, idx) => <div key={idx} className="h-48 animate-pulse rounded-3xl bg-white" />)}
+          {[...Array(6)].map((_, idx) => <div key={idx} className="h-48 rounded-3xl bg-white motion-safe:animate-pulse" />)}
         </div>
+      ) : loadError ? (
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">{loadError} <button type="button" onClick={() => retry((value) => value + 1)} className="min-h-11 px-2 font-semibold underline">Thử lại</button></div>
       ) : members.length === 0 ? (
         <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-sm">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
@@ -254,13 +263,13 @@ export default function TLTeamPage() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 20h5v-2a3 3 0 00-5.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20h10M12 7a3 3 0 110 6 3 3 0 010-6z" />
             </svg>
           </div>
-          <h3 className="mt-4 text-base font-bold text-slate-900">Không có thành viên phù hợp</h3>
-          <p className="mt-1 text-sm text-slate-500">Thử thay đổi từ khóa hoặc bộ lọc dự án.</p>
+          <h3 className="mt-4 text-base font-bold text-slate-900">{filtered ? "Không có thành viên phù hợp" : "Chưa có thành viên thuộc dự án phụ trách"}</h3>
+          {filtered && <button type="button" onClick={clearSearch} className="mt-2 min-h-11 px-3 text-sm font-semibold text-violet-800 hover:underline focus-visible:outline-2">{search ? "Xóa từ khóa để xem lại" : "Xem tất cả dự án"}</button>}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {members.map((m) => (
-            <button key={m.id} type="button" onClick={() => loadMemberDetail(m.id)} className="rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-lg hover:shadow-violet-900/10">
+            <button key={m.id} type="button" onClick={() => loadMemberDetail(m.id)} className="rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm motion-safe:transition-colors hover:border-violet-200 hover:bg-violet-50/40 focus-visible:outline-2 focus-visible:outline-violet-700">
               <div className="flex items-center gap-3">
                 <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${avatarColor(m.id)} text-sm font-bold text-white shadow-sm`}>{initials(m.fullName)}</div>
                 <div className="min-w-0">

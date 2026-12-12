@@ -377,7 +377,7 @@ function getNavGroups(role: RoleName | undefined): NavGroup[] {
           label: "Manager",
           items: [
             {
-              label: "Duyệt nạp quỹ DA",
+              label: "Duyệt cấp vốn dự án",
               href: "/manager/approvals",
               icon: icons.approvals,
             },

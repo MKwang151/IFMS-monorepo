@@ -82,6 +82,7 @@ export interface CfoDashboardResponse {
   companyFundBalance: number;
   fundHealth: "HEALTHY" | "LOW" | "CRITICAL";
   pendingApprovalsCount: number;
+  pendingApprovalsAmount?: number | null;
   monthlyApprovedAmount: number;
   monthlyRejectedCount: number;
   recentApprovals: {

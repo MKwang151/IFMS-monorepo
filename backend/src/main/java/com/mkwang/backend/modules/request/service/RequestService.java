@@ -115,7 +115,7 @@ public interface RequestService {
 
     long countDeptEmployeesWithDebt(Long deptId);
 
-    long countPendingDeptTopup();
+    com.mkwang.backend.modules.request.repository.RequestRepository.PendingDepartmentTopupTotals getPendingDeptTopupTotals();
 
     BigDecimal sumMonthlyApprovedDeptTopup(int year, int month);
 

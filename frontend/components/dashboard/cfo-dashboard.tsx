@@ -4,14 +4,24 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { ApiError, api } from "@/lib/api-client";
-import { formatCurrency, formatRelativeTime, getFundHealthStyle } from "@/lib/format";
+import { formatExactCurrency, formatRelativeTime, getFundHealthStyle } from "@/lib/format";
 import {
   AdminApprovalListItem,
   CfoDashboardResponse,
   CompanyFundResponse,
   PaginatedResponse,
+  RequestStatus,
 } from "@/types";
 
+const pendingApprovalsPath = "/cfo/approvals?tab=pending";
+const statusLabels: Partial<Record<RequestStatus, string>> = {
+  [RequestStatus.PENDING]: "Chờ duyệt",
+  [RequestStatus.PAID]: "Đã cấp vốn",
+  [RequestStatus.REJECTED]: "Đã từ chối",
+  [RequestStatus.CANCELLED]: "Đã hủy",
+  [RequestStatus.REVERSED]: "Đã đảo",
+  [RequestStatus.APPROVED_BY_CFO]: "Đã duyệt",
+};
 
 function StatCard({
   title,
@@ -22,26 +32,24 @@ function StatCard({
 }: {
   title: string;
   value: string;
-  href: string;
+  href?: string;
   accent: string;
   icon: React.ReactNode;
 }) {
-  return (
-    <Link
-      href={href}
-      className="rounded-3xl border border-slate-200 bg-white shadow-sm p-4 hover:bg-blue-50 hover:border-slate-300 transition-all"
-    >
+  const content = (
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs text-slate-500">{title}</p>
-          <p className={`text-3xl font-bold mt-1 ${accent}`}>{value}</p>
+          <p className={`mt-1 break-words text-2xl font-bold tabular-nums sm:text-3xl ${accent}`}>{value}</p>
         </div>
         <span className="w-9 h-9 rounded-2xl border border-slate-200 bg-white text-slate-600 flex items-center justify-center">
           {icon}
         </span>
       </div>
-    </Link>
   );
+  const card = "rounded-3xl border border-slate-200 bg-white p-4 shadow-sm";
+  return href ? <Link href={href} className={`${card} hover:bg-blue-50 motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-blue-700`}>{content}</Link>
+    : <div className={card}>{content}</div>;
 }
 
 function QuickLink({ href, label }: { href: string; label: string }) {
@@ -176,7 +184,7 @@ export function CfoDashboard() {
           <div className="relative max-w-3xl">
             <p className="text-xs font-semibold uppercase tracking-[0.24em] text-blue-100">IFMS workspace</p>
             <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">CFO dashboard</h1>
-            <p className="mt-3 text-sm leading-6 text-blue-100">Review system fund health, department budget approvals and executive finance indicators.</p>
+            <p className="mt-3 text-sm leading-6 text-blue-100">Theo dõi quỹ hệ thống và yêu cầu cấp ngân sách phòng ban.</p>
           </div>
         </div>
       </section>
@@ -210,7 +218,7 @@ export function CfoDashboard() {
           <>
             <StatCard
               title="Số dư quỹ hệ thống"
-              value={formatCurrency(dashboard?.companyFundBalance ?? 0)}
+              value={formatExactCurrency(dashboard?.companyFundBalance ?? 0)}
               href="/cfo/system-fund"
               accent="text-amber-700"
               icon={
@@ -231,9 +239,9 @@ export function CfoDashboard() {
             />
 
             <StatCard
-              title="Chờ duyệt cap quota"
+              title="Yêu cầu cấp vốn phòng ban chờ duyệt"
               value={String(dashboard?.pendingApprovalsCount ?? 0)}
-              href="/cfo/approvals"
+              href={pendingApprovalsPath}
               accent="text-rose-700"
               icon={
                 <svg
@@ -253,9 +261,17 @@ export function CfoDashboard() {
             />
 
             <StatCard
-              title={isDegraded ? "Đã duyệt tháng này (dữ liệu tạm thời)" : "Đã duyệt tháng này"}
-              value={isDegraded ? "—" : formatCurrency(dashboard?.monthlyApprovedAmount ?? 0)}
-              href="/cfo/approvals"
+              title="Số tiền cấp vốn phòng ban đang chờ"
+              value={dashboard?.pendingApprovalsAmount == null ? "—" : formatExactCurrency(dashboard.pendingApprovalsAmount)}
+              href={pendingApprovalsPath}
+              accent="text-amber-800"
+              icon={<svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2m5-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>}
+            />
+
+            <StatCard
+              title="Đã cấp trong tháng"
+              value={isDegraded ? "—" : formatExactCurrency(dashboard?.monthlyApprovedAmount ?? 0)}
+              href="/cfo/approvals?tab=approved"
               accent="text-emerald-700"
               icon={
                 <svg
@@ -277,7 +293,6 @@ export function CfoDashboard() {
             <StatCard
               title={isDegraded ? "Từ chối tháng này (dữ liệu tạm thời)" : "Từ chối tháng này"}
               value={isDegraded ? "—" : String(dashboard?.monthlyRejectedCount ?? 0)}
-              href="/cfo/approvals"
               accent="text-slate-600"
               icon={
                 <svg
@@ -305,13 +320,13 @@ export function CfoDashboard() {
         <div className="lg:col-span-2 rounded-3xl border border-slate-200 bg-white shadow-sm p-4 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-slate-900">
-              Yêu cầu chờ duyệt
+              {isDegraded ? "Yêu cầu chờ duyệt gần đây" : "Yêu cầu cấp vốn phòng ban gần đây"}
             </h2>
             <Link
-              href="/cfo/approvals"
-              className="text-sm text-blue-700 hover:text-blue-600"
+              href={pendingApprovalsPath}
+              className="shrink-0 text-sm text-blue-700 hover:underline focus-visible:outline-2"
             >
-              Xem tất cả →
+              Xem hàng chờ
             </Link>
           </div>
 
@@ -326,7 +341,7 @@ export function CfoDashboard() {
             </div>
           ) : (dashboard?.recentApprovals.length ?? 0) === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-blue-50/60 p-8 text-center text-sm text-slate-500">
-              Không có yêu cầu nào đang chờ duyệt.
+              Chưa có yêu cầu trong danh sách này.
             </div>
           ) : (
             <div className="space-y-3">
@@ -334,7 +349,7 @@ export function CfoDashboard() {
                 <Link
                   key={item.id}
                   href={`/cfo/approvals/${item.id}`}
-                  className="block rounded-2xl border border-slate-200 bg-white p-3 hover:bg-blue-50/80 hover:border-slate-300 transition-all"
+                  className="block rounded-2xl border border-slate-200 bg-white p-3 hover:bg-blue-50 motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-blue-700"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -345,12 +360,12 @@ export function CfoDashboard() {
                         {item.departmentName}
                       </p>
                     </div>
-                    <span className="shrink-0 text-sm font-semibold text-amber-700">
-                      {formatCurrency(item.amount)}
+                    <span className="text-right text-sm font-semibold tabular-nums text-slate-800">
+                      {formatExactCurrency(item.amount)} <span className="block text-xs font-normal text-slate-600">Đề xuất</span>
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 mt-2">
-                    {formatRelativeTime(item.createdAt)}
+                    {statusLabels[item.status as RequestStatus] ?? item.status} · {formatRelativeTime(item.createdAt)}
                   </p>
                 </Link>
               ))}
@@ -375,7 +390,7 @@ export function CfoDashboard() {
                   {health.label}
                 </p>
                 <p className="text-lg font-bold text-slate-900">
-                  {formatCurrency(dashboard?.companyFundBalance ?? 0)}
+                  {formatExactCurrency(dashboard?.companyFundBalance ?? 0)}
                 </p>
                 <p className="text-xs text-slate-500">Số dư COMPANY_FUND</p>
               </div>
@@ -410,7 +425,7 @@ export function CfoDashboard() {
       <div className="rounded-3xl border border-slate-200 bg-white shadow-sm p-4">
         <h2 className="text-lg font-semibold text-slate-900">Truy cập nhanh</h2>
         <div className="mt-3 flex flex-wrap gap-3">
-          <QuickLink href="/cfo/approvals" label="Duyệt cap quota" />
+          <QuickLink href={pendingApprovalsPath} label="Duyệt cấp vốn phòng ban" />
           <QuickLink href="/cfo/system-fund" label="Quỹ hệ thống" />
         </div>
       </div>

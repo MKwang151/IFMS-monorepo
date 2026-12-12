@@ -1,9 +1,10 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { formatCurrency } from "../../lib/format";
+import { formatCurrency, formatExactCurrency } from "../../lib/format";
 
 const authFile = process.env.IFMS_LIVE_AUTH_FILE;
+const liveApi = process.env.IFMS_LIVE_API_BASE ?? "http://127.0.0.1:8080/api/v1";
 test.skip(!authFile, "Requires the isolated local IFMS role fixtures");
 type Role = "CFO" | "MANAGER" | "TEAM_LEADER" | "ACCOUNTANT" | "EMPLOYEE";
 type Session = { accessToken: string; refreshToken: string; user: { id: number; email: string } };
@@ -17,7 +18,7 @@ function session(role: Role): Session {
 }
 
 async function api<T>(role: Role, path: string, method = "GET", body?: object): Promise<T> {
-  const response = await fetch("http://127.0.0.1:8080/api/v1" + path, { method,
+  const response = await fetch(liveApi + path, { method,
     headers: { Authorization: "Bearer " + session(role).accessToken, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -63,10 +64,10 @@ async function createProject() {
   return project;
 }
 
-async function decide(page: Page, route: string, request: Claim, comment: string, approved?: number) {
+async function decide(page: Page, route: string, request: Claim, comment: string, approved?: number, alreadyOnDetail = false) {
   const approving = approved !== undefined;
   const path = `${route}/${request.id}`;
-  await page.goto(path);
+  if (!alreadyOnDetail) await page.goto(path);
   await expect(page.getByText(request.requestCode, { exact: true }).first()).toBeVisible();
   const action = approving ? "Duyệt" : route.includes("disbursements") ? "Từ chối giải ngân" : "Từ chối";
   await page.getByRole("button", { name: action, exact: true }).click();
@@ -88,6 +89,57 @@ async function decide(page: Page, route: string, request: Claim, comment: string
   const response = await submitted;
   expect(response.ok(), await response.text()).toBeTruthy();
 }
+
+test("CFO pending KPI sums every page and updates after a partial approval", async ({ browser, baseURL }, info) => {
+  const cfo = await browserFor(browser, baseURL!, "CFO");
+  const route = "/cfo/approvals";
+  const totals = () => api<{ pendingApprovalsCount: number; pendingApprovalsAmount: number; monthlyApprovedAmount: number }>("CFO", "/dashboard/cfo");
+  const pendingPage = (page: number) => api<{ items: Claim[]; total: number; totalPages: number }>("CFO", `${route}?status=PENDING&page=${page}&size=10`);
+  const created: Claim[] = [];
+  let approvedId: number | undefined;
+  try {
+    const before = await totals();
+    for (let index = 0; index < 11; index++) {
+      created.push(await claim("MANAGER", "DEPARTMENT_TOPUP", 1000.25 + index));
+    }
+    const firstPage = await pendingPage(0);
+    expect(firstPage.totalPages).toBeGreaterThan(1);
+    const all = [...firstPage.items];
+    for (let page = 1; page < firstPage.totalPages; page++) all.push(...(await pendingPage(page)).items);
+    expect(all).toHaveLength(firstPage.total);
+    const pendingAmount = all.reduce((sum, item) => sum + item.amount, 0);
+    const filled = await totals();
+    expect(filled).toMatchObject({ pendingApprovalsCount: before.pendingApprovalsCount + created.length, pendingApprovalsAmount: pendingAmount });
+    expect(filled.pendingApprovalsAmount).toBeGreaterThan(firstPage.items.reduce((sum, item) => sum + item.amount, 0));
+    await cfo.goto("/dashboard");
+    const pendingKpi = cfo.getByRole("link", { name: /Số tiền cấp vốn phòng ban đang chờ/ });
+    await expect(pendingKpi).toContainText(formatExactCurrency(pendingAmount));
+    await pendingKpi.click();
+    await expect(cfo).toHaveURL(url => url.pathname === route && url.searchParams.get("tab") === "pending");
+    const target = created.at(-1)!;
+    const filtered = cfo.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/v1" + route && url.searchParams.get("search") === target.requestCode && response.ok();
+    });
+    await cfo.getByRole("textbox", { name: "Tìm yêu cầu cần duyệt" }).fill(target.requestCode);
+    await filtered;
+    const card = cfo.getByRole("link", { name: new RegExp(target.requestCode) });
+    await card.click();
+    await expect(cfo).toHaveURL(url => url.pathname === `${route}/${target.id}`);
+    await decide(cfo, route, target, "Duyệt một phần để kiểm tổng hàng chờ", 700, true);
+    approvedId = target.id;
+    await expect(cfo).toHaveURL(url => url.pathname === route && url.searchParams.get("search") === target.requestCode);
+    await expect(cfo.getByText("Số tiền đang chờ · tất cả phòng ban", { exact: true }).locator("..")).toContainText(formatExactCurrency(pendingAmount - target.amount));
+    const after = await totals();
+    expect(after).toMatchObject({ pendingApprovalsCount: all.length - 1, pendingApprovalsAmount: pendingAmount - target.amount, monthlyApprovedAmount: before.monthlyApprovedAmount + 700 });
+    await info.attach("cfo-pending-total.json", { contentType: "application/json", body: JSON.stringify({ before, filled, after, pages: firstPage.totalPages, approvedRequest: target.requestCode, requested: target.amount, approved: 700 }) });
+  } finally {
+    for (const record of created) {
+      if (record.id !== approvedId && (await api<Claim>("MANAGER", `/requests/${record.id}`)).status === "PENDING") await api("MANAGER", `/requests/${record.id}`, "DELETE");
+    }
+    await cfo.close();
+  }
+});
 
 async function verifyOrigin(page: Page, role: Role, request: Claim, reason: string, approved?: number) {
   const saved = await api<Claim>(role, `/requests/${request.id}`);
@@ -178,7 +230,7 @@ test("Browser funding from the Manager dashboard and Leader project preserves bo
     expect(cfoTotals).toMatchObject({companyFundBalance:fundBefore-700,monthlyApprovedAmount:monthlyBefore+700});
     const accountingTotals = await api<{systemFundBalance:number}>("ACCOUNTANT","/dashboard/accountant");
     expect(accountingTotals.systemFundBalance).toBe(fundBefore-700);
-    for (const [page,label,amount] of [[cfo,"Đã duyệt tháng này",monthlyBefore+700],
+    for (const [page,label,amount] of [[cfo,"Đã cấp trong tháng",monthlyBefore+700],
       [manager,"Số dư ví PB",deptBefore+400],[accountant,"System Fund",fundBefore-700]] as const) {
       await page.goto("/dashboard");
       await expect(page.getByText(label,{exact:true}).locator("..")).toContainText(formatCurrency(amount));

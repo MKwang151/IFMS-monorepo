@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState, useRef } from "react"
 import { ReferencePicker } from "@/components/accounting/reference-picker";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useRouter } from "next/navigation";
+import { rememberListAnchor, useListReturnFocus } from "@/lib/use-list-return-focus";
 import { ApiError, api } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
 import { formatExactCurrency as formatCurrency, formatDateTime } from "@/lib/format";
@@ -157,7 +158,7 @@ export default function AccountantLedgerPage() {
       : tab === "journal" ? { event, from, to, employeeId: journalEmployeeId, projectId: journalProjectId, requestId: journalRequestId }
       : { search };
     Object.entries(activeFilters).forEach(([key, value]) => { if (value) params.set(key, value); });
-    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${params}`);
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${params}${window.location.hash}`);
   }, [ready, tab, page, search, type, status, referenceType, event, from, to, journalEmployeeId, journalProjectId, journalRequestId]);
   const [walletSummary, setWalletSummary] = useState<LedgerSummaryResponse | null>(null);
   const [walletRows, setWalletRows] = useState<AccountantWalletTransactionResponse[]>([]);
@@ -267,20 +268,32 @@ export default function AccountantLedgerPage() {
     }
   }, [toast,page,search]);
 
+  const invalidatePendingLoad = useCallback(() => { requestEpoch.current++; }, []);
+
   useEffect(() => {
     if (!ready) return;
     if (tab === "wallet") void loadWallet();
     if (tab === "journal") void loadJournals();
     if (tab === "advances") void loadAdvances();
     if (tab === "budget") void loadBudgetExposure();
-    return () => { requestEpoch.current++; };
-  }, [ready, reload, tab, loadWallet, loadJournals, loadAdvances, loadBudgetExposure]);
+    return invalidatePendingLoad;
+  }, [ready, reload, tab, loadWallet, loadJournals, loadAdvances, loadBudgetExposure, invalidatePendingLoad]);
 
   const setTabAndReset = (next: LedgerTab) => {
     setPage(1);
     setTab(next);
   };
-  const openDetail = (path: string) => router.push(withLedgerReturnTo(path, `${window.location.pathname}${window.location.search}`));
+  const openDetail = (path: string, anchor?: string) => {
+    if (anchor) rememberListAnchor(anchor);
+    router.push(withLedgerReturnTo(path, `${window.location.pathname}${window.location.search}${window.location.hash}`));
+  };
+  useListReturnFocus(ready && !loading, "ledger-list");
+  const hasJournalFilters = Boolean(event || from || to || journalEmployeeId || journalProjectId || journalRequestId);
+  const clearJournalFilters = () => {
+    setEvent(""); setFrom(""); setTo("");
+    setJournalEmployeeId(""); setJournalProjectId(""); setJournalRequestId("");
+    setPage(1);
+  };
   const totalDebit = useMemo(() => journalRows.reduce((sum, row) => sum + row.totalAmount, 0), [journalRows]);
   const balancedCount = useMemo(() => journalRows.filter((row) => row.balanced).length, [journalRows]);
   const totalOutstanding = useMemo(() => advanceRows.reduce((sum, row) => sum + row.totalRemaining, 0), [advanceRows]);
@@ -293,7 +306,7 @@ export default function AccountantLedgerPage() {
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-blue-100">Kế toán · tra cứu tài chính</p>
-            <h1 className="mt-2 text-3xl font-bold">Sổ cái</h1>
+            <h1 id="ledger-list" tabIndex={-1} className="mt-2 text-3xl font-bold">Sổ cái</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100">Theo dõi tiền thực tế qua ví, bút toán theo tài khoản và số tạm ứng còn phải quyết toán.</p>
           </div>
           <div className="rounded-2xl border border-white/20 bg-white/10 px-5 py-3 sm:min-w-44">
@@ -331,7 +344,7 @@ export default function AccountantLedgerPage() {
         onFilter={() => setPage(1)}
       />}
 
-      {loadError && <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800"><p>{loadError}</p><button onClick={() => setReload(value => value + 1)} className="shrink-0 rounded-lg border border-rose-300 bg-white px-4 py-2 font-semibold">Thử lại</button></div>}
+      {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800"><p>{loadError}</p><button type="button" onClick={() => setReload(value => value + 1)} className="min-h-11 shrink-0 rounded-lg border border-rose-300 bg-white px-4 py-2 font-semibold hover:bg-rose-100 focus-visible:outline-2">Thử lại</button></div>}
       {!loadError && tab === "wallet" && <>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard label="Giao dịch trong kết quả" value={String(total)} note="Mỗi dòng là một giao dịch; các ví liên quan nằm trong chi tiết." tone="blue" />
@@ -341,9 +354,9 @@ export default function AccountantLedgerPage() {
         </div>
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <SectionHeading title="Danh sách giao dịch ví" subtitle="Một dòng cho một giao dịch. Các ví bị tác động được gom trong cùng dòng để dễ lần theo." badge={`${total} giao dịch`} />
-          <div className="overflow-x-auto">
+          <div role="region" aria-label="Bảng giao dịch ví" tabIndex={0} className="max-h-[65vh] overflow-auto focus-visible:outline-2 focus-visible:outline-blue-700">
             <table className="w-full min-w-[1050px] text-left">
-              <thead className="bg-emerald-50/80 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+              <thead className="sticky top-0 z-10 bg-emerald-50 text-[10px] font-bold uppercase tracking-wider text-slate-600">
                 <tr><th className="px-5 py-3">Mã giao dịch</th><th className="px-5 py-3">Nghiệp vụ</th><th className="px-5 py-3">Ví liên quan</th><th className="px-5 py-3 text-right">Số tiền</th><th className="px-5 py-3">Trạng thái</th><th className="px-5 py-3">Thời gian</th><th className="px-5 py-3 text-right">Thao tác</th></tr>
               </thead>
               <tbody>
@@ -355,7 +368,7 @@ export default function AccountantLedgerPage() {
                     <td className="px-5 py-4 text-right text-sm font-bold text-slate-900">{formatCurrency(row.amount)}</td>
                     <td className="px-5 py-4"><StatusBadge variant={row.status === "SUCCESS" ? "emerald" : row.status === "PENDING" ? "amber" : row.status === "FAILED" ? "rose" : "slate"} label={statusLabel(row.status)} /></td>
                     <td className="px-5 py-4 whitespace-nowrap text-xs text-slate-600">{formatDateTime(row.timestamp)}</td>
-                    <td className="px-5 py-4 text-right"><button type="button" onClick={() => openDetail(`/accountant/ledger/${row.id}`)} className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100">Xem chi tiết <span aria-hidden="true">→</span></button></td>
+                    <td className="px-5 py-4 text-right"><button type="button" data-return-anchor={`wallet-${row.id}`} onClick={() => openDetail(`/accountant/ledger/${row.id}`, `wallet-${row.id}`)} className="min-h-11 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-800 motion-safe:transition-colors hover:bg-emerald-100 focus-visible:outline-2">Xem chi tiết <span aria-hidden="true">→</span></button></td>
                   </tr>
                 ))}
               </tbody>
@@ -373,18 +386,32 @@ export default function AccountantLedgerPage() {
         </div>
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <SectionHeading title="Danh sách bút toán kế toán" subtitle="Bút toán ghi nhận nghiệp vụ vào các tài khoản kế toán; đây không phải danh sách từng lần ví tăng hoặc giảm." badge={`${total} bút toán`} />
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left">
-              <thead className="bg-blue-50/70 text-[10px] font-bold uppercase tracking-wider text-slate-500"><tr><th className="px-5 py-3">Mã và ngày ghi sổ</th><th className="px-5 py-3">Nghiệp vụ · nguồn</th><th className="px-5 py-3">Nhân viên / dự án</th><th className="px-5 py-3 text-right">Giá trị ghi nhận</th><th className="px-5 py-3 text-center">Cân bằng</th><th className="px-5 py-3 text-right">Thao tác</th></tr></thead>
+          <div role="region" aria-label="Bảng bút toán kế toán" tabIndex={0} className="max-h-[65vh] overflow-auto focus-visible:outline-2 focus-visible:outline-blue-700">
+            <table className="w-full border-separate border-spacing-0 text-left">
+              <thead className="sticky top-0 z-10 bg-blue-50 text-xs font-semibold text-slate-700">
+                <tr><th scope="col" className="px-3 py-3 lg:px-5">Mã và ngày ghi sổ</th><th scope="col" className="hidden px-5 py-3 lg:table-cell">Nghiệp vụ · nguồn</th><th scope="col" className="hidden px-5 py-3 xl:table-cell">Nhân viên / dự án</th><th scope="col" className="px-3 py-3 text-right lg:px-5">Giá trị ghi nhận</th><th scope="col" className="hidden px-5 py-3 text-center lg:table-cell">Cân bằng</th><th scope="col" className="hidden px-5 py-3 text-right lg:table-cell">Thao tác</th></tr>
+              </thead>
               <tbody>
-                {loading ? <LoadingRow columns={6} /> : journalRows.length === 0 ? <EmptyRow columns={6} text="Chưa có bút toán kế toán khớp với bộ lọc." /> : journalRows.map((row) => (
-                  <tr key={row.id} className="border-t border-slate-100 transition hover:bg-blue-50/50">
-                    <td className="px-5 py-4"><span className="font-mono text-xs font-semibold text-blue-700">{row.journalCode}</span><p className="mt-1 text-xs text-slate-500">{row.postingDate} · kỳ {row.postingPeriod}</p><p className="mt-1 text-[11px] text-slate-400">Tạo bởi {row.createdByName || "Dữ liệu cũ"}</p></td>
-                    <td className="px-5 py-4"><span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${typeColor(row.eventType)}`}>{eventLabels[row.eventType]}</span><p className="mt-1 max-w-72 truncate text-xs text-slate-500">{row.description}</p></td>
-                    <td className="px-5 py-4 text-xs text-slate-600">{row.employeeName || "—"}<p className="mt-1 text-slate-400">{row.projectName || "Không gắn dự án"}</p></td>
-                    <td className="px-5 py-4 text-right text-sm font-bold text-slate-900">{formatCurrency(row.totalAmount)}</td>
-                    <td className="px-5 py-4 text-center"><BalanceBadge balanced={row.balanced} /></td>
-                    <td className="px-5 py-4 text-right"><button type="button" onClick={() => openDetail(`/accountant/ledger/journals/${row.id}`)} className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-800 transition hover:bg-blue-100">Mở bút toán <span aria-hidden="true">→</span></button></td>
+                {loading ? <LoadingRow columns={6} /> : journalRows.length === 0 ? (
+                  <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-600">
+                    Chưa có bút toán kế toán khớp với bộ lọc.
+                    {hasJournalFilters && <button type="button" onClick={clearJournalFilters} className="mx-auto mt-2 block min-h-11 rounded-lg px-3 font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2">Xóa bộ lọc</button>}
+                  </td></tr>
+                ) : journalRows.map((row) => (
+                  <tr key={row.id} className="motion-safe:transition-colors hover:bg-blue-50/50 focus-within:bg-blue-50/50">
+                    <td className="border-t border-slate-100 px-3 py-3 align-top lg:px-5">
+                      <span className="block break-all font-mono text-xs font-semibold text-blue-800">{row.journalCode}</span>
+                      <p className="mt-1 text-xs text-slate-600">{row.postingDate} · kỳ {row.postingPeriod}</p>
+                      <p className="mt-1 hidden text-xs text-slate-600 lg:block">Tạo bởi {row.createdByName || "Dữ liệu cũ"}</p>
+                      <p className="mt-2 text-xs text-slate-700 lg:hidden">{eventLabels[row.eventType] ?? row.eventType}</p>
+                      {(row.employeeName || row.projectName) && <p className="mt-1 break-words text-xs text-slate-600 xl:hidden">{[row.employeeName, row.projectName].filter(Boolean).join(" · ")}</p>}
+                      <button type="button" data-return-anchor={`journal-${row.id}`} onClick={() => openDetail(`/accountant/ledger/journals/${row.id}`, `journal-${row.id}`)} className="mt-1 min-h-11 rounded-lg text-left text-xs font-bold text-blue-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 lg:hidden">Mở bút toán</button>
+                    </td>
+                    <td className="hidden border-t border-slate-100 px-5 py-3 lg:table-cell"><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${typeColor(row.eventType)}`}>{eventLabels[row.eventType] ?? row.eventType}</span><p className="mt-1 max-w-72 break-words text-xs text-slate-600">{row.description}</p></td>
+                    <td className="hidden border-t border-slate-100 px-5 py-3 text-xs text-slate-700 xl:table-cell">{row.employeeName || "—"}<p className="mt-1 text-slate-600">{row.projectName || "Không gắn dự án"}</p></td>
+                    <td className="border-t border-slate-100 px-3 py-3 text-right align-top text-sm font-bold tabular-nums text-slate-900 lg:px-5">{formatCurrency(row.totalAmount)}<div className="mt-2 lg:hidden"><BalanceBadge balanced={row.balanced} /></div></td>
+                    <td className="hidden border-t border-slate-100 px-5 py-3 text-center lg:table-cell"><BalanceBadge balanced={row.balanced} /></td>
+                    <td className="hidden border-t border-slate-100 px-5 py-3 text-right lg:table-cell"><button type="button" data-return-anchor={`journal-${row.id}`} onClick={() => openDetail(`/accountant/ledger/journals/${row.id}`, `journal-${row.id}`)} className="min-h-11 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-800 motion-safe:transition-colors hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2">Mở bút toán <span aria-hidden="true">→</span></button></td>
                   </tr>
                 ))}
               </tbody>

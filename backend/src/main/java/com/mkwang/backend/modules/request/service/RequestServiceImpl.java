@@ -384,6 +384,7 @@ public class RequestServiceImpl implements RequestService {
                 .map(ab -> {
                     Request advance = ab.getAdvanceRequest();
                     return com.mkwang.backend.modules.request.dto.response.AdvanceBalanceItem.builder()
+                            .requestId(advance.getId())
                             .id(ab.getId())
                             .requestCode(advance.getRequestCode())
                         .disbursedDate(advance.getPaidAt() == null
@@ -1508,8 +1509,8 @@ public class RequestServiceImpl implements RequestService {
 
     @Override
     @Transactional(readOnly = true)
-    public long countPendingDeptTopup() {
-        return requestRepository.countPendingDeptTopup();
+    public RequestRepository.PendingDepartmentTopupTotals getPendingDeptTopupTotals() {
+        return requestRepository.getPendingDeptTopupTotals();
     }
 
     @Override

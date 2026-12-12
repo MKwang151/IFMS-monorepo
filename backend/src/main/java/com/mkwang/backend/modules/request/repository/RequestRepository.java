@@ -223,12 +223,18 @@ public interface RequestRepository extends JpaRepository<Request, Long>, JpaSpec
             """)
     long countPendingDisbursements();
 
+    interface PendingDepartmentTopupTotals {
+        long getRequestCount();
+        java.math.BigDecimal getRequestedAmount();
+    }
+
     @Query("""
-            SELECT COUNT(r) FROM Request r
+            SELECT COUNT(r) AS requestCount, COALESCE(SUM(r.amount), 0) AS requestedAmount
+            FROM Request r
             WHERE r.type = 'DEPARTMENT_TOPUP'
               AND r.status = 'PENDING'
             """)
-    long countPendingDeptTopup();
+    PendingDepartmentTopupTotals getPendingDeptTopupTotals();
 
     // approveCfoRequest supports partial approval (approvedAmount may be less than amount), and
     // transitions PENDING straight to PAID within one @Transactional method — a request is never

@@ -59,10 +59,15 @@ async function edit(page: Page, id: number) {
   await page.getByRole("button", { name: "Sửa thông tin", exact: true }).click();
 }
 
-async function save(page: Page, id: number) {
+async function save(page: Page, id: number, confirmEmail?: string) {
   const update = page.waitForResponse(res => new URL(res.url()).pathname.endsWith(`/admin/users/${id}`)
     && res.request().method() === "PUT");
   await page.getByRole("button", { name: "Lưu cập nhật" }).click();
+  if (confirmEmail) {
+    const confirmation = page.getByRole("dialog").filter({ hasText: "Đổi vai trò của" });
+    await expect(confirmation).toContainText(confirmEmail);
+    await confirmation.getByRole("button", { name: "Xác nhận", exact: true }).click();
+  }
   expect((await update).status()).toBe(200);
   await expect(page.getByRole("button", { name: "Lưu cập nhật" })).toBeHidden();
 }
@@ -135,7 +140,7 @@ test("Admin transfers a fixture employee, assigns its role, locks and unlocks it
     await edit(page, person.id);
     await page.getByLabel("Vai trò", { exact: true }).selectOption("TEAM_LEADER");
     await page.getByLabel("Phòng ban", { exact: true }).selectOption(String(own.departmentId));
-    await save(page, person.id);
+    await save(page, person.id, person.email);
     expect(await api<User>(resource)).toMatchObject({ role: "TEAM_LEADER", departmentId: own.departmentId });
     await membership(person.departmentId!, false);
     await membership(own.departmentId!, true);

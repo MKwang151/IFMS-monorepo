@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { use, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { ApprovalDialog } from "@/components/ui/approval-dialog";
+import { safeListReturnTo } from "@/lib/list-navigation";
+import { use, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
 import {
@@ -14,7 +16,7 @@ import {
   RequestAction,
   RequestStatus,
 } from "@/types";
-import { formatCurrency, formatDateTime, parseApiDate } from "@/lib/format";
+import { formatExactCurrency, formatDateTime, parseApiDate } from "@/lib/format";
 import { CurrencyInput } from "@/components/ui/currency-input";
 
 interface PageProps {
@@ -103,6 +105,7 @@ function timelineIcon(action: RequestAction): React.ReactNode {
 export default function CfoApprovalDetailPage({ params }: PageProps) {
   const toast = useToast();
   const router = useRouter();
+  const returnTo = safeListReturnTo(useSearchParams().get("returnTo"), LIST_PATH);
   const { id } = use(params);
 
   const [request, setRequest] = useState<AdminApprovalDetailResponse | null>(null);
@@ -116,6 +119,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
   const [rejectReason, setRejectReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitInFlight = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -157,9 +161,9 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
   const deptCurrent = request?.department?.totalAvailableBalance ?? 0;
   const isPending = request?.status === RequestStatus.PENDING;
   const approvedAmountLabel = request?.approvedAmount != null
-    ? formatCurrency(request.approvedAmount)
+    ? formatExactCurrency(request.approvedAmount)
     : request?.status === RequestStatus.REJECTED || request?.status === RequestStatus.CANCELLED
-      ? formatCurrency(0) : "Chưa ghi nhận";
+      ? formatExactCurrency(0) : "Chưa ghi nhận";
 
   const maxApprovable = useMemo(() => {
     if (!request) return 0;
@@ -207,7 +211,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
   };
 
   const handleApprove = async () => {
-    if (!request) return;
+    if (!request || submitInFlight.current) return;
 
     const numericApprovedAmount = Number(approvedAmount);
     if (!Number.isFinite(numericApprovedAmount) || numericApprovedAmount <= 0) {
@@ -225,6 +229,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
       return;
     }
 
+    submitInFlight.current = true;
     setSubmitting(true);
     setActionError(null);
 
@@ -234,43 +239,45 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
     };
 
     try {
-      await api.post<AdminApproveResponse>(`/api/v1/cfo/approvals/${id}/approve`, body);
-      router.replace(`${LIST_PATH}?tab=approved`);
-      router.refresh();
+      const { data } = await api.post<AdminApproveResponse>(`/api/v1/cfo/approvals/${id}/approve`, body);
+      toast.success(`Đã duyệt ${data?.requestCode || request.requestCode}${data?.approvedAmount != null ? ` · ${formatExactCurrency(data.approvedAmount)}` : ""}.`);
+      router.replace(returnTo === LIST_PATH ? `${LIST_PATH}?tab=approved` : returnTo);
     } catch (err) {
       if (err instanceof ApiError) {
         setActionError(err.apiMessage);
       } else {
         setActionError("Không thể duyệt yêu cầu. Vui lòng thử lại.");
       }
-    } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };
 
   const handleReject = async () => {
-    if (!request) return;
+    if (!request || submitInFlight.current) return;
 
     if (rejectReason.trim().length < 10) {
       setActionError("Lý do từ chối cần ít nhất 10 ký tự.");
       return;
     }
 
+    submitInFlight.current = true;
     setSubmitting(true);
     setActionError(null);
 
     const body: AdminRejectBody = { reason: rejectReason.trim() };
 
     try {
-      await api.post<AdminRejectResponse>(`/api/v1/cfo/approvals/${id}/reject`, body);
-      router.push(LIST_PATH);
+      const { data } = await api.post<AdminRejectResponse>(`/api/v1/cfo/approvals/${id}/reject`, body);
+      toast.success(`Đã từ chối ${data?.requestCode || request.requestCode}.`);
+      router.replace(returnTo);
     } catch (err) {
       if (err instanceof ApiError) {
         setActionError(err.apiMessage);
       } else {
         setActionError("Không thể từ chối yêu cầu. Vui lòng thử lại.");
       }
-    } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };
@@ -300,7 +307,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
   if (!request) {
     return (
       <div className="space-y-4">
-        <Link href={LIST_PATH} className="inline-flex items-center gap-2 text-slate-600 hover:text-slate-900">
+        <Link href={returnTo} className="inline-flex items-center gap-2 text-slate-600 hover:text-slate-900">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 19l-7-7 7-7" />
           </svg>
@@ -328,7 +335,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
       </section>
 
       <div className="flex items-center gap-2 text-sm text-slate-500">
-        <Link href={LIST_PATH} className="hover:text-slate-900 transition-colors">
+        <Link href={returnTo} className="hover:text-slate-900 transition-colors">
           Duyệt ngân sách phòng ban
         </Link>
         <span>/</span>
@@ -357,7 +364,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
               </span>
             </div>
             <p className="text-2xl font-bold text-slate-900">
-              {formatCurrency(request.amount)}
+              {formatExactCurrency(request.amount)}
             </p>
           </div>
         </div>
@@ -371,16 +378,16 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <InfoCard
             label="Quỹ hệ thống hiện tại"
-            value={formatCurrency(systemFundBalance)}
+            value={formatExactCurrency(systemFundBalance)}
           />
           {isPending && <InfoCard
             label="Quỹ hệ thống sau phê duyệt"
-            value={formatCurrency(systemFundAfter)}
+            value={formatExactCurrency(systemFundAfter)}
             tone="text-amber-700"
           />}
           <InfoCard
             label={isPending ? "Quỹ phòng ban sau phê duyệt" : "Quỹ phòng ban hiện tại"}
-            value={formatCurrency(isPending ? deptAfter : deptCurrent)}
+            value={formatExactCurrency(isPending ? deptAfter : deptCurrent)}
             tone="text-emerald-700"
           />
         </div>
@@ -411,7 +418,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
               <InfoCard label="Mã phòng" value={request.department.code} />
               <InfoCard
                 label="Số dư ví phòng ban hiện tại"
-                value={formatCurrency(deptCurrent)}
+                value={formatExactCurrency(deptCurrent)}
               />
               <InfoCard label="Nguồn số liệu" value="Ví phòng ban" />
             </div>
@@ -491,21 +498,14 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
         <div className="rounded-3xl border border-slate-200 bg-white shadow-sm p-5 space-y-4">
           <h2 className="text-lg font-semibold text-slate-900">Tóm tắt quyết định</h2>
           <InfoCard label="Loại yêu cầu" value="Cấp ngân sách phòng ban" />
-          <InfoCard label="Số tiền yêu cầu" value={formatCurrency(request.amount)} />
-          <InfoCard label={isPending ? "Số tiền dự kiến duyệt" : "Số tiền đã duyệt"} value={isPending ? formatCurrency(previewApprovedAmount) : approvedAmountLabel} tone="text-blue-700" />
+          <InfoCard label="Số tiền yêu cầu" value={formatExactCurrency(request.amount)} />
+          <InfoCard label={isPending ? "Số tiền dự kiến duyệt" : "Số tiền đã duyệt"} value={isPending ? formatExactCurrency(previewApprovedAmount) : approvedAmountLabel} tone="text-blue-700" />
           <InfoCard label="Trạng thái hiện tại" value={statusLabel(request.status)} />
         </div>
       </div>
 
       {showApproveModal && (
-        <div className="fixed inset-0 z-50">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/70"
-            onClick={() => setShowApproveModal(false)}
-            aria-label="Đóng modal duyệt"
-          />
-          <div className="absolute inset-x-0 top-10 mx-auto w-[calc(100%-2rem)] max-w-xl rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
+        <ApprovalDialog label="Duyệt yêu cầu" busy={submitting} onClose={() => setShowApproveModal(false)}>
             <h3 className="text-xl font-bold text-slate-900">Xác nhận duyệt yêu cầu</h3>
             <p className="text-sm text-slate-500">{request.requestCode}</p>
 
@@ -519,7 +519,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
                 className="focus:ring-emerald-500/40"
               />
               <p className="text-xs text-slate-500 mt-1">
-                Tối đa theo yêu cầu: {formatCurrency(request.amount)} • Quỹ hệ thống: {formatCurrency(systemFundBalance)}
+                Tối đa theo yêu cầu: {formatExactCurrency(request.amount)} • Quỹ hệ thống: {formatExactCurrency(systemFundBalance)}
               </p>
             </div>
 
@@ -537,11 +537,11 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
             <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               <span className="font-semibold">⚠ Tự động chuyển tiền:</span>{" "}
               Sau khi duyệt, hệ thống sẽ <strong>ngay lập tức</strong> trích{" "}
-              {formatCurrency(Number(approvedAmount) || 0)} từ quỹ công ty vào quỹ phòng ban — không thể hoàn tác.
+              {formatExactCurrency(Number(approvedAmount) || 0)} từ quỹ công ty vào quỹ phòng ban — không thể hoàn tác.
             </div>
 
             {actionError && (
-              <div className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
+              <div role="alert" className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
                 {actionError}
               </div>
             )}
@@ -550,6 +550,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
               <button
                 type="button"
                 onClick={() => setShowApproveModal(false)}
+                disabled={submitting}
                 className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm"
               >
                 Hủy
@@ -560,23 +561,15 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
                 disabled={submitting || maxApprovable <= 0}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold"
               >
-                {submitting && <svg className="animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
+                {submitting && <svg className="motion-safe:animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
                 {submitting ? "Đang xử lý..." : "Xác nhận duyệt"}
               </button>
             </div>
-          </div>
-        </div>
+        </ApprovalDialog>
       )}
 
       {showRejectModal && (
-        <div className="fixed inset-0 z-50">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/70"
-            onClick={() => setShowRejectModal(false)}
-            aria-label="Đóng modal từ chối"
-          />
-          <div className="absolute inset-x-0 top-10 mx-auto w-[calc(100%-2rem)] max-w-xl rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
+        <ApprovalDialog label="Từ chối yêu cầu" busy={submitting} onClose={() => setShowRejectModal(false)}>
             <h3 className="text-xl font-bold text-slate-900">Từ chối yêu cầu — {request.requestCode}</h3>
 
             <div>
@@ -607,7 +600,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
             </div>
 
             {actionError && (
-              <div className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
+              <div role="alert" className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
                 {actionError}
               </div>
             )}
@@ -616,6 +609,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
               <button
                 type="button"
                 onClick={() => setShowRejectModal(false)}
+                disabled={submitting}
                 className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm"
               >
                 Hủy
@@ -626,12 +620,11 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
                 disabled={rejectReason.trim().length < 10 || submitting}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold"
               >
-                {submitting && <svg className="animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
+                {submitting && <svg className="motion-safe:animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
                 {submitting ? "Đang xử lý..." : "Xác nhận từ chối"}
               </button>
             </div>
-          </div>
-        </div>
+        </ApprovalDialog>
       )}
     </div>
   );

@@ -1,5 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import { listDetailHref } from "@/lib/list-navigation";
+import { rememberListAnchor, useListReturnFocus } from "@/lib/use-list-return-focus";
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
@@ -74,6 +78,7 @@ export default function ManagerApprovalsPage() {
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  const searchTimer = useRef<number | undefined>(undefined);
   const [searchInput, setSearchInput] = useState(search);
 
   const [previousSearch, setPreviousSearch] = useState(search);
@@ -132,6 +137,7 @@ export default function ManagerApprovalsPage() {
       if (trimmed === search) return;
       updateParam("search", trimmed || undefined);
     }, 300);
+    searchTimer.current = timeoutId;
 
     return () => {
       window.clearTimeout(timeoutId);
@@ -204,6 +210,8 @@ export default function ManagerApprovalsPage() {
     };
   }, [approvalStatus, page, search, attempt, goToPage]);
 
+  useListReturnFocus(!loading, "manager-approval-list");
+
   const clearSearch = () => {
     setSearchInput("");
     updateParam("search", undefined);
@@ -224,8 +232,7 @@ export default function ManagerApprovalsPage() {
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(255,255,255,0.28),_transparent_32%),radial-gradient(circle_at_bottom_left,_rgba(103,232,249,0.22),_transparent_34%)]" />
           <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-indigo-100">Manager workspace</p>
-              <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Duyệt cấp vốn dự án</h1>
+              <h1 id="manager-approval-list" tabIndex={-1} className="text-3xl font-bold tracking-tight sm:text-4xl">Duyệt cấp vốn dự án</h1>
               <p className="mt-3 max-w-xl text-sm leading-6 text-indigo-100">
                 Xử lý đề xuất cấp vốn từ Trưởng nhóm và chuyển tiền trực tiếp từ ví phòng ban sang quỹ dự án.
               </p>
@@ -316,11 +323,15 @@ export default function ManagerApprovalsPage() {
             const projectInactive = item.project.status !== ProjectStatus.ACTIVE;
 
             return (
-              <button
+              <Link
                 key={item.id}
-                type="button"
-                onClick={() => router.push(`/manager/approvals/${item.id}`)}
-                className="group w-full rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm motion-safe:transition-colors hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/10"
+                data-return-anchor={`approval-${item.id}`}
+                href={listDetailHref(`/manager/approvals/${item.id}`, pathname, searchParamsString, `approval-${item.id}`)}
+                onNavigate={() => {
+                  window.clearTimeout(searchTimer.current);
+                  rememberListAnchor(`approval-${item.id}`);
+                }}
+                className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 group w-full rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm motion-safe:transition-colors hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/10"
               >
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -386,7 +397,7 @@ export default function ManagerApprovalsPage() {
                     </p>
                   )}
                 </div>
-              </button>
+              </Link>
             );
           })}
         </div>

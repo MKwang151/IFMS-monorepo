@@ -481,14 +481,14 @@ export default function ManagerProjectsPage() {
             return (
               <div
                 key={project.id}
-                className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/10"
+                className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm motion-safe:transition-colors focus-within:border-blue-300 hover:border-blue-200"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-mono text-xs font-semibold text-blue-600">
                       {project.projectCode}
                     </p>
-                    <p className="mt-2 truncate text-base font-bold text-slate-950">
+                    <p className="mt-2 break-words text-base font-bold text-slate-950">
                       {project.name}
                     </p>
                   </div>
@@ -514,21 +514,18 @@ export default function ManagerProjectsPage() {
                       style={{ width: `${burn}%` }}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-500">
-                      {formatCurrency(project.totalSpent)} /{" "}
-                      {formatCurrency(project.totalBudget)}
-                    </span>
-                    <span className="text-emerald-700">
-                      {formatCurrency(project.availableBudget)}
-                    </span>
-                  </div>
+                  <p className="text-xs tabular-nums text-slate-600">Đã chi {formatCurrency(project.totalSpent)} / {formatCurrency(project.totalBudget)}</p>
                 </div>
+
+                <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm tabular-nums">
+                  <div><dt className="text-xs text-slate-600">Số dư ví dự án</dt><dd className="mt-1 break-words font-semibold text-slate-900">{formatCurrency(project.availableBudget)}</dd></div>
+                  <div><dt className="text-xs text-slate-600">Còn có thể cam kết</dt><dd className="mt-1 break-words font-bold text-emerald-800">{project.commitmentAvailable == null ? "Chưa ghi nhận" : formatCurrency(project.commitmentAvailable)}</dd></div>
+                </dl>
 
                 <button
                   type="button"
                   onClick={() => router.push(`/manager/projects/${project.id}`)}
-                  className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50"
+                  className="min-h-11 w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 motion-safe:transition-colors hover:border-blue-200 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-700"
                 >
                   Xem chi tiết
                 </button>

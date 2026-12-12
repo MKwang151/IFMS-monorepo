@@ -12,6 +12,7 @@ import java.time.LocalDate;
 @Builder
 public class AdvanceBalanceItem {
     private Long id;
+    private Long requestId;
     private String requestCode;
     private String projectName;
     private LocalDate disbursedDate;

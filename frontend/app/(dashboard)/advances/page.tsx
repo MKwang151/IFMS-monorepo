@@ -14,6 +14,7 @@ export default function EmployeeAdvancesPage() {
   const toast = useToast();
   const [items, setItems] = useState<AdvanceBalanceItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [selected, setSelected] = useState<AdvanceBalanceItem | null>(null);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -23,16 +24,17 @@ export default function EmployeeAdvancesPage() {
 
   const loadItems = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const response = await api.get<AdvanceBalanceItem[]>("/api/v1/requests/my-advance-balances");
       setItems(response.data ?? []);
     } catch (err) {
       setItems([]);
-      toast.error(err instanceof ApiError ? err.apiMessage : "Không tải được các khoản tạm ứng.");
+      setLoadError(err instanceof ApiError ? err.apiMessage : "Không tải được các khoản tạm ứng.");
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, []);
 
   useEffect(() => {
     void loadItems();
@@ -97,11 +99,11 @@ export default function EmployeeAdvancesPage() {
       <section className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-sm text-slate-500">Số khoản chưa hoàn tất</p>
-          <p className="mt-2 text-2xl font-bold text-slate-900">{loading ? "—" : items.length}</p>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">{loading || loadError ? "—" : items.length}</p>
         </div>
         <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-5 shadow-sm">
           <p className="text-sm text-blue-800">Tổng còn phải quyết toán</p>
-          <p className="mt-2 text-2xl font-bold text-blue-900">{loading ? "Đang tải…" : formatRequestAmount(totalOutstanding)}</p>
+          <p className="mt-2 text-2xl font-bold tabular-nums text-blue-900">{loading || loadError ? "—" : formatRequestAmount(totalOutstanding)}</p>
         </div>
       </section>
 
@@ -109,12 +111,14 @@ export default function EmployeeAdvancesPage() {
         <div className="flex flex-col justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-lg font-bold text-slate-900">Các khoản tạm ứng đang mở</h2>
-            <p className="mt-1 text-sm text-slate-500">Mỗi dòng tương ứng một khoản tạm ứng đã giải ngân cho bạn.</p>
+            <p className="mt-1 text-sm text-slate-600">Phần đã xử lý gồm tiền đã quyết toán, đã hoàn hoặc đã bù trừ.</p>
           </div>
-          {!loading && <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600">{items.length} khoản</span>}
+          {!loading && !loadError && <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600">{items.length} khoản</span>}
         </div>
         {loading ? (
           <div className="px-5 py-12 text-center text-sm text-slate-500">Đang tải khoản tạm ứng…</div>
+        ) : loadError ? (
+          <div role="alert" className="space-y-2 px-5 py-8 text-center text-sm text-rose-800"><p>{loadError}</p><button type="button" onClick={() => void loadItems()} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-rose-50 focus-visible:outline-2">Thử lại</button></div>
         ) : items.length === 0 ? (
           <div className="px-5 py-12 text-center">
             <p className="font-semibold text-slate-800">Bạn không có khoản tạm ứng cần quyết toán.</p>
@@ -123,14 +127,18 @@ export default function EmployeeAdvancesPage() {
         ) : (
           <div className="divide-y divide-slate-100">
             {items.map((item) => (
-              <article key={item.id} className="grid gap-4 px-5 py-5 lg:grid-cols-[1.2fr_1.4fr_repeat(3,minmax(130px,0.8fr))_auto] lg:items-center">
-                <div><p className="text-xs text-slate-500">Mã tạm ứng</p><p className="mt-1 font-mono text-sm font-bold text-blue-700">{item.requestCode}</p></div>
-                <div><p className="text-xs text-slate-500">Dự án / giai đoạn</p><p className="mt-1 text-sm font-semibold text-slate-800">{item.projectName || "Không có dự án"}</p><p className="text-xs text-slate-500">{item.phaseName || "Chưa xác định giai đoạn"}</p></div>
-                <div><p className="text-xs text-slate-500">Ngày giải ngân</p><p className="mt-1 text-sm text-slate-700">{item.disbursedDate ? formatDate(item.disbursedDate) : "—"}</p></div>
-                <div><p className="text-xs text-slate-500">Đã nhận</p><p className="mt-1 text-sm font-medium text-slate-800">{formatRequestAmount(item.originalAmount)}</p></div>
-                <div><p className="text-xs text-slate-500">Còn phải quyết toán</p><p className="mt-1 text-sm font-bold text-blue-800">{formatRequestAmount(item.remainingAmount)}</p></div>
-                <div><p className="text-xs text-slate-500">Trạng thái</p><span className="mt-1 inline-flex rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800">Đang mở</span></div>
-                <button type="button" onClick={() => { setSelected(item); setAmount(""); setNote(""); setError(null); }} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Hoàn tiền</button>
+              <article key={item.id} className="grid gap-4 px-5 py-5 xl:grid-cols-[1fr_1.8fr_auto] xl:items-center">
+                <div className="min-w-0">
+                  <Link href={item.requestId ? `/requests/${item.requestId}` : `/requests?${new URLSearchParams({ search: item.requestCode, type: "ADVANCE" })}`} className="break-all font-mono text-sm font-bold text-blue-700 hover:underline focus-visible:outline-2">Phiếu {item.requestCode}</Link>
+                  <p className="mt-1 break-words text-sm text-slate-700">{[item.projectName, item.phaseName].filter(Boolean).join(" / ") || "Chưa có thông tin dự án"}</p>
+                  <p className="mt-1 text-xs text-slate-600">Giải ngân {item.disbursedDate ? formatDate(item.disbursedDate) : "—"}</p>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-3 text-sm tabular-nums sm:grid-cols-3">
+                  <div><dt className="text-slate-600">Đã nhận</dt><dd className="mt-1 font-semibold">{formatRequestAmount(item.originalAmount)}</dd></div>
+                  <div><dt className="text-slate-600">Đã xử lý</dt><dd className="mt-1 font-semibold">{formatRequestAmount(item.originalAmount - item.remainingAmount)}</dd></div>
+                  <div><dt className="text-blue-800">Còn phải quyết toán</dt><dd className="mt-1 font-bold text-blue-900">{formatRequestAmount(item.remainingAmount)}</dd></div>
+                </dl>
+                <button type="button" onClick={() => { setSelected(item); setAmount(""); setNote(""); setError(null); }} className="min-h-11 justify-self-start rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Hoàn tiền</button>
               </article>
             ))}
           </div>

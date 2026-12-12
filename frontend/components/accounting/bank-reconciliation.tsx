@@ -5,12 +5,24 @@ import { useAuth } from "@/contexts/auth-context";
 import { RoleName } from "@/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api-client";
-import { formatCurrency, formatDate, formatDateTime } from "@/lib/format";
+import { formatExactCurrency, formatDate, formatDateTime } from "@/lib/format";
 import { CompanyFundResponse, ReconciliationReportResponse } from "@/types";
 import { SideDrawer } from "@/components/ui/side-drawer";
 import { ExcelImportPanel } from "@/components/data-exchange/excel-import-panel";
 type BankLine = { id: number; bankReference: string; bookingDate: string; direction: string; amount: number; state: string; description?: string; transactionId: number | null; matchingStatus: string; originalBookingDate?: string; confirmationBookingDate?: string; filterDate?: string; originalState?: string; confirmationEvidence?: string; transactionCode?: string; matchingReason?: string };
 const field = "w-full rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none focus:border-blue-400";
+const fieldLabel = "grid min-w-0 gap-1 text-xs font-semibold text-slate-700";
+
+function BankComparisonStatus({ report }: { report: ReconciliationReportResponse }) {
+  const difference = report.bankDiscrepancy;
+  if (report.bankComparisonStatus !== "VERIFIED_SCOPE" || difference == null) {
+    return <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">Chưa đủ căn cứ để đối chiếu số dư ngân hàng.</p>;
+  }
+  if (difference === 0) {
+    return <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">Số dư khớp theo sao kê đã chốt.</p>;
+  }
+  return <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold tabular-nums text-rose-900">Có chênh lệch sau khoản đang chuyển: {formatExactCurrency(difference)}.</p>;
+}
 export default function BankReconciliation() {
   const { hasAnyRole } = useAuth();
   const [fund, setFund] = useState<CompanyFundResponse | null>(null);
@@ -115,7 +127,10 @@ export default function BankReconciliation() {
   return <div className="space-y-5 pb-8"><header className="rounded-3xl bg-gradient-to-r from-blue-700 to-indigo-700 p-7 text-white"><p className="text-xs uppercase tracking-widest text-blue-100">IFMS · chứng cứ ngân hàng</p><h1 className="mt-2 text-3xl font-bold">Đối soát ngân hàng</h1><p className="mt-2 text-sm leading-6 text-blue-100">Tiền vận hành công ty = quỹ công ty + ví phòng ban + ví dự án. Ví USER được theo dõi riêng.</p></header>
     <div className="flex flex-wrap gap-3"><Link href={`/data-exchange?${exportQuery}`} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white">Xuất sao kê Excel</Link><Link href={hasAnyRole([RoleName.CFO]) ? "/cfo/system-fund" : "/accountant/system-fund"} className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-blue-700">Quỹ và số dư chốt sao kê</Link></div>
     {fund?.bankScopeConfirmed && <ExcelImportPanel datasetCode="bank-statements" title="Nhập sao kê ngân hàng" onImported={() => setReload(n => n + 1)} />}
-    <div className="flex gap-2"><input aria-label="Từ ngày sao kê" type="date" className={field} value={from} onChange={e => {setFrom(e.target.value);setPage(1);}} /><input aria-label="Đến ngày sao kê" type="date" className={field} value={to} onChange={e => {setTo(e.target.value);setPage(1);}} /></div>
+    <div className="grid grid-cols-2 gap-3">
+      <label className={fieldLabel}>Từ ngày<input aria-label="Từ ngày sao kê" type="date" className={`${field} min-w-0 font-normal`} value={from} onChange={e => {setFrom(e.target.value);setPage(1);}} /></label>
+      <label className={fieldLabel}>Đến ngày<input aria-label="Đến ngày sao kê" type="date" className={`${field} min-w-0 font-normal`} value={to} onChange={e => {setTo(e.target.value);setPage(1);}} /></label>
+    </div>
     <div className="flex flex-wrap items-center gap-3 text-sm">
       <label className="flex items-center gap-2">Loại ngày
         <select className={field} value={dateBasis} onChange={e => {setDateBasis(e.target.value === "ORIGINAL" ? "ORIGINAL" : "BOOKING");setPage(1);}}>
@@ -127,15 +142,26 @@ export default function BankReconciliation() {
     </div>
     {error && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{error}<button className="ml-3 underline" onClick={()=>setReload(n=>n+1)}>Thử lại</button></p>}
     {loading ? <p className="p-10 text-center text-slate-500">Đang tải đối soát…</p> : error ? null : <>
-      {!fund?.bankScopeConfirmed && <section className="space-y-4 rounded-2xl border border-amber-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">Xác nhận phạm vi tài khoản</h2><p className="text-xs leading-5 text-slate-500">Chọn tài khoản thực sự nắm giữ tiền vận hành của IFMS. Đây là căn cứ để so sánh số dư, không tự thay đổi tiền ví.</p><div className="grid gap-3 sm:grid-cols-2"><input className={field} placeholder="Số tài khoản công ty" aria-label="Số tài khoản công ty" value={account} onChange={e => setAccount(e.target.value)} /><input className={field} placeholder="Tên ngân hàng" aria-label="Tên ngân hàng" value={name} onChange={e => setName(e.target.value)} /><input className={field} placeholder="Tài liệu xác nhận tài khoản và phạm vi tiền" aria-label="Căn cứ tài khoản" value={evidence} onChange={e => setEvidence(e.target.value)} /></div><button disabled={busy || !account.trim() || !name.trim() || !evidence.trim()} onClick={() => void configure()} className="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">Xác nhận tài khoản tiền vận hành công ty</button></section>}
-      {report && <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">{fund?.bankName} · {fund?.bankAccount || "Chưa cấu hình"}</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[
+      {!fund?.bankScopeConfirmed && (
+        <section className="space-y-4 rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
+          <h2 className="font-bold text-slate-900">Xác nhận phạm vi tài khoản</h2>
+          <p className="text-xs leading-5 text-slate-600">Chọn tài khoản thực sự nắm giữ tiền vận hành của IFMS để so sánh số dư.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className={fieldLabel}>Số tài khoản<input className={`${field} font-normal`} aria-label="Số tài khoản công ty" value={account} onChange={e => setAccount(e.target.value)} /></label>
+            <label className={fieldLabel}>Tên ngân hàng<input className={`${field} font-normal`} aria-label="Tên ngân hàng" value={name} onChange={e => setName(e.target.value)} /></label>
+            <label className={`${fieldLabel} sm:col-span-2`}>Căn cứ xác nhận<input className={`${field} font-normal`} placeholder="Mã hoặc tên tài liệu xác nhận" aria-label="Căn cứ tài khoản" value={evidence} onChange={e => setEvidence(e.target.value)} /></label>
+          </div>
+          <button type="button" disabled={busy || !account.trim() || !name.trim() || !evidence.trim()} onClick={() => void configure()} className="min-h-11 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-40">Xác nhận tài khoản tiền vận hành công ty</button>
+        </section>
+      )}
+      {report ? <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">Đối chiếu số dư ngân hàng</h2><p className="break-words text-sm text-slate-600">{[fund?.bankName, fund?.bankAccount].filter(Boolean).join(" · ") || "Chưa cấu hình tài khoản"}</p><BankComparisonStatus report={report} /><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[
         ["Tiền công ty tại thời điểm chốt", report.corporateBalanceAtStatement],
         ["Biến động IFMS đang chuyển", report.pendingCorporateAmount],
         ["Số dư ngân hàng đã khai báo", report.statementAsOf ? report.externalBankBalance : null],
         ["Chênh lệch sau khoản đang chuyển", report.bankDiscrepancy],
-      ].map(([label, value]) => <div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">{label}</p><p className="mt-2 text-lg font-bold text-slate-900">{typeof value === "number" ? formatCurrency(value) : "Chưa đủ căn cứ"}</p></div>)}</div><p className="text-xs text-slate-500">Thời điểm chốt: {formatDateTime(report.statementAsOf)} · Căn cứ: {report.statementEvidenceRef || "Chưa có"}</p><p className="text-xs text-slate-500">Kiểm tra tổng ví: {report.systemIntegrityValid ? "Khớp FLOAT_MAIN" : "Có chênh lệch với FLOAT_MAIN"}. Đây là kiểm tra nội bộ, độc lập với ngân hàng.</p></section>}
+      ].map(([label, value]) => <div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-600">{label}</p><p className="mt-2 break-words text-lg font-bold tabular-nums text-slate-900">{typeof value === "number" ? formatExactCurrency(value) : "Chưa đủ căn cứ"}</p></div>)}</div><p className="break-words text-xs text-slate-600">Thời điểm chốt: {formatDateTime(report.statementAsOf)} · Căn cứ: {report.statementEvidenceRef || "Chưa có"}</p><p className="border-t border-slate-200 pt-3 text-sm text-slate-700">Kiểm tra nội bộ tổng ví: {report.systemIntegrityValid ? "Khớp FLOAT_MAIN" : "Có chênh lệch với FLOAT_MAIN"}.</p></section> : <p role="status" className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">Chưa có báo cáo số dư để đối chiếu.</p>}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="font-bold text-slate-900">Dòng sao kê và kết quả đối chiếu</h2></div><div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-sm"><thead className="bg-blue-50 text-xs text-slate-500"><tr>{["Ngày / mã ngân hàng", "Chiều", "Số tiền", "Ngân hàng", "Đối chiếu", "Thao tác"].map(label => <th className="px-5 py-3" key={label}>{label}</th>)}</tr></thead><tbody>{lines.length === 0 ? <tr><td colSpan={6} className="p-10 text-center text-slate-500">Chưa có dòng sao kê trong khoảng đã chọn.</td></tr> : lines.map(line => <tr key={line.id} className="border-t border-slate-100"><td className="px-5 py-4 font-mono text-xs text-blue-700"><button type="button" className="underline" onClick={()=>setDetail(line)}>{line.bankReference}</button>
-      <p className="mt-1 text-slate-500">{formatDate(line.filterDate || line.bookingDate)}</p></td><td className="px-5 py-4">{line.direction === "IN" ? "Tiền vào" : "Tiền ra"}</td><td className="px-5 py-4 font-semibold">{formatCurrency(line.amount)}</td><td className="px-5 py-4">{line.state === "BOOKED" ? "Đã ghi nhận" : "Đang xử lý"}</td><td className="px-5 py-4">{line.matchingStatus === "MATCHED" ? "Đã khớp" : line.matchingStatus === "IN_TRANSIT" ? "Khớp, đang chuyển" : "Chưa khớp"}</td><td className="px-5 py-4">{!asOf && !line.transactionId && <button className="text-xs font-semibold text-blue-700" onClick={() => void startMatch(line)}>Đối chiếu</button>}</td></tr>)}</tbody></table></div>
+      <p className="mt-1 text-slate-500">{formatDate(line.filterDate || line.bookingDate)}</p></td><td className="px-5 py-4">{line.direction === "IN" ? "Tiền vào" : "Tiền ra"}</td><td className="px-5 py-4 font-semibold">{formatExactCurrency(line.amount)}</td><td className="px-5 py-4">{line.state === "BOOKED" ? "Đã ghi nhận" : "Đang xử lý"}</td><td className="px-5 py-4">{line.matchingStatus === "MATCHED" ? "Đã khớp" : line.matchingStatus === "IN_TRANSIT" ? "Khớp, đang chuyển" : "Chưa khớp"}</td><td className="px-5 py-4">{!asOf && !line.transactionId && <button className="text-xs font-semibold text-blue-700" onClick={() => void startMatch(line)}>Đối chiếu</button>}</td></tr>)}</tbody></table></div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 p-4 text-sm">
         <span>{total.toLocaleString("vi-VN")} dòng sao kê · Trang {page}/{Math.max(1,totalPages)}</span>
         <div className="flex gap-3">

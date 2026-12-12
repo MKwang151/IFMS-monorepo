@@ -15,6 +15,7 @@ public class CfoDashboardResponse {
     private BigDecimal companyFundBalance;
     private String fundHealth;
     private long pendingApprovalsCount;
+    private BigDecimal pendingApprovalsAmount;
     private BigDecimal monthlyApprovedAmount;
     private long monthlyRejectedCount;
     private List<RecentApprovalItem> recentApprovals;

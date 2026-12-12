@@ -21,7 +21,7 @@ test("Browser sessions Admin enables and clears maintenance while Employee is us
       expect(await (await fetch(`${origin}/maintenance/status`)).json()).toMatchObject({data:value==="true"});
     };
     await set("true");
-    await employee.locator('aside a[href="/requests"]').click();
+    await employee.locator('aside:visible a[href="/requests"]').click();
     await expect(employee).toHaveURL(/\/maintenance$/);
     await employee.getByRole("button",{name:"Thử lại"}).click();
     await expect(employee.getByRole("status")).toContainText("Bảo trì vẫn đang diễn ra");
@@ -30,7 +30,7 @@ test("Browser sessions Admin enables and clears maintenance while Employee is us
     await set("false");
     await employee.getByRole("button",{name:"Thử lại"}).click();
     await expect(employee).toHaveURL(/\/dashboard$/);
-    await employee.locator('aside a[href="/requests"]').click();
+    await employee.locator('aside:visible a[href="/requests"]').click();
     await expect(employee.getByRole("main").getByRole("heading",{name:"Yêu cầu của tôi",exact:true,level:1})).toBeVisible();
     await attach(info,"maintenance-live",{key,admin:session("ADMIN").user.id,employee:session("EMPLOYEE").user.id,states:[true,false]});
   } finally {
@@ -57,9 +57,12 @@ test("Browser sessions Admin changes and restores a live Employee role and its p
       await admin.getByLabel("Vai trò",{exact:true}).selectOption(role);
       const saved=reply(admin,personPath,"PUT");
       await admin.getByRole("button",{name:"Lưu cập nhật"}).click();
+      const confirmation=admin.getByRole("dialog").filter({hasText:"Đổi vai trò của"});
+      await expect(confirmation).toContainText(session("PAYROLL_EMPLOYEE").user.email);
+      await confirmation.getByRole("button",{name:"Xác nhận",exact:true}).click();
       expect(await responseData(await saved)).toMatchObject({id:personId,role});
     };
-    const teamLink=person.locator('aside a[href="/team-leader/approvals"]');
+    const teamLink=person.locator('aside:visible a[href="/team-leader/approvals"]');
     await expect(teamLink).toHaveCount(0);
     await change("TEAM_LEADER");
     await expect(teamLink).toBeVisible({timeout:10_000});

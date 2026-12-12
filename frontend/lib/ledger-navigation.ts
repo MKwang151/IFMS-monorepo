@@ -2,7 +2,7 @@ const ledgerRoot = "/accountant/ledger";
 
 export function safeLedgerReturnTo(value: string | null, fallback = `${ledgerRoot}?tab=wallet&page=1`): string {
   if (!value || value.startsWith("//") || value.includes("\\") || /[\r\n]/.test(value)) return fallback;
-  if (value !== ledgerRoot && !value.startsWith(`${ledgerRoot}/`) && !value.startsWith(`${ledgerRoot}?`)) return fallback;
+  if (value !== ledgerRoot && !value.startsWith(`${ledgerRoot}/`) && !value.startsWith(`${ledgerRoot}?`) && !value.startsWith(`${ledgerRoot}#`)) return fallback;
   return value;
 }
 

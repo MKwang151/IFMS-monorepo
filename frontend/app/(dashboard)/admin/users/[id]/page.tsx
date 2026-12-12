@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, useEffect, useMemo, useState } from "react";
+import React, { use, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeListReturnTo } from "@/lib/list-navigation";
 import { ApiError, api } from "@/lib/api-client";
@@ -96,6 +96,15 @@ export default function AdminUserDetailPage({ params }: PageProps) {
   const [editRole, setEditRole] = useState<RoleName>(RoleName.EMPLOYEE);
   const [editDepartmentId, setEditDepartmentId] = useState("");
   const [saving, setSaving] = useState(false);
+  const [updated, setUpdated] = useState(false);
+  const [editError, setEditError] = useState<{ message: string; field?: "full-name" | "role" | "department" } | null>(null);
+  const editTrigger = useRef<HTMLButtonElement>(null);
+  const saveInFlight = useRef(false);
+  const statusInFlight = useRef(false);
+
+  useEffect(() => {
+    if (editError) document.getElementById(editError.field ? `edit-user-${editError.field}` : "edit-user-error")?.focus();
+  }, [editError]);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,7 +119,7 @@ export default function AdminUserDetailPage({ params }: PageProps) {
       } catch (err) {
         if (cancelled) return;
         setUser(null);
-        toast.error(err instanceof ApiError ? err.apiMessage : "Không thể tải thông tin user.");
+        toast.error(err instanceof ApiError ? err.apiMessage : "Không thể tải thông tin tài khoản.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -159,20 +168,33 @@ export default function AdminUserDetailPage({ params }: PageProps) {
     setEditFullName(user.fullName);
     setEditRole(normalizeRole(user.role));
     setEditDepartmentId(user.departmentId ? String(user.departmentId) : "");
+    setEditError(null);
     setShowEditModal(true);
   };
 
-  const handleSave = async () => {
-    if (!user) return;
+  const closeEdit = () => {
+    if (!saveInFlight.current) setShowEditModal(false);
+  };
+
+  const backToUsers = () => {
+    if (!updated || !user) { router.push(returnTo); return; }
+    const url = new URL(returnTo, window.location.origin);
+    url.searchParams.set("updatedUser", String(user.id));
+    url.hash = `user-${user.id}`;
+    router.push(`${url.pathname}${url.search}${url.hash}`);
+  };
+
+  const handleSave = () => {
+    if (!user || saveInFlight.current) return;
 
     const selectedRole = ROLE_OPTIONS.find((option) => option.value === editRole);
     if (!selectedRole) {
-      toast.error("Vai trò không hợp lệ.");
+      setEditError({ field: "role", message: "Chọn một vai trò hợp lệ." });
       return;
     }
 
     if (!editFullName.trim()) {
-      toast.error("Họ tên là bắt buộc.");
+      setEditError({ field: "full-name", message: "Nhập họ tên của tài khoản." });
       return;
     }
 
@@ -184,48 +206,63 @@ export default function AdminUserDetailPage({ params }: PageProps) {
       else body.clearDepartment = true;
     }
 
-    setSaving(true);
-
-    try {
-      if (selectedRole.value !== user.role) body.roleId = await resolveRoleId(selectedRole.value);
-      const res = await api.put<AdminUserDetailResponse>(`/api/v1/admin/users/${user.id}`, body);
-      setUser(res.data);
-      toast.success("Đã cập nhật thông tin user.");
-      setShowEditModal(false);
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.apiMessage : "Không thể cập nhật thông tin user.");
-    } finally {
-      setSaving(false);
+    const roleChanged = selectedRole.value !== user.role;
+    const save = async () => {
+      if (saveInFlight.current) return;
+      saveInFlight.current = true;
+      setSaving(true);
+      setEditError(null);
+      try {
+        if (roleChanged) body.roleId = await resolveRoleId(selectedRole.value);
+        const res = await api.put<AdminUserDetailResponse>(`/api/v1/admin/users/${user.id}`, body);
+        setUser(res.data);
+        setUpdated(true);
+        setShowEditModal(false);
+        toast.success(`Đã cập nhật ${user.fullName}.`);
+      } catch (err) {
+        const message = err instanceof ApiError ? err.apiMessage : "Không thể cập nhật tài khoản. Vui lòng thử lại.";
+        const field = /vai trò|role\s+(?:not found|is)/i.test(message) ? "role"
+          : /phòng ban|department\s+not found/i.test(message) ? "department" : undefined;
+        setEditError({ message, field });
+      } finally {
+        saveInFlight.current = false;
+        setSaving(false);
+      }
+    };
+    if (roleChanged) {
+      setConfirmState({
+        open: true,
+        message: `Đổi vai trò của ${user.fullName} (${user.email}) từ ${roleLabel(user.role)} sang ${selectedRole.label}?`,
+        onConfirm: () => { setConfirmState((previous) => ({ ...previous, open: false })); void save(); },
+      });
+    } else {
+      void save();
     }
   };
 
   const handleToggleLock = () => {
-    if (!user) return;
+    if (!user || statusInFlight.current) return;
     const isLocked = user.status === UserStatus.LOCKED;
     setConfirmState({
       open: true,
-      message: isLocked ? "Mở khóa tài khoản này?" : "Khóa tài khoản này?",
+      message: `${isLocked ? "Mở khóa" : "Khóa"} tài khoản ${user.fullName} (${user.email})?`,
       onConfirm: async () => {
+        if (statusInFlight.current) return;
+        statusInFlight.current = true;
         setConfirmState((prev) => ({ ...prev, open: false }));
-
-    setProcessing(true);
-
-    try {
-      if (isLocked) {
-        const res = await api.post<UnlockUserResponse>(`/api/v1/admin/users/${user.id}/unlock`);
-        setUser((prev) => (prev ? { ...prev, status: res.data.status } : prev));
-        toast.success("Đã mở khóa tài khoản.");
-      } else {
-        const res = await api.post<LockUserResponse>(`/api/v1/admin/users/${user.id}/lock`);
-        setUser((prev) => (prev ? { ...prev, status: res.data.status } : prev));
-        toast.success("Đã khóa tài khoản.");
-      }
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.apiMessage : "Không thể thay đổi trạng thái tài khoản.");
-      } finally {
-        setProcessing(false);
-      }
-    },
+        setProcessing(true);
+        try {
+          const res = await api.post<UnlockUserResponse | LockUserResponse>(`/api/v1/admin/users/${user.id}/${isLocked ? "unlock" : "lock"}`);
+          setUser((prev) => (prev ? { ...prev, status: res.data.status } : prev));
+          setUpdated(true);
+          toast.success(`Đã ${isLocked ? "mở khóa" : "khóa"} ${user.fullName}.`);
+        } catch (err) {
+          toast.error(err instanceof ApiError ? err.apiMessage : "Không thể thay đổi trạng thái tài khoản.");
+        } finally {
+          statusInFlight.current = false;
+          setProcessing(false);
+        }
+      },
     });
   };
 
@@ -302,7 +339,7 @@ export default function AdminUserDetailPage({ params }: PageProps) {
 
       <button
         type="button"
-        onClick={() => router.push(returnTo)}
+        onClick={backToUsers}
         className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -378,6 +415,7 @@ export default function AdminUserDetailPage({ params }: PageProps) {
             <button
               type="button"
               onClick={openEditModal}
+              ref={editTrigger}
               className="w-full px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold"
             >
               Sửa thông tin
@@ -408,13 +446,15 @@ export default function AdminUserDetailPage({ params }: PageProps) {
 
       <SideDrawer
         open={showEditModal}
-        title="Sửa thông tin user"
-        onClose={() => setShowEditModal(false)}
+        title="Sửa thông tin tài khoản"
+        onClose={closeEdit}
+        onClosed={() => editTrigger.current?.focus()}
         footer={
           <div className="flex items-center justify-end gap-3">
             <button
               type="button"
-              onClick={() => setShowEditModal(false)}
+              onClick={closeEdit}
+              disabled={saving}
               className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm"
             >
               Hủy
@@ -431,12 +471,15 @@ export default function AdminUserDetailPage({ params }: PageProps) {
         }
       >
         <div className="space-y-4">
+          {editError && <p id="edit-user-error" tabIndex={-1} role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{editError.message}</p>}
           <div>
             <label htmlFor="edit-user-full-name" className="block text-sm text-slate-600 mb-2">Họ tên</label>
             <input
               id="edit-user-full-name"
+              aria-invalid={editError?.field === "full-name"}
+              aria-describedby={editError?.field === "full-name" ? "edit-user-error" : undefined}
               value={editFullName}
-              onChange={(event) => setEditFullName(event.target.value)}
+              onChange={(event) => { setEditFullName(event.target.value); if (editError?.field === "full-name") setEditError(null); }}
               className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
             />
           </div>
@@ -446,8 +489,10 @@ export default function AdminUserDetailPage({ params }: PageProps) {
               <label htmlFor="edit-user-role" className="block text-sm text-slate-600 mb-2">Vai trò</label>
               <select
                 id="edit-user-role"
+                aria-invalid={editError?.field === "role"}
+                aria-describedby={editError?.field === "role" ? "edit-user-error" : undefined}
                 value={editRole}
-                onChange={(event) => setEditRole(event.target.value as RoleName)}
+                onChange={(event) => { setEditRole(event.target.value as RoleName); if (editError?.field === "role") setEditError(null); }}
                 className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
               >
                 {ROLE_OPTIONS.map((role) => (
@@ -462,8 +507,10 @@ export default function AdminUserDetailPage({ params }: PageProps) {
               <label htmlFor="edit-user-department" className="block text-sm text-slate-600 mb-2">Phòng ban</label>
               <select
                 id="edit-user-department"
+                aria-invalid={editError?.field === "department"}
+                aria-describedby={editError?.field === "department" ? "edit-user-error" : undefined}
                 value={editDepartmentId}
-                onChange={(event) => setEditDepartmentId(event.target.value)}
+                onChange={(event) => { setEditDepartmentId(event.target.value); if (editError?.field === "department") setEditError(null); }}
                 className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
               >
                 <option value="">Không gán phòng ban</option>

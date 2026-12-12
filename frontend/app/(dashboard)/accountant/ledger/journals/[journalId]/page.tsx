@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { JournalActions } from "@/components/accounting/journal-actions";
 import { ApiError, api } from "@/lib/api-client";
-import { formatExactCurrency as formatCurrency, formatDate, formatDateTime } from "@/lib/format";
+import { formatExactCurrency as formatExactCurrency, formatDate, formatDateTime } from "@/lib/format";
 import { ledgerReturnLabel, safeLedgerReturnTo, withLedgerReturnTo } from "@/lib/ledger-navigation";
 import { AccountingJournalDetail, AccountingJournalEvent } from "@/types";
 
@@ -82,7 +82,18 @@ function JournalDetail({ journalId, returnTo, onRetry }: { journalId: string; re
 
   const allocations = journal.eventType === "PAYROLL_SETTLEMENT" ? payrollEvidence(journal.sourceSnapshot) : [];
   const currentDetail = withLedgerReturnTo(`/accountant/ledger/journals/${journal.id}`, returnTo);
-  const payslipId = journal.sourceType === "PAYSLIP" && /^\d+$/.test(journal.sourceId) ? journal.sourceId : null;
+  const sourceType = journal.sourceType?.trim();
+  const recordedSourceId = journal.sourceId?.trim();
+  const relatedSourceIds: Record<string, number | null | undefined> = {
+    REQUEST: journal.requestId,
+    TRANSACTION: journal.walletTransactionId,
+    JOURNAL_REVERSAL: journal.originalJournalId,
+  };
+  const relatedSourceId = sourceType ? relatedSourceIds[sourceType] : null;
+  const sourceId = recordedSourceId && !/^(undefined|null)$/i.test(recordedSourceId)
+    ? recordedSourceId : relatedSourceId ? String(relatedSourceId) : "";
+  const sourceLabel = [sourceType, sourceId || "Chưa có mã nguồn"].filter(Boolean).join(" · ");
+  const payslipId = sourceType === "PAYSLIP" && /^\d+$/.test(sourceId) ? sourceId : null;
   const hasRelatedLinks = Boolean(journal.requestId || payslipId || journal.walletTransactionId || journal.advanceBalanceId || journal.originalJournalId || journal.reversalJournalId);
 
   return <div className="mx-auto w-full max-w-6xl space-y-5 pb-8">
@@ -100,7 +111,7 @@ function JournalDetail({ journalId, returnTo, onRetry }: { journalId: string; re
     </header>
 
     <section aria-label="Tóm tắt bút toán" className="grid gap-3 sm:grid-cols-3">
-      <SummaryCard label="Giá trị nghiệp vụ" value={formatCurrency(journal.totalAmount)} note="Giá trị bút toán được tính một lần" tone="blue" />
+      <SummaryCard label="Giá trị nghiệp vụ" value={formatExactCurrency(journal.totalAmount)} note="Giá trị bút toán được tính một lần" tone="blue" />
       <SummaryCard label="Ngày ghi sổ" value={formatDate(journal.postingDate)} note={journal.businessDate ? `Ngày nghiệp vụ: ${formatDate(journal.businessDate)}` : "Theo kỳ kế toán hiện hành"} tone="slate" />
       <SummaryCard label="Kỳ kế toán" value={journal.postingPeriod} note="Kỳ dùng để tổng hợp sổ kế toán" tone="slate" />
     </section>
@@ -109,7 +120,7 @@ function JournalDetail({ journalId, returnTo, onRetry }: { journalId: string; re
       <div className="border-b border-blue-100 bg-blue-50/60 px-5 py-4"><h2 className="text-base font-bold text-slate-900">Căn cứ và đối tượng ghi nhận</h2><p className="mt-1 text-xs text-slate-600">Dùng thông tin này để đối chiếu bút toán với yêu cầu, nhân viên và dự án.</p></div>
       <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
         <Info label="Nghiệp vụ" value={labels[journal.eventType]} />
-        <Info label="Nguồn dữ liệu" value={`${journal.sourceType} · ${journal.sourceId}`} />
+        <Info label="Nguồn dữ liệu" value={sourceLabel} />
         <Info label="Nhân viên" value={journal.employeeName || "—"} />
         <Info label="Dự án" value={journal.projectName || "—"} />
         <Info label="Phòng ban" value={journal.departmentName || "—"} />
@@ -125,7 +136,7 @@ function JournalDetail({ journalId, returnTo, onRetry }: { journalId: string; re
       {allocations.length ? <ul className="mt-3 divide-y divide-slate-100">
         {allocations.map((allocation) => <li key={allocation.advanceBalanceId} className="grid gap-2 py-3 text-sm sm:grid-cols-3">
           <span className="font-semibold"> {allocation.requestCode || `Khoản #${allocation.advanceBalanceId}`}</span>
-          <span>{formatCurrency(allocation.amount)}</span>
+          <span>{formatExactCurrency(allocation.amount)}</span>
           <span className="whitespace-pre-wrap break-words">{allocation.evidenceRef || "Thiếu căn cứ trong bản chụp"}</span>
         </li>)}
       </ul> : <p className="mt-2 text-sm text-slate-600">Bản chụp chưa lưu căn cứ theo từng khoản ứng.</p>}
@@ -133,7 +144,40 @@ function JournalDetail({ journalId, returnTo, onRetry }: { journalId: string; re
 
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-slate-100 px-5 py-4"><h2 className="text-base font-bold text-slate-900">Tài khoản bị ảnh hưởng</h2><p className="mt-1 text-xs text-slate-600">Mỗi dòng cho biết tài khoản và tác động của nghiệp vụ. Tổng hai phía cần bằng nhau.</p></div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left"><thead className="bg-blue-50/70 text-xs font-bold text-slate-600"><tr><th className="px-5 py-3">Tài khoản</th><th className="px-5 py-3">Tác động</th><th className="px-5 py-3 text-right">Ghi nhận</th><th className="px-5 py-3 text-right">Đối ứng</th></tr></thead><tbody>{journal.lines.map((line) => <tr key={line.id} className="border-t border-slate-100"><td className="px-5 py-4"><p className="text-sm font-semibold text-slate-900">{line.accountName}</p><p className="mt-1 font-mono text-xs text-slate-500">{line.accountCode}</p></td><td className="px-5 py-4 text-xs leading-5 text-slate-600">{line.effectDescription}</td><td className="px-5 py-4 text-right text-sm font-bold text-emerald-700">{line.debitAmount > 0 ? formatCurrency(line.debitAmount) : "—"}</td><td className="px-5 py-4 text-right text-sm font-bold text-blue-700">{line.creditAmount > 0 ? formatCurrency(line.creditAmount) : "—"}</td></tr>)}</tbody><tfoot className="border-t-2 border-slate-200 bg-slate-50"><tr><td colSpan={2} className="px-5 py-4 text-sm font-bold text-slate-800">Tổng hai phía</td><td className="px-5 py-4 text-right text-sm font-bold text-emerald-700">{formatCurrency(journal.totalDebit)}</td><td className="px-5 py-4 text-right text-sm font-bold text-blue-700">{formatCurrency(journal.totalCredit)}</td></tr></tfoot></table></div>
+      <div role="region" aria-label="Bảng phát sinh Nợ Có" tabIndex={0} className="max-h-[65vh] overflow-auto focus-visible:outline-2 focus-visible:outline-blue-700">
+        <table className="w-full border-separate border-spacing-0 text-left">
+          <thead className="sticky top-0 z-10 bg-blue-50 text-xs font-semibold text-slate-700">
+            <tr>
+              <th scope="col" className="px-3 py-3 sm:px-5">Tài khoản</th>
+              <th scope="col" className="hidden px-5 py-3 lg:table-cell">Tác động</th>
+              <th scope="col" className="px-3 py-3 text-right sm:px-5">Nợ</th>
+              <th scope="col" className="px-3 py-3 text-right sm:px-5">Có</th>
+            </tr>
+          </thead>
+          <tbody>
+            {journal.lines.map((line) => (
+              <tr key={line.id} className="motion-safe:transition-colors hover:bg-blue-50/50">
+                <th scope="row" className="border-t border-slate-200 px-3 py-3 align-top sm:px-5">
+                  <p className="break-words text-sm font-semibold text-slate-900">{line.accountName}</p>
+                  <p className="mt-1 font-mono text-xs font-normal text-slate-600">{line.accountCode}</p>
+                  <p className="mt-1 break-words text-xs font-normal leading-5 text-slate-600 lg:hidden">{line.effectDescription}</p>
+                </th>
+                <td className="hidden border-t border-slate-200 px-5 py-3 text-xs leading-5 text-slate-600 lg:table-cell">{line.effectDescription}</td>
+                <td className="border-t border-slate-200 px-3 py-3 text-right align-top text-sm font-semibold tabular-nums text-emerald-800 sm:px-5">{line.debitAmount > 0 ? formatExactCurrency(line.debitAmount) : "—"}</td>
+                <td className="border-t border-slate-200 px-3 py-3 text-right align-top text-sm font-semibold tabular-nums text-blue-800 sm:px-5">{line.creditAmount > 0 ? formatExactCurrency(line.creditAmount) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="bg-slate-50">
+            <tr>
+              <th scope="row" className="border-t-2 border-slate-200 px-3 py-3 text-sm font-bold text-slate-800 sm:px-5">Tổng hai phía</th>
+              <td className="hidden border-t-2 border-slate-200 lg:table-cell" />
+              <td className="border-t-2 border-slate-200 px-3 py-3 text-right text-sm font-bold tabular-nums text-emerald-800 sm:px-5">{formatExactCurrency(journal.totalDebit)}</td>
+              <td className="border-t-2 border-slate-200 px-3 py-3 text-right text-sm font-bold tabular-nums text-blue-800 sm:px-5">{formatExactCurrency(journal.totalCredit)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
     </section>
 
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

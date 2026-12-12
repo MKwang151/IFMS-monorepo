@@ -63,14 +63,16 @@ test("Yêu cầu tìm qua API và giữ mã, ngày, loại, trạng thái và tr
   await page.getByRole("link", { name: "Xem chi tiết" }).click();
   await expect(page.getByRole("heading", { name: request.requestCode })).toBeVisible();
   await page.getByRole("button", { name: "Danh sách yêu cầu" }).click();
-  await expect(page).toHaveURL(filteredUrl);
+  await expect(page).toHaveURL(filteredUrl + "#request-12");
+  await expect(page.getByRole("link", { name: "Xem chi tiết" })).toBeFocused();
   await expect(search).toHaveValue(request.requestCode.toLowerCase());
   await page.reload();
   await expect(page.getByRole("cell", { name: request.requestCode })).toBeVisible();
   await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
   await expect(search).toBeFocused();
+  await expect(page).toHaveURL((url) => url.pathname === "/requests" && !url.search);
   await page.goBack();
-  await expect(page).toHaveURL(filteredUrl);
+  await expect(page).toHaveURL(filteredUrl + "#request-12");
   await expect(search).toHaveValue(request.requestCode.toLowerCase());
 });
 
@@ -164,7 +166,7 @@ test("Quản trị 390px giữ thao tác, hộp thoại và toast khi giảm chu
   await page.goto("/admin/users");
   const list = page.getByRole("list", { name: "Danh sách người dùng" });
   await expect(list.getByText(user.email)).toBeVisible();
-  await expect(list.getByRole("link", { name: "Xem chi tiết" })).toHaveAttribute("href", "/admin/users/77");
+  await expect(list.getByRole("link", { name: "Xem chi tiết" })).toHaveAttribute("href", "/admin/users/77?returnTo=%2Fadmin%2Fusers%23user-77");
   await expect(list.getByRole("button", { name: "Reset mật khẩu" })).toBeVisible();
   await noHorizontalScroll(page);
   const lock = list.getByRole("button", { name: "Khóa tài khoản" });
@@ -172,12 +174,15 @@ test("Quản trị 390px giữ thao tác, hộp thoại và toast khi giảm chu
   await page.keyboard.press("Enter");
   const confirm = page.getByRole("dialog");
   await expect(confirm).toContainText(user.fullName);
+  await expect(confirm).toContainText(user.email);
   await expect(confirm.getByRole("button", { name: "Huỷ" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(lock).toBeFocused();
   await page.keyboard.press("Enter");
   await confirm.getByRole("button", { name: "Xác nhận" }).click();
   await expect(list.getByRole("button", { name: "Mở khóa" })).toBeVisible();
+  await expect(list.getByRole("listitem", { name: "" }).filter({ hasText: user.email })).toBeFocused();
+  await expect(list.getByText("Vừa cập nhật", { exact: true })).toBeVisible();
   const toast = page.locator(".Toastify__toast").filter({ hasText: "Đã khóa" });
   await expect(toast).toBeVisible();
   await expect(toast).toHaveCSS("animation-duration", "0.001s");

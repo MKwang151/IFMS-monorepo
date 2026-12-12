@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api, downloadFile } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
@@ -14,6 +14,7 @@ import { formatDateTime } from "@/lib/format";
 import { TableRowSkeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/loading-skeleton";
 import { DiffViewer } from "@/components/ui/diff-viewer";
+import { SideDrawer } from "@/components/ui/side-drawer";
 
 const PAGE_LIMIT = 20;
 
@@ -323,6 +324,10 @@ function summarizeChange(log: AuditLogResponse): string {
   return `Thay đổi: ${readable}${suffix}`;
 }
 
+function actorLabel(log: AuditLogResponse) {
+  return log.actorName?.trim() || (log.actorId == null ? "Hệ thống" : "Tài khoản không còn tên hiển thị");
+}
+
 
 export default function AuditLogsPage() {
   const toast = useToast();
@@ -347,9 +352,12 @@ export default function AuditLogsPage() {
   const [actorInput, setActorInput] = useState(actorFilter);
   const [selectedLog, setSelectedLog] = useState<AuditLogResponse | null>(null);
 
-  useEffect(() => {
+  const [previousActor, setPreviousActor] = useState(actorFilter);
+  const actorField = useRef<HTMLInputElement>(null);
+  if (actorFilter !== previousActor) {
+    setPreviousActor(actorFilter);
     setActorInput(actorFilter);
-  }, [actorFilter]);
+  }
 
   const pushWithParams = useCallback(
     (params: URLSearchParams) => {
@@ -378,6 +386,7 @@ export default function AuditLogsPage() {
   const clearFilters = useCallback(() => {
     setActorInput("");
     pushWithParams(new URLSearchParams());
+    actorField.current?.focus();
   }, [pushWithParams]);
 
   const goToPage = useCallback(
@@ -535,14 +544,17 @@ export default function AuditLogsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-700">Người thực hiện
+          <input ref={actorField}
             value={actorInput}
             onChange={(event) => setActorInput(event.target.value)}
             placeholder="Tên hoặc ID người thực hiện"
-            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+            className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
           />
+          </label>
 
+          <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-700">Hành động
           <select
             value={actionFilter}
             onChange={(event) => updateParam("action", event.target.value || undefined)}
@@ -555,20 +567,25 @@ export default function AuditLogsPage() {
               </option>
             ))}
           </select>
+          </label>
 
+          <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-700">Từ ngày
           <input
             type="date"
             value={startDate}
             onChange={(event) => updateParam("startDate", event.target.value || undefined)}
-            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+            className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
           />
+          </label>
 
+          <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-700">Đến ngày
           <input
             type="date"
             value={endDate}
             onChange={(event) => updateParam("endDate", event.target.value || undefined)}
-            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+            className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-normal text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
           />
+          </label>
         </div>
       </section>
 
@@ -582,14 +599,14 @@ export default function AuditLogsPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1080px]">
+          <table className="w-full">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-slate-200 bg-white">
-                <th className="text-left text-[10px] font-bold text-slate-400 uppercase tracking-wider px-4 py-3.5">Thời gian</th>
-                <th className="text-left text-[10px] font-bold text-slate-400 uppercase tracking-wider px-4 py-3.5">Người thực hiện</th>
-                <th className="text-left text-[10px] font-bold text-slate-400 uppercase tracking-wider px-4 py-3.5">Hành động</th>
-                <th className="text-left text-[10px] font-bold text-slate-400 uppercase tracking-wider px-4 py-3.5">Đối tượng</th>
-                <th className="text-left text-[10px] font-bold text-slate-400 uppercase tracking-wider px-4 py-3.5">Tóm tắt nghiệp vụ</th>
+                <th className="px-4 py-3.5 text-left text-xs font-semibold text-slate-700"><span className="lg:hidden">Sự kiện</span><span className="hidden lg:inline">Thời gian</span></th>
+                <th className="hidden px-4 py-3.5 text-left text-xs font-semibold text-slate-700 lg:table-cell">Người thực hiện</th>
+                <th className="hidden px-4 py-3.5 text-left text-xs font-semibold text-slate-700 lg:table-cell">Hành động</th>
+                <th className="hidden px-4 py-3.5 text-left text-xs font-semibold text-slate-700 lg:table-cell">Đối tượng</th>
+                <th className="hidden px-4 py-3.5 text-left text-xs font-semibold text-slate-700 xl:table-cell">Tóm tắt nghiệp vụ</th>
                 <th className="text-right text-[10px] font-bold text-slate-400 uppercase tracking-wider px-4 py-3.5">Chi tiết</th>
               </tr>
             </thead>
@@ -608,35 +625,34 @@ export default function AuditLogsPage() {
                   return (
                     <tr
                       key={item.id}
-                      className="cursor-pointer border-b border-slate-100 transition last:border-b-0 hover:bg-blue-50/40"
-                      onClick={() => setSelectedLog(item)}
+                      className="border-b border-slate-100 motion-safe:transition-colors last:border-b-0 hover:bg-blue-50/40"
                     >
-                      <td className="px-4 py-4 text-sm text-slate-600 whitespace-nowrap">{formatDateTime(item.createdAt)}</td>
-                      <td className="px-4 py-4">
-                        <p className="text-sm font-medium text-slate-900">{item.actorName ?? "Hệ thống"}</p>
-                        <p className="text-xs text-slate-500 mt-1">ID: {item.actorId ?? "system"}</p>
+                      <td className="px-4 py-4 text-sm text-slate-600">
+                        <div className="mb-1 break-words lg:hidden"><p className="font-semibold text-slate-900">{meta.label}</p><p>{actorLabel(item)}{item.actorId != null && ` · #${item.actorId}`}</p><p className="text-xs">{entityLabel(item.entityName)} · {item.entityId}</p></div>
+                        <span className="text-xs lg:whitespace-nowrap lg:text-sm">{formatDateTime(item.createdAt)}</span>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="hidden px-4 py-4 lg:table-cell">
+                        <p className="break-words text-sm font-medium text-slate-900">{actorLabel(item)}</p>
+                        {item.actorId != null && <p className="mt-1 text-xs text-slate-600">ID tài khoản: {item.actorId}</p>}
+                      </td>
+                      <td className="hidden px-4 py-4 lg:table-cell">
                         <span className={`inline-flex px-2.5 py-1 rounded-full border text-xs font-medium ${toneClass(meta.tone)}`}>
                           {meta.label}
                         </span>
                         <p className="text-xs text-slate-500 mt-2">{meta.description}</p>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="hidden px-4 py-4 lg:table-cell">
                         <p className="text-sm font-medium text-slate-900">{entityLabel(item.entityName)}</p>
                         <p className="text-xs text-slate-500 mt-1 font-mono">{item.entityId}</p>
                       </td>
-                      <td className="px-4 py-4 text-sm text-slate-600 max-w-[280px]">
+                      <td className="hidden max-w-[280px] px-4 py-4 text-sm text-slate-600 xl:table-cell">
                         {summarizeChange(item)}
                       </td>
                       <td className="px-4 py-4 text-right">
                         <button
                           type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setSelectedLog(item);
-                          }}
-                          className="rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                          onClick={() => setSelectedLog(item)}
+                          className="min-h-11 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 motion-safe:transition-colors hover:bg-blue-100 focus-visible:outline-2"
                         >
                           Xem bản ghi
                         </button>
@@ -695,40 +711,11 @@ function AuditDetailModal({ log, onClose }: { log: AuditLogResponse; onClose: ()
   const meta = actionMeta(log.action, log.entityName);
 
   return (
-    <div className="fixed inset-0 z-50">
-      <button
-        type="button"
-        className="absolute inset-0 bg-slate-950/70"
-        onClick={onClose}
-        aria-label="Đóng chi tiết nhật ký kiểm toán"
-      />
-
-      <section className="absolute inset-y-0 right-0 w-full max-w-4xl overflow-y-auto bg-white shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-blue-200 bg-linear-to-r from-blue-700 to-indigo-700 px-6 py-5 text-white">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`inline-flex px-2.5 py-1 rounded-full border text-xs font-medium ${toneClass(meta.tone)}`}>
-                {meta.label}
-              </span>
-              <span className="text-xs text-blue-100">Audit #{log.id}</span>
-            </div>
-            <h3 className="mt-3 text-xl font-bold text-white">Chi tiết bản ghi kiểm toán</h3>
-            <p className="mt-1 text-sm text-blue-100">{meta.description}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-9 w-9 rounded-lg text-blue-100 transition hover:bg-white/10 hover:text-white"
-            aria-label="Đóng"
-          >
-            X
-          </button>
-        </div>
-
-        <div className="p-6 space-y-5">
+    <SideDrawer open title="Chi tiết bản ghi kiểm toán" description={`${meta.label} · Bản ghi #${log.id}`} onClose={onClose} widthClassName="max-w-4xl">
+        <div className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
             <InfoCard label="Thời gian" value={formatDateTime(log.createdAt)} />
-            <InfoCard label="Người thực hiện" value={log.actorName ?? "Hệ thống"} />
+            <InfoCard label="Người thực hiện" value={`${actorLabel(log)}${log.actorId != null ? ` · ID ${log.actorId}` : ""}`} />
             <InfoCard label="Đối tượng" value={entityLabel(log.entityName)} />
             <InfoCard label="Mã đối tượng" value={log.entityId} mono />
           </div>
@@ -750,8 +737,7 @@ function AuditDetailModal({ log, onClose }: { log: AuditLogResponse; onClose: ()
           </div>
 
         </div>
-      </section>
-    </div>
+    </SideDrawer>
   );
 }
 

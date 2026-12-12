@@ -3,8 +3,10 @@
 import { AuthenticatedPdfButton } from "@/components/request/authenticated-pdf-button";
 
 import Link from "next/link";
-import React, { use, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { ApprovalDialog } from "@/components/ui/approval-dialog";
+import { safeListReturnTo } from "@/lib/list-navigation";
+import React, { use, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
 import { useToast } from "@/contexts/toast-context";
 import {
@@ -368,6 +370,7 @@ function getAttachmentIcon(fileType: string): React.ReactNode {
 
 export default function TLApprovalDetailPage({ params }: PageProps) {
   const router = useRouter();
+  const returnTo = safeListReturnTo(useSearchParams().get("returnTo"), "/team-leader/approvals");
   const { id } = use(params);
   const toast = useToast();
   const { user } = useAuth();
@@ -381,6 +384,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
   const [approvedAmount, setApprovedAmount] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const submitInFlight = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -478,7 +482,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
   };
 
   const handleApprove = async () => {
-    if (!request) return;
+    if (!request || submitInFlight.current) return;
     if (isOwnRequest) {
       setActionError("Bạn không thể tự duyệt yêu cầu do chính mình tạo.");
       return;
@@ -495,6 +499,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
       return;
     }
 
+    submitInFlight.current = true;
     setSubmitting(true);
     setActionError(null);
 
@@ -504,26 +509,25 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
     };
 
     try {
-      await api.post<TLApproveResponse>(
+      const { data } = await api.post<TLApproveResponse>(
         `/api/v1/team-leader/approvals/${id}/approve`,
         body,
       );
-      toast.success("Đã duyệt yêu cầu thành công.");
-      router.replace("/team-leader/approvals?tab=approved");
-      router.refresh();
+      toast.success(`Đã duyệt ${data?.requestCode || request.requestCode}${data?.approvedAmount != null ? ` · ${formatCurrency(data.approvedAmount)}` : ""}.`);
+      router.replace(returnTo === "/team-leader/approvals" ? `/team-leader/approvals?tab=approved` : returnTo);
     } catch (err) {
       if (err instanceof ApiError) {
         setActionError(err.apiMessage);
       } else {
         setActionError("Không thể duyệt yêu cầu. Vui lòng thử lại.");
       }
-    } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };
 
   const handleReject = async () => {
-    if (!request) return;
+    if (!request || submitInFlight.current) return;
     if (isOwnRequest) {
       setActionError("Bạn không thể tự từ chối yêu cầu do chính mình tạo.");
       return;
@@ -534,25 +538,26 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
       return;
     }
 
+    submitInFlight.current = true;
     setSubmitting(true);
     setActionError(null);
 
     const body: TLRejectBody = { reason: rejectReason.trim() };
 
     try {
-      await api.post<TLRejectResponse>(
+      const { data } = await api.post<TLRejectResponse>(
         `/api/v1/team-leader/approvals/${id}/reject`,
         body,
       );
-      toast.success("Đã từ chối yêu cầu.");
-      router.push("/team-leader/approvals");
+      toast.success(`Đã từ chối ${data?.requestCode || request.requestCode}.`);
+      router.replace(returnTo);
     } catch (err) {
       if (err instanceof ApiError) {
         setActionError(err.apiMessage);
       } else {
         setActionError("Không thể từ chối yêu cầu. Vui lòng thử lại.");
       }
-    } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   };
@@ -575,7 +580,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
     return (
       <div className="space-y-4">
         <Link
-          href="/team-leader/approvals"
+          href={returnTo}
           className="inline-flex items-center gap-2 text-slate-600 hover:text-slate-900"
         >
           <svg
@@ -628,7 +633,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(255,255,255,0.28),_transparent_32%),radial-gradient(circle_at_bottom_left,_rgba(103,232,249,0.22),_transparent_34%)]" />
           <div className="relative">
             <Link
-              href="/team-leader/approvals"
+              href={returnTo}
               className="inline-flex items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/15"
             >
               <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -912,15 +917,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
       </div>
 
       {showApproveModal && request && (
-        <div className="fixed inset-0 z-50">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/70"
-            onClick={() => setShowApproveModal(false)}
-            aria-label="Đóng modal duyệt"
-          />
-
-          <div className="absolute inset-x-0 top-10 mx-auto w-[calc(100%-2rem)] max-w-xl rounded-3xl border border-blue-100 bg-white p-6 shadow-2xl shadow-slate-950/20">
+        <ApprovalDialog label="Duyệt yêu cầu" busy={submitting} onClose={() => setShowApproveModal(false)}>
             <div className="mb-5">
               <h3 className="text-xl font-bold text-slate-900">
                 Xác nhận duyệt yêu cầu
@@ -963,7 +960,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
             </div>
 
             {actionError && (
-              <div className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
+              <div role="alert" className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
                 {actionError}
               </div>
             )}
@@ -972,6 +969,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
               <button
                 type="button"
                 onClick={() => setShowApproveModal(false)}
+                disabled={submitting}
                 className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200"
               >
                 Hủy
@@ -982,24 +980,15 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
                 disabled={submitting}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting && <svg className="animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
+                {submitting && <svg className="motion-safe:animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
                 {submitting ? "Đang xử lý..." : "Xác nhận duyệt"}
               </button>
             </div>
-          </div>
-        </div>
+        </ApprovalDialog>
       )}
 
       {showRejectModal && request && (
-        <div className="fixed inset-0 z-50">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/70"
-            onClick={() => setShowRejectModal(false)}
-            aria-label="Đóng modal từ chối"
-          />
-
-          <div className="absolute inset-x-0 top-10 mx-auto w-[calc(100%-2rem)] max-w-xl rounded-3xl border border-rose-100 bg-white p-6 shadow-2xl shadow-slate-950/20">
+        <ApprovalDialog label="Từ chối yêu cầu" busy={submitting} onClose={() => setShowRejectModal(false)}>
             <div className="mb-5">
               <h3 className="text-xl font-bold text-slate-900">
                 Từ chối yêu cầu - {request.requestCode}
@@ -1044,7 +1033,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
             </div>
 
             {actionError && (
-              <div className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
+              <div role="alert" className="px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-sm">
                 {actionError}
               </div>
             )}
@@ -1053,6 +1042,7 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
               <button
                 type="button"
                 onClick={() => setShowRejectModal(false)}
+                disabled={submitting}
                 className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200"
               >
                 Hủy
@@ -1063,12 +1053,11 @@ export default function TLApprovalDetailPage({ params }: PageProps) {
                 disabled={rejectReason.trim().length < 10 || submitting}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting && <svg className="animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
+                {submitting && <svg className="motion-safe:animate-spin h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>}
                 {submitting ? "Đang xử lý..." : "Xác nhận từ chối"}
               </button>
             </div>
-          </div>
-        </div>
+        </ApprovalDialog>
       )}
     </div>
   );

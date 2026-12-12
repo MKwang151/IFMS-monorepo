@@ -35,38 +35,39 @@ export function DiffViewer({
   const fields = Array.from(
     new Set([...Object.keys(oldValues ?? {}), ...Object.keys(newValues ?? {})])
   );
+  const changed = fields.filter((field) => JSON.stringify(oldValues?.[field]) !== JSON.stringify(newValues?.[field]));
 
-  if (fields.length === 0) {
+  if (changed.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">
-        {emptyMessage}
+        {fields.length ? "Giá trị trước và sau giống nhau." : emptyMessage}
       </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-slate-200">
-      <table className="w-full min-w-[720px]">
+    <div className="rounded-2xl border border-slate-200">
+      <table className="w-full table-fixed">
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50/80">
-            <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">Trường dữ liệu</th>
-            <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">Giá trị cũ</th>
-            <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">Giá trị mới</th>
+            <th scope="col" className="px-2 py-3 text-left text-xs font-semibold text-slate-700 sm:px-4">Trường dữ liệu</th>
+            <th scope="col" className="px-2 py-3 text-left text-xs font-semibold text-slate-700 sm:px-4">Giá trị trước</th>
+            <th scope="col" className="px-2 py-3 text-left text-xs font-semibold text-slate-700 sm:px-4">Giá trị sau</th>
           </tr>
         </thead>
         <tbody>
-          {fields.map((field) => (
+          {changed.map((field) => (
             <tr key={field} className="border-b border-slate-100 last:border-b-0">
-              <td className="px-4 py-3 text-sm font-medium text-slate-900">
+              <th scope="row" className="px-2 py-3 text-left text-sm font-medium text-slate-900 [overflow-wrap:anywhere] sm:px-4">
                 {fieldLabels[field] ?? humanizeToken(field)}
-              </td>
-              <td className="px-4 py-3 text-sm">
-                <span className="inline-flex max-w-full rounded-lg bg-rose-50 px-2 py-1 text-rose-700 line-through">
+              </th>
+              <td className="px-2 py-3 text-sm align-top sm:px-4">
+                <span className="inline-block max-w-full rounded-lg bg-rose-50 px-2 py-1 text-rose-800 [overflow-wrap:anywhere]">
                   {formatValue(oldValues?.[field])}
                 </span>
               </td>
-              <td className="px-4 py-3 text-sm">
-                <span className="inline-flex max-w-full rounded-lg bg-emerald-50 px-2 py-1 font-medium text-emerald-700">
+              <td className="px-2 py-3 text-sm align-top sm:px-4">
+                <span className="inline-block max-w-full rounded-lg bg-emerald-50 px-2 py-1 font-medium text-emerald-800 [overflow-wrap:anywhere]">
                   {formatValue(newValues?.[field])}
                 </span>
               </td>

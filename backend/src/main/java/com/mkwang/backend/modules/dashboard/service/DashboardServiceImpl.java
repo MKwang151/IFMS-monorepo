@@ -141,7 +141,7 @@ public class DashboardServiceImpl implements DashboardService {
     public CfoDashboardResponse getCfoDashboard() {
         BigDecimal fundBalance = walletService.getWallet(WalletOwnerType.COMPANY_FUND, 1L).getBalance();
 
-        long pendingApprovals = requestService.countPendingDeptTopup();
+        var pendingApprovals = requestService.getPendingDeptTopupTotals();
 
         LocalDate now = LocalDate.now();
         BigDecimal monthlyApproved = requestService.sumMonthlyApprovedDeptTopup(now.getYear(), now.getMonthValue());
@@ -162,7 +162,8 @@ public class DashboardServiceImpl implements DashboardService {
         return CfoDashboardResponse.builder()
                 .companyFundBalance(fundBalance)
                 .fundHealth(companyFundService.resolveFundHealth(fundBalance))
-                .pendingApprovalsCount(pendingApprovals)
+                .pendingApprovalsCount(pendingApprovals.getRequestCount())
+                .pendingApprovalsAmount(pendingApprovals.getRequestedAmount())
                 .monthlyApprovedAmount(monthlyApproved)
                 .monthlyRejectedCount(monthlyRejected)
                 .recentApprovals(recentApprovals)

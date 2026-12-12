@@ -63,11 +63,11 @@ function getStatusLabel(status: PayrollStatus): string {
 function getStatusHelper(status: PayrollStatus): string {
   switch (status) {
     case PayrollStatus.DRAFT:
-      return "Có thể nhập Excel, rà soát và chỉnh sửa dữ liệu lương.";
+      return "Tiếp theo: nhập hoặc rà soát phiếu lương trước khi chi.";
     case PayrollStatus.PROCESSING:
       return "Hệ thống đang xử lý chi lương cho nhân viên.";
     case PayrollStatus.COMPLETED:
-      return "Tiền lương đã được chuyển vào ví nhân viên.";
+      return "Đã chi lương. Mở kỳ để tra cứu phiếu và đối chiếu.";
     default:
       return "";
   }
@@ -324,7 +324,7 @@ export default function AccountantPayrollPage() {
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <PayrollMetric label="Tổng kỳ lương" value={String(total)} helper={`Đang xem trang ${page}/${totalPages}`} tone="blue" />
         <PayrollMetric label="Kỳ đã chi xong" value={String(completedCount)} helper={`${items.length} kỳ trong danh sách hiện tại`} tone="emerald" />
-        <PayrollMetric label="Tổng thực lĩnh" value={formatCurrency(totalNetOnPage)} helper={year ? `Lọc theo năm ${year}` : "Tất cả năm"} tone="violet" />
+        <PayrollMetric label="Tổng thực lĩnh · trang này" value={formatCurrency(totalNetOnPage)} helper={year ? `Theo bộ lọc năm ${year}` : "Các kỳ đang hiển thị"} tone="violet" />
       </section>
 
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
@@ -383,18 +383,19 @@ export default function AccountantPayrollPage() {
               key={item.id}
               type="button"
               onClick={() => router.push(`/accountant/payroll/${item.id}`)}
-              className="w-full rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md"
+              className="w-full rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm motion-safe:transition-colors hover:border-blue-200 hover:bg-blue-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
             >
               <div className="space-y-3">
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                   <div>
                     <p className="text-xs text-slate-500 font-mono">{item.periodCode}</p>
                     <p className="text-lg font-semibold text-slate-900 mt-1">{item.name}</p>
-                    <p className="text-xs text-slate-500 mt-1">Kỳ tháng {item.month}/{item.year} · {getStatusHelper(item.status)}</p>
+                    <p className="mt-1 text-sm font-medium text-slate-700">Kỳ tháng {String(item.month).padStart(2, "0")}/{item.year}</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-600">{getStatusHelper(item.status)}</p>
                   </div>
                   <span
                     className={`inline-flex w-fit px-2.5 py-1 rounded-full border text-xs ${getStatusClass(item.status)} ${
-                      item.status === PayrollStatus.PROCESSING ? "animate-pulse" : ""
+                      item.status === PayrollStatus.PROCESSING ? "motion-safe:animate-pulse" : ""
                     }`}
                   >
                     {getStatusLabel(item.status)}
@@ -413,7 +414,7 @@ export default function AccountantPayrollPage() {
 
                 <div className="flex justify-end">
                   <span className="inline-flex w-fit rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-600/20">
-                    Xem và xử lý
+                    {item.status === PayrollStatus.DRAFT ? "Mở kỳ dự thảo" : item.status === PayrollStatus.PROCESSING ? "Xem tiến độ chi lương" : "Xem chi tiết kỳ lương"}
                   </span>
                 </div>
               </div>

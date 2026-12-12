@@ -1,5 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import { listDetailHref } from "@/lib/list-navigation";
+import { rememberListAnchor, useListReturnFocus } from "@/lib/use-list-return-focus";
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
@@ -9,7 +13,7 @@ import {
   RequestType,
   TLApprovalListItem,
 } from "@/types";
-import { formatCurrency, formatRelativeTime as formatSharedRelativeTime } from "@/lib/format";
+import { formatCurrency, formatDateTime, formatRelativeTime as formatSharedRelativeTime } from "@/lib/format";
 import { CardListSkeleton } from "@/components/ui/skeleton";
 import { normalizeTLApprovalListItem } from "@/lib/adapters/team-leader";
 import { ApprovalListState } from "@/components/ui/approval-list-state";
@@ -132,6 +136,7 @@ export default function TLApprovalsPage() {
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  const searchTimer = useRef<number | undefined>(undefined);
   const [searchInput, setSearchInput] = useState(search);
 
   const [previousSearch, setPreviousSearch] = useState(search);
@@ -192,6 +197,7 @@ export default function TLApprovalsPage() {
       if (trimmed === search) return;
       updateParam("search", trimmed || undefined);
     }, 300);
+    searchTimer.current = timeoutId;
 
     return () => {
       window.clearTimeout(timeoutId);
@@ -262,6 +268,8 @@ export default function TLApprovalsPage() {
     { label: "Chi phí", value: RequestType.EXPENSE },
     { label: "Hoàn ứng", value: RequestType.REIMBURSE },
   ];
+  useListReturnFocus(!loading, "team-leader-approval-list");
+
   const clearSearch = () => {
     setSearchInput("");
     updateParam("search", undefined);
@@ -278,15 +286,14 @@ export default function TLApprovalsPage() {
   const uniqueRequesters = new Set(items.map((item) => item.requester.id)).size;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 xl:space-y-3">
       <section className="overflow-hidden rounded-3xl border border-indigo-200 bg-linear-to-br from-indigo-700 via-blue-600 to-cyan-600 text-white shadow-xl shadow-indigo-900/15">
-        <div className="relative px-6 py-7 sm:px-8">
+        <div className="relative px-6 py-7 sm:px-8 xl:px-5 xl:py-4">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(255,255,255,0.28),_transparent_32%),radial-gradient(circle_at_bottom_left,_rgba(103,232,249,0.22),_transparent_34%)]" />
-          <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between xl:items-center xl:gap-4">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-indigo-100">Trung tâm phê duyệt</p>
-              <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Duyệt yêu cầu</h1>
-              <p className="mt-3 max-w-xl text-sm leading-6 text-indigo-100">
+              <h1 id="team-leader-approval-list" tabIndex={-1} className="text-3xl font-bold tracking-tight sm:text-4xl xl:text-2xl">Duyệt yêu cầu</h1>
+              <p className="mt-3 max-w-xl text-sm leading-6 text-indigo-100 xl:mt-1 xl:max-w-2xl xl:leading-5">
                 Rà soát yêu cầu, kiểm tra ngân sách giai đoạn và xử lý các đề xuất từ thành viên trong nhóm.
               </p>
             </div>
@@ -299,15 +306,15 @@ export default function TLApprovalsPage() {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4 xl:gap-3">
         <MetricCard label={isApprovedTab ? "Đã duyệt" : "Hàng chờ"} value={total.toLocaleString("vi-VN")} helper={`${items.length} yêu cầu đang hiển thị`} tone="blue" />
         <MetricCard label={isApprovedTab ? "Tổng đã duyệt" : "Tổng tiền"} value={formatCurrency(totalAmount)} helper="Giá trị trên trang hiện tại" tone="blue" />
         <MetricCard label="Nhân sự gửi" value={String(uniqueRequesters)} helper={isApprovedTab ? "Người có yêu cầu đã duyệt" : "Người đang chờ phê duyệt"} tone="indigo" />
         <MetricCard label="Cần kiểm tra" value={String(overBudgetCount)} helper="Có nguy cơ vượt ngân sách giai đoạn" tone="rose" />
       </section>
 
-      <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm xl:p-4">
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between xl:mb-2">
           <div>
             <h2 className="text-base font-bold text-slate-900">Bộ lọc duyệt yêu cầu</h2>
             <p className="mt-1 text-sm text-slate-500">Lọc theo loại yêu cầu hoặc tìm nhanh theo mã và nhân viên.</p>
@@ -329,76 +336,81 @@ export default function TLApprovalsPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            aria-pressed={!isApprovedTab}
-            onClick={() => handleTabChange("pending")}
-            className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-              !isApprovedTab
-                ? "border-blue-200 bg-blue-600 text-white shadow-sm shadow-blue-500/20"
-                : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50"
-            }`}
-          >
-            Chưa duyệt
-          </button>
-          <button
-            type="button"
-            aria-pressed={isApprovedTab}
-            onClick={() => handleTabChange("approved")}
-            className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-              isApprovedTab
-                ? "border-blue-200 bg-blue-600 text-white shadow-sm shadow-blue-500/20"
-                : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50"
-            }`}
-          >
-            Đã duyệt
-          </button>
-        </div>
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          {typeTabs.map((tab) => {
-            const active =
-              typeFilter === tab.value || (!typeFilter && !tab.value);
-            return (
+        <div className="xl:grid xl:grid-cols-[1fr_minmax(12rem,24%)] xl:items-center xl:gap-3">
+          <div className="xl:flex xl:flex-wrap xl:items-center xl:gap-3">
+            <div className="flex flex-wrap gap-2 xl:border-r xl:border-slate-200 xl:pr-3">
               <button
-                key={tab.label}
                 type="button"
-                onClick={() => updateParam("type", tab.value)}
+                aria-pressed={!isApprovedTab}
+                onClick={() => handleTabChange("pending")}
                 className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                  active
+                  !isApprovedTab
                     ? "border-blue-200 bg-blue-600 text-white shadow-sm shadow-blue-500/20"
                     : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50"
                 }`}
               >
-                {tab.label}
+                Chưa duyệt
               </button>
-            );
-          })}
-        </div>
+              <button
+                type="button"
+                aria-pressed={isApprovedTab}
+                onClick={() => handleTabChange("approved")}
+                className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                  isApprovedTab
+                    ? "border-blue-200 bg-blue-600 text-white shadow-sm shadow-blue-500/20"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50"
+                }`}
+              >
+                Đã duyệt
+              </button>
+            </div>
 
-        <div className="relative mt-4">
-          <svg
-            className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1.5}
-              d="M21 21l-4.35-4.35m1.6-5.65a7.25 7.25 0 11-14.5 0 7.25 7.25 0 0114.5 0z"
+            <div className="mt-3 flex flex-wrap gap-2 xl:mt-0">
+              {typeTabs.map((tab) => {
+                const active =
+                  typeFilter === tab.value || (!typeFilter && !tab.value);
+                return (
+                  <button
+                    key={tab.label}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => updateParam("type", tab.value)}
+                    className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                      active
+                        ? "border-blue-200 bg-blue-600 text-white shadow-sm shadow-blue-500/20"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="relative mt-4 xl:mt-0">
+            <svg
+              className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1.5}
+                d="M21 21l-4.35-4.35m1.6-5.65a7.25 7.25 0 11-14.5 0 7.25 7.25 0 0114.5 0z"
+              />
+            </svg>
+            <input
+              ref={searchRef}
+              aria-label="Tìm yêu cầu cần duyệt"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Tìm mã YC, tên nhân viên..."
+              className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-300 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
             />
-          </svg>
-          <input
-            ref={searchRef}
-            aria-label="Tìm yêu cầu cần duyệt"
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Tìm mã YC, tên nhân viên..."
-            className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-300 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
-          />
+          </div>
         </div>
       </section>
 
@@ -415,7 +427,7 @@ export default function TLApprovalsPage() {
           onClearType={() => updateParam("type", undefined)}
         />
       ) : (
-        <div className="space-y-3">
+        <div className="grid gap-3 xl:grid-cols-2">
           {items.map((item) => {
             const phaseCurrentSpent = item.phase.currentSpent ?? 0;
             const phaseBudgetLimit = item.phase.budgetLimit ?? 0;
@@ -429,13 +441,17 @@ export default function TLApprovalsPage() {
             const isOwnRequest = item.requester.id === user?.id;
 
             return (
-              <button
+              <Link
                 key={item.id}
-                type="button"
-                onClick={() => router.push(`/team-leader/approvals/${item.id}`)}
-                className="group w-full rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm motion-safe:transition-colors hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/10"
+                data-return-anchor={`approval-${item.id}`}
+                href={listDetailHref(`/team-leader/approvals/${item.id}`, pathname, searchParamsString, `approval-${item.id}`)}
+                onNavigate={() => {
+                  window.clearTimeout(searchTimer.current);
+                  rememberListAnchor(`approval-${item.id}`);
+                }}
+                className="block min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 group w-full rounded-3xl border border-slate-200 bg-white p-5 text-left shadow-sm motion-safe:transition-colors hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/10 xl:p-4"
               >
-                <div className="space-y-3">
+                <div className="space-y-3 xl:space-y-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span
                       className={`inline-flex rounded-full border px-2.5 py-1 font-semibold ${getTypeClass(item.type)}`}
@@ -445,8 +461,8 @@ export default function TLApprovalsPage() {
                     <span className="font-mono font-semibold text-slate-600">
                       {item.requestCode}
                     </span>
-                    <span className="text-slate-500">
-                      {formatSharedRelativeTime(item.createdAt)}
+                    <span className="text-slate-600">
+                      Gửi {formatDateTime(item.createdAt)} · {formatSharedRelativeTime(item.createdAt)}
                     </span>
                     <span
                       className={`inline-flex rounded-full border px-2.5 py-1 font-semibold ${getStatusClass(item.status)}`}
@@ -480,7 +496,7 @@ export default function TLApprovalsPage() {
                     {categoryLabel}
                   </p>
 
-                  <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 md:flex-row md:items-center md:justify-between">
+                  <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 md:flex-row md:flex-wrap md:items-center md:justify-between xl:gap-2 xl:pt-2">
                     <div>
                       {phaseBudgetLimit <= 0 ? (
                         <p className="text-sm text-slate-500">
@@ -503,7 +519,7 @@ export default function TLApprovalsPage() {
                     </div>
 
                     <div className="flex items-center gap-3">
-                      <p className="text-lg font-semibold text-slate-900">
+                      <p className="text-lg font-semibold tabular-nums text-slate-900">
                         {formatCurrency(item.amount)}
                       </p>
                       <span className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition group-hover:border-blue-200">
@@ -512,7 +528,7 @@ export default function TLApprovalsPage() {
                     </div>
                   </div>
                 </div>
-              </button>
+              </Link>
             );
           })}
         </div>
@@ -566,11 +582,11 @@ function MetricCard({
   }[tone];
 
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className={`mb-4 h-2 w-12 rounded-full border ${toneClassName}`} />
+    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm xl:grid xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center xl:gap-x-3 xl:p-3">
+      <div className={`mb-4 h-2 w-12 rounded-full border xl:hidden ${toneClassName}`} />
       <p className="text-sm font-medium text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-bold text-slate-900">{value}</p>
-      <p className="mt-1 text-sm text-slate-500">{helper}</p>
+      <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 xl:mt-0 xl:text-xl">{value}</p>
+      <p className="mt-1 text-sm text-slate-500 xl:col-span-2 xl:text-xs">{helper}</p>
     </div>
   );
 }
