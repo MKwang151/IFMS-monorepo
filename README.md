@@ -41,24 +41,24 @@ Bộ demo doanh nghiệp có hồ sơ liên vai trò, chứng từ, sổ lương
 1. **Nhân viên** chọn dự án, giai đoạn, danh mục và gửi phiếu cùng chứng từ.
 2. **Trưởng nhóm** duyệt trong phạm vi dự án. **Kế toán** kiểm chứng từ và xác nhận chi phí để ghi nhận khoản phải trả.
 3. Khi **Kế toán** thực hiện bước trả tiền, ví Nhân viên tăng theo số thanh toán. Bút toán thanh toán được ghi riêng với bút toán xác nhận chi phí.
-4. Từ sổ cái, **Kế toán** mở lại bút toán và hồ sơ nguồn để đối chiếu. [Luồng tài chính và vòng đời chứng từ](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/backend/docs/project_1/financial-architecture.md)
+4. Từ sổ cái, **Kế toán** mở lại bút toán và hồ sơ nguồn để đối chiếu. [Luồng tài chính và vòng đời chứng từ](backend/docs/project_1/financial-architecture.md)
 
 ### Sáu vai trò
 
-| Vai trò | Phạm vi điển hình |
+| Vai trò | Thao tác trên giao diện |
 | --- | --- |
-| **Nhân viên · Employee** | Yêu cầu, chứng từ, khoản ứng, ví và phiếu lương cá nhân. |
-| **Trưởng nhóm · Team Leader** | Duyệt đề nghị trong nhóm, quản lý giai đoạn, thành viên và danh mục của dự án phụ trách. |
-| **Quản lý phòng ban · Manager** | Theo dõi ngân sách phòng, đề nghị cấp vốn và duyệt cấp vốn dự án. |
-| **Kế toán · Accountant** | Kiểm chứng từ, giải ngân, chi lương, ghi sổ và đối soát. |
-| **Giám đốc tài chính · CFO** | Theo dõi quỹ công ty, duyệt cấp vốn phòng ban và xem báo cáo tài chính theo quyền. |
-| **Quản trị viên · Admin** | Quản lý nhân sự, phòng ban, vai trò, cấu hình và nhật ký hệ thống. |
+| **Nhân viên** | Lập yêu cầu, đính kèm chứng từ, theo dõi tạm ứng và xem phiếu lương. Trong **Yêu cầu của tôi**, mỗi phiếu đang xử lý cho biết ai phụ trách bước tiếp theo, chẳng hạn Trưởng nhóm duyệt hoặc Kế toán thanh toán hoàn chi. |
+| **Trưởng nhóm** | Duyệt đề nghị và quản lý thành viên, giai đoạn, danh mục của dự án. Chọn **Chờ lâu nhất** để ưu tiên phiếu cũ trên toàn bộ hàng chờ. Khi quay lại từ chi tiết, danh sách giữ trang và thứ tự đã chọn. |
+| **Quản lý phòng ban** | Theo dõi ngân sách phòng, xin cấp vốn và duyệt vốn dự án. Tại **Dự án phòng ban**, chọn **Cần chú ý** để lọc các dự án đã chi từ 85% tổng ngân sách. |
+| **Kế toán** | Kiểm chứng từ, giải ngân, chi lương, ghi sổ và đối soát. Trong **Sổ cái kế toán** trên desktop, chọn **Xem nhanh** để đối chiếu các dòng Nợ/Có, tổng hai bên và chứng từ nguồn ngay cạnh danh sách. |
+| **Giám đốc tài chính (CFO)** | Theo dõi quỹ công ty và duyệt cấp vốn phòng ban. Chọn **Theo phòng ban** để xem số hồ sơ chờ và tổng tiền đề nghị của từng phòng trên tất cả các trang, rồi mở danh sách của phòng cần duyệt. |
+| **Quản trị viên (Admin)** | Quản lý nhân sự, phân quyền, cấu hình và nhật ký. Trong **Quản lý nhân sự**, tổng người dùng tính theo bộ lọc, còn hai thẻ **Đang hoạt động** và **Đã khóa** đếm trên trang đang xem. |
 
 Quyền thao tác và phạm vi dữ liệu được kiểm tra tại backend. [Mô hình phân quyền](backend/docs/project_1/rbac-model.md)
 
 ### Trợ lý và đọc chứng từ
 
-Khi tích hợp Gemini được cấu hình, biểu mẫu có thể đọc ảnh/PDF để đề xuất số tiền, ngày, thông tin hóa đơn và danh mục phù hợp. Người lập phiếu kiểm tra, sửa hoặc nhập tay. Trợ lý hỏi đáp quy trình tra cứu tài liệu nội bộ. Qwen nội bộ, PaddleOCR, PhoBERT và hỏi đáp số liệu tài chính là các hướng nâng cấp. [Phạm vi tích hợp AI](frontend/docs/ifms-ai-upgrade-technical-report.md)
+Khi bật dịch vụ đọc chứng từ, biểu mẫu dùng ảnh hoặc PDF để gợi ý thông tin hóa đơn. Người lập phiếu kiểm tra các trường, chỉnh sửa rồi gửi yêu cầu. Trợ lý hỗ trợ tra cứu quy trình từ tài liệu nội bộ. Có thể chạy các luồng nghiệp vụ với `AI_ENABLED=false` và `CHATBOT_ENABLED=false` như cấu hình bên dưới. Thiết kế dùng PaddleOCR, PhoBERT và Qwen được mô tả trong [báo cáo kỹ thuật AI](frontend/docs/ifms-ai-upgrade-technical-report.md).
 
 ## Kiến trúc
 
@@ -69,7 +69,7 @@ flowchart LR
     API --> DB["PostgreSQL · Flyway"]
     API --> Cache["Redis · bộ nhớ đệm và phiên"]
     API --> Queue["RabbitMQ · thông báo, email và audit"]
-    API -.-> Optional["Tích hợp tùy cấu hình<br/>Gemini · Cloudinary · Brevo · VNPay · MockBank"]
+    API -.-> Optional["Tích hợp tùy cấu hình<br/>Dịch vụ AI · Cloudinary · Brevo · VNPay · MockBank"]
 ```
 
 | Thành phần | Công nghệ | Cổng trên máy |
@@ -83,12 +83,12 @@ Monorepo tập hợp giao diện, API và MockBank. [Tài liệu nghiệp vụ v
 
 ## Chạy cục bộ
 
-Cần **JDK 21**, **Node.js 22 + npm** và **Docker Compose**. Các lệnh PowerShell dưới đây chạy phiên bản đã nghiệm thu trên nhánh `Quoosc`.
+Cần **JDK 21**, **Node.js 22 + npm** và **Docker Compose**. Các lệnh PowerShell dưới đây chạy ứng dụng từ nhánh `main`.
 
 ### 1. Lấy mã nguồn và khởi động hạ tầng
 
 ```powershell
-git clone --branch Quoosc https://github.com/MKwang151/IFMS-monorepo.git
+git clone --branch main https://github.com/MKwang151/IFMS-monorepo.git
 cd IFMS-monorepo
 docker compose -f backend/docker-compose.yml up -d
 ```
@@ -141,20 +141,31 @@ Email, lưu tệp, AI và cổng thanh toán có cấu hình nhà cung cấp ri�
 
 ## Kiểm thử
 
-| Bộ kiểm thử | Kết quả cục bộ đã ghi nhận |
-| --- | --- |
-| **Maven + PostgreSQL thử** | 63 ca đạt. |
-| **Chromium + API mô phỏng** | 36 ca đạt. |
-| **Chromium + API thật trên dữ liệu thử** | 71 ca đạt cho sáu vai trò. Lượt bổ sung gồm 12 ca về bộ lọc và đọc bù thông báo. |
-| **Node và build frontend** | 5 ca kiểm API client đạt. Build production và TypeScript đạt. |
+Nhóm đã nghiệm thu **47 nhóm thao tác**, gồm 6 nhóm dùng chung và 41 nhóm theo vai trò. [Checklist nghiệm thu sáu vai trò](docs/checklist-nghiem-thu-theo-vai-tro.md)
 
-Kiểm thử tích hợp tài chính dùng PostgreSQL riêng có tên chứa `ledger_review` và các biến `IFMS_TEST_DATABASE_*`. Báo cáo của nhánh `Quoosc` ghi cách chạy lại, dữ liệu thử và các tích hợp còn chờ nghiệm thu. [Báo cáo nghiệm thu và cách chạy lại](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/docs/nghiem-thu-on-dinh-va-vai-tro.md)
+Lượt kiểm sau khi cập nhật giao diện sáu vai trò tại [commit `50536ff`](https://github.com/MKwang151/IFMS-monorepo/commit/50536ffefdc72fe90d1c380dad43bb0ac60a47b7) có kết quả sau.
+
+| Bộ kiểm thử | Kết quả | Nội dung đối chiếu |
+| --- | ---: | --- |
+| Backend · Maven | 66/66 đạt | Chạy với PostgreSQL, Redis và RabbitMQ dành cho kiểm thử. |
+| Chromium · API mô phỏng | 61/61 đạt | Kiểm tra trạng thái giao diện, bộ lọc, phân trang và các thao tác theo vai trò. |
+| Chromium · API thật | 8/8 đạt | Lượt kiểm bổ sung trên dữ liệu thử, gồm duyệt một phần và cập nhật tổng tiền chờ theo phòng ban. |
+
+Để chạy lại bộ Chromium dùng API mô phỏng, mở PowerShell tại `frontend/` sau khi đã chạy `npm ci`. Playwright khởi động bản production ở cổng `3100`.
+
+```powershell
+npx playwright install chromium
+npm run build
+npx playwright test --config=playwright.ledger.config.ts
+```
+
+Các ca dùng API thật cần backend, bộ tài khoản và dữ liệu thử riêng vì có thao tác tạo, duyệt và ghi sổ. Xem [cấu hình Playwright cho API thật](frontend/playwright.ledger-live.config.ts) và [hướng dẫn chuẩn bị môi trường nghiệm thu](docs/nghiem-thu-on-dinh-va-vai-tro.md).
 
 ## Tài liệu
 
 | Nếu cần tìm hiểu | Tài liệu |
 | --- | --- |
-| Ví, cấp vốn, khoản ứng và bút toán phát sinh | [Kiến trúc tài chính](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/backend/docs/project_1/financial-architecture.md) · [Ma trận nguồn và sự kiện ghi sổ](frontend/docs/ledger-event-source-matrix.md) |
-| Sổ cái, mở sổ, khóa kỳ và đối soát | [Hướng dẫn sổ kế toán](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/frontend/docs/ledger-accounting.md) · [Hợp đồng API sổ cái](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/backend/docs/project_2/ledger-api-contract.md) |
-| Quyền và thao tác theo vai trò | [Mô hình RBAC](backend/docs/project_1/rbac-model.md) · [Checklist nghiệm thu sáu vai trò](https://github.com/MKwang151/IFMS-monorepo/blob/Quoosc/docs/checklist-nghiem-thu-theo-vai-tro.md) |
+| Ví, cấp vốn, khoản ứng và bút toán phát sinh | [Kiến trúc tài chính](backend/docs/project_1/financial-architecture.md) · [Ma trận nguồn và sự kiện ghi sổ](frontend/docs/ledger-event-source-matrix.md) |
+| Sổ cái, mở sổ, khóa kỳ và đối soát | [Hướng dẫn sổ kế toán](frontend/docs/ledger-accounting.md) · [Hợp đồng API sổ cái](backend/docs/project_2/ledger-api-contract.md) |
+| Quyền và thao tác theo vai trò | [Mô hình RBAC](backend/docs/project_1/rbac-model.md) · [Checklist nghiệm thu sáu vai trò](docs/checklist-nghiem-thu-theo-vai-tro.md) |
 | Trình bày đồ án và kế hoạch AI | [Kịch bản demo](backend/docs/project_2/kich-ban-demo-gvhd.md) · [Báo cáo nâng cấp AI](frontend/docs/ifms-ai-upgrade-technical-report.md) |
