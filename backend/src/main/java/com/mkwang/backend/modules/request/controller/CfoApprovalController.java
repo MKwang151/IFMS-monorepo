@@ -8,6 +8,7 @@ import com.mkwang.backend.modules.request.dto.request.RejectRequestRequest;
 import com.mkwang.backend.modules.request.dto.response.CfoApprovalDetailResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoApprovalSummaryResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoApproveResponse;
+import com.mkwang.backend.modules.request.dto.response.CfoPendingDepartmentResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoRejectResponse;
 import com.mkwang.backend.modules.request.entity.RequestStatus;
 import com.mkwang.backend.modules.request.service.RequestService;
@@ -26,6 +27,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/cfo/approvals")
 @RequiredArgsConstructor
@@ -37,18 +40,27 @@ public class CfoApprovalController {
 
     @GetMapping
     @Operation(
-        summary = "List DEPARTMENT_TOPUP requests pending CFO approval",
-        description = "Returns a paginated list of DEPARTMENT_TOPUP requests in PENDING status. " +
-                      "Keyword search applies to request code and description."
+        summary = "List DEPARTMENT_TOPUP requests for CFO approval",
+        description = "Searches by request code, description, sender, or department. " +
+                      "Optionally filters by department before pagination."
     )
     public ResponseEntity<ApiResponse<PageResponse<CfoApprovalSummaryResponse>>> getApprovals(
             @RequestParam(defaultValue = "PENDING") RequestStatus status,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) Long departmentId,
+            @RequestParam(defaultValue = "false") boolean unassignedDepartment,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(ApiResponse.success(
-                requestService.getCfoApprovals(status, search, page, size)
+                requestService.getCfoApprovals(status, search, departmentId, unassignedDepartment, page, size)
         ));
+    }
+
+    @GetMapping("/departments")
+    @Operation(summary = "Count and sum all pending DEPARTMENT_TOPUP requests by department")
+    public ResponseEntity<ApiResponse<List<CfoPendingDepartmentResponse>>> getPendingDepartmentGroups(
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(ApiResponse.success(requestService.getCfoPendingDepartmentGroups(search)));
     }
 
     @GetMapping("/{id}")

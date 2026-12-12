@@ -12,7 +12,7 @@ import {
   ProjectStatus,
   TeamLeaderOptionResponse,
 } from "@/types";
-import { formatCurrency, getBurnClass } from "@/lib/format";
+import { formatCurrency, formatExactCurrency, getBurnClass } from "@/lib/format";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { SideDrawer } from "@/components/ui/side-drawer";
 import { ExcelImportPanel } from "@/components/data-exchange/excel-import-panel";
@@ -64,10 +64,7 @@ function statusClass(status: string): string {
 
 function burnPercent(project: ManagerProjectListItem): number {
   if (project.totalBudget <= 0) return 0;
-  return Math.min(
-    100,
-    Math.round((project.totalSpent / project.totalBudget) * 100),
-  );
+  return Math.floor((project.totalSpent * 100) / project.totalBudget);
 }
 
 function MetricCard({
@@ -75,11 +72,15 @@ function MetricCard({
   value,
   helper,
   tone,
+  onClick,
+  active = false,
 }: {
   label: string;
   value: string;
   helper: string;
   tone: "blue" | "emerald" | "cyan" | "rose";
+  onClick?: () => void;
+  active?: boolean;
 }) {
   const toneClassName = {
     blue: "bg-blue-50 text-blue-700 border-blue-100",
@@ -88,18 +89,44 @@ function MetricCard({
     rose: "bg-rose-50 text-rose-700 border-rose-100",
   }[tone];
 
-  return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className={`mb-4 h-2 w-12 rounded-full border ${toneClassName}`} />
-      <p className="text-sm font-medium text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-bold text-slate-900">{value}</p>
-      <p className="mt-1 text-sm text-slate-500">{helper}</p>
-    </div>
+  const content = (
+    <>
+      <span className={`mb-4 block h-2 w-12 rounded-full border ${toneClassName}`} />
+      <span className="block text-sm font-medium text-slate-500">{label}</span>
+      <span className="mt-2 block text-2xl font-bold text-slate-900">{value}</span>
+      <span className="mt-1 block text-sm text-slate-500">{helper}</span>
+    </>
   );
+  const cardClassName = "rounded-3xl border p-5 shadow-sm";
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        aria-pressed={active}
+        onClick={onClick}
+        className={`${cardClassName} cursor-pointer text-left motion-safe:transition-colors
+          focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600
+          ${active ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-white hover:border-rose-300 hover:bg-rose-50/50"}`}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return <div className={`${cardClassName} border-slate-200 bg-white`}>{content}</div>;
 }
 
 function pickItems<T>(payload: PaginatedResponse<T> | T[]): T[] {
   return Array.isArray(payload) ? payload : payload.items;
+}
+
+function managerProjectsUrl({ status, search, atRisk, page = 1, limit = PAGE_LIMIT }: ManagerProjectFilterParams) {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (status) query.set("status", status);
+  if (search?.trim()) query.set("search", search.trim());
+  if (atRisk) query.set("atRisk", "true");
+  return `/api/v1/manager/projects?${query.toString()}`;
 }
 
 export default function ManagerProjectsPage() {
@@ -121,6 +148,7 @@ export default function ManagerProjectsPage() {
     () => parsePage(searchParams.get("page")),
     [searchParams],
   );
+  const atRisk = searchParams.get("atRisk") === "true";
 
   const [items, setItems] = useState<ManagerProjectListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -128,6 +156,9 @@ export default function ManagerProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [searchInput, setSearchInput] = useState(search);
+  const [atRiskCount, setAtRiskCount] = useState<{ scope: string; total: number } | null>(null);
+  const atRiskCountUrl = managerProjectsUrl({ status: statusFilter, search, atRisk: true, limit: 1 });
+  const atRiskCountScope = `${atRiskCountUrl}#${refreshVersion}`;
 
   const [teamLeaderOptions, setTeamLeaderOptions] = useState<
     TeamLeaderOptionResponse[]
@@ -223,22 +254,16 @@ export default function ManagerProjectsPage() {
       setLoading(true);
 
       try {
-        const filters: ManagerProjectFilterParams = {
+        const url = managerProjectsUrl({
           status: statusFilter,
-          search: search.trim() || undefined,
+          search,
+          atRisk,
           page,
-          limit: PAGE_LIMIT,
-        };
-
-        const query = new URLSearchParams();
-        if (filters.status) query.set("status", filters.status);
-        if (filters.search) query.set("search", filters.search);
-        query.set("page", String(filters.page ?? 1));
-        query.set("limit", String(filters.limit ?? PAGE_LIMIT));
+        });
 
         const res = await api.get<
           PaginatedResponse<ManagerProjectListItem> | ManagerProjectListItem[]
-        >(`/api/v1/manager/projects?${query.toString()}`);
+        >(url);
 
         if (cancelled) return;
 
@@ -253,11 +278,15 @@ export default function ManagerProjectsPage() {
         setItems(normalized);
         setTotal(apiTotal);
         setTotalPages(apiTotalPages);
+        if (atRisk) {
+          setAtRiskCount(Array.isArray(res.data) ? null : { scope: atRiskCountScope, total: apiTotal });
+        }
       } catch (err) {
         if (cancelled) return;
         setItems([]);
         setTotal(0);
         setTotalPages(1);
+        if (atRisk) setAtRiskCount(null);
         toast.error(err instanceof ApiError ? err.apiMessage : "Không thể tải danh sách dự án.");
       } finally {
         if (!cancelled) setLoading(false);
@@ -269,7 +298,28 @@ export default function ManagerProjectsPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, search, statusFilter, refreshVersion, toast]);
+  }, [atRisk, atRiskCountScope, page, search, statusFilter, refreshVersion, toast]);
+
+  useEffect(() => {
+    if (atRisk) return;
+
+    let cancelled = false;
+
+    async function loadAtRiskCount() {
+      try {
+        const response = await api.get<PaginatedResponse<ManagerProjectListItem> | ManagerProjectListItem[]>(atRiskCountUrl);
+        if (cancelled) return;
+        setAtRiskCount(Array.isArray(response.data) ? null : { scope: atRiskCountScope, total: response.data.total });
+      } catch {
+        if (!cancelled) setAtRiskCount(null);
+      }
+    }
+
+    void loadAtRiskCount();
+    return () => {
+      cancelled = true;
+    };
+  }, [atRisk, atRiskCountScope, atRiskCountUrl]);
 
   const statusTabs: { label: string; value?: ProjectStatus }[] = [
     { label: "Tất cả" },
@@ -278,9 +328,9 @@ export default function ManagerProjectsPage() {
     { label: "Tạm dừng", value: ProjectStatus.PAUSED },
     { label: "Đã đóng", value: ProjectStatus.CLOSED },
   ];
-  const filtered = Boolean(statusFilter || search);
+  const filtered = Boolean(statusFilter || search || atRisk);
   const activeOnPage = items.filter((project) => project.status === ProjectStatus.ACTIVE).length;
-  const atRiskOnPage = items.filter((project) => burnPercent(project) >= 85).length;
+  const visibleAtRiskCount = atRiskCount?.scope === atRiskCountScope ? atRiskCount.total : null;
   const availableOnPage = items.reduce((sum, project) => sum + (project.commitmentAvailable ?? 0), 0);
 
   const openCreateModal = () => {
@@ -373,7 +423,14 @@ export default function ManagerProjectsPage() {
         <MetricCard label="Tổng dự án" value={total.toLocaleString("vi-VN")} helper={`${items.length} đang hiển thị`} tone="blue" />
         <MetricCard label="Đang chạy" value={String(activeOnPage)} helper="Dự án đang hoạt động trên trang" tone="emerald" />
         <MetricCard label="Còn có thể cam kết" value={formatCurrency(availableOnPage)} helper="Sau số đã giữ và dư ứng trên trang" tone="cyan" />
-        <MetricCard label="Cần chú ý" value={String(atRiskOnPage)} helper="Tỷ lệ sử dụng từ 85% trở lên" tone="rose" />
+        <MetricCard
+          label="Cần chú ý"
+          value={visibleAtRiskCount?.toLocaleString("vi-VN") ?? "—"}
+          helper="Đã chi từ 85% tổng ngân sách · theo bộ lọc"
+          tone="rose"
+          active={atRisk}
+          onClick={() => updateParam("atRisk", atRisk ? undefined : "true")}
+        />
       </section>
 
       <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-sm">
@@ -389,6 +446,7 @@ export default function ManagerProjectsPage() {
                 const params = new URLSearchParams(searchParamsString);
                 params.delete("status");
                 params.delete("search");
+                params.delete("atRisk");
                 params.delete("page");
                 pushWithParams(params);
               }}
@@ -408,6 +466,7 @@ export default function ManagerProjectsPage() {
               <button
                 key={tab.label}
                 type="button"
+                aria-pressed={active}
                 onClick={() => updateParam("status", tab.value)}
                 className={`rounded-2xl border px-4 py-2.5 text-sm font-semibold transition ${
                   active
@@ -419,6 +478,15 @@ export default function ManagerProjectsPage() {
               </button>
             );
           })}
+          {atRisk && (
+            <button
+              type="button"
+              onClick={() => updateParam("atRisk", undefined)}
+              className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-800 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+            >
+              Bỏ lọc Cần chú ý
+            </button>
+          )}
         </div>
 
         <div className="relative mt-4">
@@ -471,7 +539,9 @@ export default function ManagerProjectsPage() {
             </svg>
           </div>
           <h3 className="mt-4 text-base font-bold text-slate-900">Không có dự án phù hợp</h3>
-          <p className="mt-1 text-sm text-slate-500">Thử thay đổi trạng thái hoặc từ khóa tìm kiếm.</p>
+          <p className="mt-1 text-sm text-slate-500">
+            {atRisk ? "Bỏ lọc Cần chú ý hoặc thay đổi trạng thái và từ khóa." : "Thử thay đổi trạng thái hoặc từ khóa tìm kiếm."}
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -511,10 +581,10 @@ export default function ManagerProjectsPage() {
                   <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                     <div
                       className={`h-full rounded-full ${getBurnClass(burn)}`}
-                      style={{ width: `${burn}%` }}
+                      style={{ width: `${Math.min(100, Math.max(0, burn))}%` }}
                     />
                   </div>
-                  <p className="text-xs tabular-nums text-slate-600">Đã chi {formatCurrency(project.totalSpent)} / {formatCurrency(project.totalBudget)}</p>
+                  <p className="text-xs tabular-nums text-slate-600">Đã chi {formatExactCurrency(project.totalSpent)} / {formatExactCurrency(project.totalBudget)}</p>
                 </div>
 
                 <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-sm tabular-nums">

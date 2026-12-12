@@ -13,6 +13,7 @@ import com.mkwang.backend.modules.request.dto.response.AccountantRejectResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoApprovalDetailResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoApprovalSummaryResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoApproveResponse;
+import com.mkwang.backend.modules.request.dto.response.CfoPendingDepartmentResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoRejectResponse;
 import com.mkwang.backend.modules.request.dto.response.DisburseResponse;
 import com.mkwang.backend.modules.request.dto.response.RequestDetailResponse;
@@ -63,7 +64,8 @@ public interface RequestService {
     List<AdvanceBalanceItem> getMyAdvanceBalances(Long userId);
 
     PageResponse<TlApprovalSummaryResponse> getTlApprovals(
-            Long leaderId, RequestType type, RequestStatus status, Long projectId, String search, int page, int size);
+            Long leaderId, RequestType type, RequestStatus status, Long projectId, String search,
+            boolean oldestFirst, int page, int size);
 
     TlApprovalDetailResponse getTlApprovalDetail(Long id, Long leaderId);
 
@@ -82,7 +84,10 @@ public interface RequestService {
 
     ManagerRejectResponse rejectManagerRequest(Long id, Long managerId, RejectRequestRequest req);
 
-    PageResponse<CfoApprovalSummaryResponse> getCfoApprovals(RequestStatus status, String search, int page, int size);
+    PageResponse<CfoApprovalSummaryResponse> getCfoApprovals(
+            RequestStatus status, String search, Long departmentId, boolean unassignedDepartment, int page, int size);
+
+    List<CfoPendingDepartmentResponse> getCfoPendingDepartmentGroups(String search);
 
     CfoApprovalDetailResponse getCfoApprovalDetail(Long id);
 

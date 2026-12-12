@@ -10,6 +10,8 @@ type Role = "CFO" | "MANAGER" | "TEAM_LEADER" | "ACCOUNTANT" | "EMPLOYEE";
 type Session = { accessToken: string; refreshToken: string; user: { id: number; email: string } };
 type Claim = { id: number; requestCode: string; amount: number; approvedAmount?: number; status: string;
   rejectReason?: string; timeline: { action: string; comment?: string }[] };
+type CfoClaim = Claim & { department: { id: number; name: string } | null };
+type CfoDepartmentGroup = { departmentId: number | null; requestCount: number; requestedAmount: number };
 type Project = { id: number; availableBudget: number; reservedForRequests: number; totalSpent: number; commitmentAvailable: number };
 type Journal = { id: number; journalCode: string; requestId: number; eventType: string; totalAmount: number };
 
@@ -94,7 +96,7 @@ test("CFO pending KPI sums every page and updates after a partial approval", asy
   const cfo = await browserFor(browser, baseURL!, "CFO");
   const route = "/cfo/approvals";
   const totals = () => api<{ pendingApprovalsCount: number; pendingApprovalsAmount: number; monthlyApprovedAmount: number }>("CFO", "/dashboard/cfo");
-  const pendingPage = (page: number) => api<{ items: Claim[]; total: number; totalPages: number }>("CFO", `${route}?status=PENDING&page=${page}&size=10`);
+  const pendingPage = (page: number) => api<{ items: CfoClaim[]; total: number; totalPages: number }>("CFO", `${route}?status=PENDING&page=${page}&size=10`);
   const created: Claim[] = [];
   let approvedId: number | undefined;
   try {
@@ -111,12 +113,61 @@ test("CFO pending KPI sums every page and updates after a partial approval", asy
     const filled = await totals();
     expect(filled).toMatchObject({ pendingApprovalsCount: before.pendingApprovalsCount + created.length, pendingApprovalsAmount: pendingAmount });
     expect(filled.pendingApprovalsAmount).toBeGreaterThan(firstPage.items.reduce((sum, item) => sum + item.amount, 0));
+    const expectedGroups = Map.groupBy(all, item => item.department?.id ?? null);
+    const grouped = await api<CfoDepartmentGroup[]>("CFO", `${route}/departments`);
+    expect(grouped).toHaveLength(expectedGroups.size);
+    for (const group of grouped) {
+      const claims = expectedGroups.get(group.departmentId)!;
+      expect(group).toMatchObject({ requestCount: claims.length, requestedAmount: claims.reduce((sum, claim) => sum + claim.amount, 0) });
+    }
     await cfo.goto("/dashboard");
     const pendingKpi = cfo.getByRole("link", { name: /Số tiền cấp vốn phòng ban đang chờ/ });
     await expect(pendingKpi).toContainText(formatExactCurrency(pendingAmount));
     await pendingKpi.click();
     await expect(cfo).toHaveURL(url => url.pathname === route && url.searchParams.get("tab") === "pending");
     const target = created.at(-1)!;
+    const department = all.find(claim => claim.id === target.id)?.department;
+    expect(department).toBeTruthy();
+    const group = grouped.find(value => value.departmentId === department!.id)!;
+    const otherDepartment = all.find(claim => claim.department && claim.department.id !== department!.id)?.department;
+    const groups = cfo.getByRole("region", { name: "Tổng hợp hàng chờ theo phòng ban" });
+    let otherDepartmentPage: string[] = [];
+    if (otherDepartment) {
+      const otherGroup = grouped.find(value => value.departmentId === otherDepartment.id)!;
+      await cfo.getByRole("button", { name: "Theo phòng ban" }).click();
+      const otherButton = groups.getByRole("button", { name: new RegExp(otherDepartment.name) });
+      await expect(otherButton).toContainText(formatExactCurrency(otherGroup.requestedAmount));
+      const otherResponse = cfo.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === "/api/v1" + route && url.searchParams.get("departmentId") === String(otherDepartment.id)
+          && url.searchParams.get("page") === "0" && response.ok();
+      });
+      await otherButton.click();
+      await expect(cfo).toHaveURL(url => url.searchParams.get("departmentId") === String(otherDepartment.id));
+      const { data: otherPage } = await (await otherResponse).json() as { data: { items: CfoClaim[]; total: number } };
+      const otherClaims = expectedGroups.get(otherDepartment.id)!;
+      expect(otherPage.total).toBe(otherGroup.requestCount);
+      expect(otherPage.items.map(claim => claim.id)).toEqual(otherClaims.slice(0, 10).map(claim => claim.id));
+      await expect(cfo.getByRole("link", { name: new RegExp(otherClaims[0].requestCode) })).toBeVisible();
+      await expect(cfo.getByRole("link", { name: new RegExp(target.requestCode) })).toHaveCount(0);
+      otherDepartmentPage = otherPage.items.map(claim => claim.requestCode);
+      await cfo.getByRole("button", { name: "Xem tất cả phòng ban" }).click();
+      await expect(cfo).toHaveURL(url => !url.searchParams.has("departmentId"));
+    }
+    await cfo.getByRole("button", { name: "Theo phòng ban" }).click();
+    const groupButton = groups.getByRole("button", { name: new RegExp(department!.name) });
+    await expect(groupButton).toContainText(formatExactCurrency(group.requestedAmount));
+    await groupButton.click();
+    await expect(cfo).toHaveURL(url => url.searchParams.get("departmentId") === String(department!.id));
+    const departmentPageTwo = cfo.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/v1" + route && url.searchParams.get("departmentId") === String(department!.id)
+        && url.searchParams.get("page") === "1" && response.ok();
+    });
+    await cfo.getByRole("button", { name: "Sau", exact: true }).click();
+    const departmentPage = (await (await departmentPageTwo).json()).data as { items: CfoClaim[]; total: number };
+    expect(departmentPage.total).toBe(group.requestCount);
+    expect(departmentPage.items.map(claim => claim.id)).toEqual(expectedGroups.get(department!.id)!.slice(10, 20).map(claim => claim.id));
     const filtered = cfo.waitForResponse(response => {
       const url = new URL(response.url());
       return url.pathname === "/api/v1" + route && url.searchParams.get("search") === target.requestCode && response.ok();
@@ -128,11 +179,16 @@ test("CFO pending KPI sums every page and updates after a partial approval", asy
     await expect(cfo).toHaveURL(url => url.pathname === `${route}/${target.id}`);
     await decide(cfo, route, target, "Duyệt một phần để kiểm tổng hàng chờ", 700, true);
     approvedId = target.id;
-    await expect(cfo).toHaveURL(url => url.pathname === route && url.searchParams.get("search") === target.requestCode);
+    await expect(cfo).toHaveURL(url => url.pathname === route && url.searchParams.get("search") === target.requestCode
+      && url.searchParams.get("departmentId") === String(department!.id));
     await expect(cfo.getByText("Số tiền đang chờ · tất cả phòng ban", { exact: true }).locator("..")).toContainText(formatExactCurrency(pendingAmount - target.amount));
     const after = await totals();
     expect(after).toMatchObject({ pendingApprovalsCount: all.length - 1, pendingApprovalsAmount: pendingAmount - target.amount, monthlyApprovedAmount: before.monthlyApprovedAmount + 700 });
-    await info.attach("cfo-pending-total.json", { contentType: "application/json", body: JSON.stringify({ before, filled, after, pages: firstPage.totalPages, approvedRequest: target.requestCode, requested: target.amount, approved: 700 }) });
+    const afterGroup = (await api<CfoDepartmentGroup[]>("CFO", `${route}/departments`)).find(value => value.departmentId === department!.id);
+    expect(afterGroup).toMatchObject({ requestCount: group.requestCount - 1, requestedAmount: group.requestedAmount - target.amount });
+    await cfo.getByRole("button", { name: "Xem tất cả phòng ban" }).click();
+    await expect(cfo).toHaveURL(url => url.pathname === route && !url.searchParams.has("departmentId") && url.searchParams.get("search") === target.requestCode);
+    await info.attach("cfo-pending-total.json", { contentType: "application/json", body: JSON.stringify({ before, filled, after, pages: firstPage.totalPages, grouped, afterGroup, otherDepartmentPage, departmentPageTwo: departmentPage.items.map(claim => claim.requestCode), approvedRequest: target.requestCode, requested: target.amount, approved: 700 }) });
   } finally {
     for (const record of created) {
       if (record.id !== approvedId && (await api<Claim>("MANAGER", `/requests/${record.id}`)).status === "PENDING") await api("MANAGER", `/requests/${record.id}`, "DELETE");

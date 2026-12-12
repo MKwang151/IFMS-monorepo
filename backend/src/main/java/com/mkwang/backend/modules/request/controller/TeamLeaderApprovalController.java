@@ -47,10 +47,12 @@ public class TeamLeaderApprovalController {
             @RequestParam(required = false) RequestStatus status,
             @RequestParam(required = false) Long projectId,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(ApiResponse.success(
-                requestService.getTlApprovals(principal.getUser().getId(), type, status, projectId, search, page, size)
+                requestService.getTlApprovals(
+                        principal.getUser().getId(), type, status, projectId, search, "oldest".equals(sort), page, size)
         ));
     }
 

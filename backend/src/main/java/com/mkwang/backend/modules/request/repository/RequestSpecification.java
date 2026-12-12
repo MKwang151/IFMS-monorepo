@@ -3,9 +3,13 @@ package com.mkwang.backend.modules.request.repository;
 import com.mkwang.backend.modules.request.entity.Request;
 import com.mkwang.backend.modules.request.entity.RequestStatus;
 import com.mkwang.backend.modules.request.entity.RequestType;
+import jakarta.persistence.criteria.From;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Root;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;
+import java.util.Locale;
 
 public class RequestSpecification {
 
@@ -148,9 +152,41 @@ public class RequestSpecification {
                 .and(matchesSearch(search));
     }
 
-    public static Specification<Request> filterForCfoApprovals(RequestStatus status, String search) {
+    public static Specification<Request> filterForCfoApprovals(
+            RequestStatus status, String search, Long departmentId, boolean unassignedDepartment) {
         return Specification.where(hasStatus(status))
                 .and(hasType(RequestType.DEPARTMENT_TOPUP))
-                .and(matchesSearch(search));
+                .and((root, query, cb) -> {
+                    var scope = cb.conjunction();
+                    if (departmentId != null || unassignedDepartment) {
+                        var id = cfoDepartment(root).get("id");
+                        scope = unassignedDepartment ? cb.isNull(id) : cb.equal(id, departmentId);
+                    }
+                    if (search == null || search.isBlank()) return scope;
+
+                    String pattern = "%" + search.strip().toLowerCase(Locale.ROOT) + "%";
+                    var requester = leftJoin(root, "requester");
+                    var department = cfoDepartment(root);
+                    return cb.and(scope, cb.or(
+                            cb.like(cb.lower(root.get("requestCode")), pattern),
+                            cb.like(cb.lower(root.get("description")), pattern),
+                            cb.like(cb.lower(requester.get("fullName")), pattern),
+                            cb.like(cb.lower(department.get("name")), pattern),
+                            cb.like(cb.lower(department.get("code")), pattern)
+                    ));
+                });
+    }
+
+    static From<?, ?> cfoDepartment(Root<Request> root) {
+        return leftJoin(leftJoin(root, "requester"), "department");
+    }
+
+    private static From<?, ?> leftJoin(From<?, ?> from, String attribute) {
+        for (var join : from.getJoins()) {
+            if (join.getAttribute().getName().equals(attribute) && join.getJoinType() == JoinType.LEFT) {
+                return join;
+            }
+        }
+        return from.join(attribute, JoinType.LEFT);
     }
 }

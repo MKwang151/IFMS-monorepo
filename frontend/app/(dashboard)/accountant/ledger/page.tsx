@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { JournalQuickView, journalQuickViewId } from "@/components/accounting/journal-quick-view";
 import { ReferencePicker } from "@/components/accounting/reference-picker";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useRouter } from "next/navigation";
@@ -151,15 +152,16 @@ export default function AccountantLedgerPage() {
     return () => window.removeEventListener("popstate", restore);
   }, []);
 
+  const params = new URLSearchParams({ tab, page: String(page) });
+  const activeFilters = tab === "wallet" ? { type, status, referenceType, from, to }
+    : tab === "journal" ? { event, from, to, employeeId: journalEmployeeId, projectId: journalProjectId, requestId: journalRequestId }
+    : { search };
+  Object.entries(activeFilters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  const listQuery = params.toString();
   useEffect(() => {
     if (!ready) return;
-    const params = new URLSearchParams({ tab, page: String(page) });
-    const activeFilters = tab === "wallet" ? { type, status, referenceType, from, to }
-      : tab === "journal" ? { event, from, to, employeeId: journalEmployeeId, projectId: journalProjectId, requestId: journalRequestId }
-      : { search };
-    Object.entries(activeFilters).forEach(([key, value]) => { if (value) params.set(key, value); });
-    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${params}${window.location.hash}`);
-  }, [ready, tab, page, search, type, status, referenceType, event, from, to, journalEmployeeId, journalProjectId, journalRequestId]);
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${listQuery}${window.location.hash}`);
+  }, [ready, listQuery]);
   const [walletSummary, setWalletSummary] = useState<LedgerSummaryResponse | null>(null);
   const [walletRows, setWalletRows] = useState<AccountantWalletTransactionResponse[]>([]);
   const [journalRows, setJournalRows] = useState<AccountingJournalItem[]>([]);
@@ -384,41 +386,8 @@ export default function AccountantLedgerPage() {
           <MetricCard label="Giá trị ghi nhận · trang hiện tại" value={formatCurrency(totalDebit)} note="Tổng giá trị mỗi bút toán một lần; không cộng cả hai phía ghi sổ." tone="green" />
           <MetricCard label="Bút toán cân bằng" value={`${balancedCount} / ${journalRows.length}`} note="So sánh hai phía của từng bút toán đang hiển thị." tone="slate" />
         </div>
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <SectionHeading title="Danh sách bút toán kế toán" subtitle="Bút toán ghi nhận nghiệp vụ vào các tài khoản kế toán; đây không phải danh sách từng lần ví tăng hoặc giảm." badge={`${total} bút toán`} />
-          <div role="region" aria-label="Bảng bút toán kế toán" tabIndex={0} className="max-h-[65vh] overflow-auto focus-visible:outline-2 focus-visible:outline-blue-700">
-            <table className="w-full border-separate border-spacing-0 text-left">
-              <thead className="sticky top-0 z-10 bg-blue-50 text-xs font-semibold text-slate-700">
-                <tr><th scope="col" className="px-3 py-3 lg:px-5">Mã và ngày ghi sổ</th><th scope="col" className="hidden px-5 py-3 lg:table-cell">Nghiệp vụ · nguồn</th><th scope="col" className="hidden px-5 py-3 xl:table-cell">Nhân viên / dự án</th><th scope="col" className="px-3 py-3 text-right lg:px-5">Giá trị ghi nhận</th><th scope="col" className="hidden px-5 py-3 text-center lg:table-cell">Cân bằng</th><th scope="col" className="hidden px-5 py-3 text-right lg:table-cell">Thao tác</th></tr>
-              </thead>
-              <tbody>
-                {loading ? <LoadingRow columns={6} /> : journalRows.length === 0 ? (
-                  <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-600">
-                    Chưa có bút toán kế toán khớp với bộ lọc.
-                    {hasJournalFilters && <button type="button" onClick={clearJournalFilters} className="mx-auto mt-2 block min-h-11 rounded-lg px-3 font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2">Xóa bộ lọc</button>}
-                  </td></tr>
-                ) : journalRows.map((row) => (
-                  <tr key={row.id} className="motion-safe:transition-colors hover:bg-blue-50/50 focus-within:bg-blue-50/50">
-                    <td className="border-t border-slate-100 px-3 py-3 align-top lg:px-5">
-                      <span className="block break-all font-mono text-xs font-semibold text-blue-800">{row.journalCode}</span>
-                      <p className="mt-1 text-xs text-slate-600">{row.postingDate} · kỳ {row.postingPeriod}</p>
-                      <p className="mt-1 hidden text-xs text-slate-600 lg:block">Tạo bởi {row.createdByName || "Dữ liệu cũ"}</p>
-                      <p className="mt-2 text-xs text-slate-700 lg:hidden">{eventLabels[row.eventType] ?? row.eventType}</p>
-                      {(row.employeeName || row.projectName) && <p className="mt-1 break-words text-xs text-slate-600 xl:hidden">{[row.employeeName, row.projectName].filter(Boolean).join(" · ")}</p>}
-                      <button type="button" data-return-anchor={`journal-${row.id}`} onClick={() => openDetail(`/accountant/ledger/journals/${row.id}`, `journal-${row.id}`)} className="mt-1 min-h-11 rounded-lg text-left text-xs font-bold text-blue-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 lg:hidden">Mở bút toán</button>
-                    </td>
-                    <td className="hidden border-t border-slate-100 px-5 py-3 lg:table-cell"><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${typeColor(row.eventType)}`}>{eventLabels[row.eventType] ?? row.eventType}</span><p className="mt-1 max-w-72 break-words text-xs text-slate-600">{row.description}</p></td>
-                    <td className="hidden border-t border-slate-100 px-5 py-3 text-xs text-slate-700 xl:table-cell">{row.employeeName || "—"}<p className="mt-1 text-slate-600">{row.projectName || "Không gắn dự án"}</p></td>
-                    <td className="border-t border-slate-100 px-3 py-3 text-right align-top text-sm font-bold tabular-nums text-slate-900 lg:px-5">{formatCurrency(row.totalAmount)}<div className="mt-2 lg:hidden"><BalanceBadge balanced={row.balanced} /></div></td>
-                    <td className="hidden border-t border-slate-100 px-5 py-3 text-center lg:table-cell"><BalanceBadge balanced={row.balanced} /></td>
-                    <td className="hidden border-t border-slate-100 px-5 py-3 text-right lg:table-cell"><button type="button" data-return-anchor={`journal-${row.id}`} onClick={() => openDetail(`/accountant/ledger/journals/${row.id}`, `journal-${row.id}`)} className="min-h-11 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-800 motion-safe:transition-colors hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2">Mở bút toán <span aria-hidden="true">→</span></button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pagination page={page} totalPages={totalPages} total={total} onPage={setPage} />
-        </section>
+        <JournalList key={listQuery} rows={journalRows} loading={loading} total={total} page={page} totalPages={totalPages}
+          listPath={`/accountant/ledger?${listQuery}`} openDetail={openDetail} onPage={setPage} onClearFilters={hasJournalFilters ? clearJournalFilters : undefined} />
       </>}
 
       {!loadError && tab === "advances" && <>
@@ -480,6 +449,90 @@ export default function AccountantLedgerPage() {
       <span className="sr-only">{currentRows.length} dòng đang hiển thị</span>
     </div>
   );
+}
+
+function JournalList({ rows, loading, total, page, totalPages, listPath, openDetail, onPage, onClearFilters }: {
+  rows: AccountingJournalItem[];
+  loading: boolean;
+  total: number;
+  page: number;
+  totalPages: number;
+  listPath: string;
+  openDetail: (path: string, anchor: string) => void;
+  onPage: (page: number) => void;
+  onClearFilters?: () => void;
+}) {
+  const [previewId, setPreviewId] = useState<number | null>(null);
+  const previewTrigger = useRef<HTMLButtonElement>(null);
+  const preview = rows.find(row => row.id === previewId);
+  const closePreview = () => {
+    setPreviewId(null);
+    previewTrigger.current?.focus({ preventScroll: true });
+    previewTrigger.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  };
+
+  return <div className={preview ? "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(19rem,29%)] xl:items-start xl:gap-4" : undefined}>
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <SectionHeading title="Danh sách bút toán kế toán" subtitle="Bút toán ghi nhận nghiệp vụ vào các tài khoản kế toán; đây không phải danh sách từng lần ví tăng hoặc giảm." badge={`${total} bút toán`} />
+      <div role="region" aria-label="Bảng bút toán kế toán" tabIndex={0} className="max-h-[65vh] overflow-auto focus-visible:outline-2 focus-visible:outline-blue-700">
+        <table className="w-full border-separate border-spacing-0 text-left">
+          <thead className="sticky top-0 z-10 bg-blue-50 text-xs font-semibold text-slate-700">
+            <tr>
+              <th scope="col" className="px-3 py-3 lg:px-4">Mã và ngày ghi sổ</th>
+              <th scope="col" className="hidden px-4 py-3 lg:table-cell">Nghiệp vụ · nguồn</th>
+              <th scope="col" className={`hidden px-4 py-3 ${preview ? "" : "xl:table-cell"}`}>Nhân viên / dự án</th>
+              <th scope="col" className="px-3 py-3 text-right lg:px-4">Giá trị ghi nhận</th>
+              <th scope="col" className={`hidden px-4 py-3 text-center lg:table-cell ${preview ? "xl:hidden" : ""}`}>Cân bằng</th>
+              <th scope="col" className="hidden px-4 py-3 text-right lg:table-cell">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? <LoadingRow columns={6} /> : rows.length === 0 ? (
+              <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-600">
+                Chưa có bút toán kế toán khớp với bộ lọc.
+                {onClearFilters && <button type="button" onClick={onClearFilters} className="mx-auto mt-2 block min-h-11 rounded-lg px-3 font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2">Xóa bộ lọc</button>}
+              </td></tr>
+            ) : rows.map((row) => {
+              const selected = previewId === row.id;
+              const anchor = `journal-${row.id}`;
+              const openJournal = () => openDetail(`/accountant/ledger/journals/${row.id}`, anchor);
+              return <tr key={row.id} className={`motion-safe:transition-colors hover:bg-blue-50/50 focus-within:bg-blue-50/50 ${selected ? "xl:bg-blue-50" : ""}`}>
+                <td className="border-t border-slate-100 px-3 py-3 align-top lg:px-4">
+                  <span className="block break-words font-mono text-xs font-semibold text-blue-800">{row.journalCode}</span>
+                  <p className="mt-1 text-xs text-slate-600">{row.postingDate} · kỳ {row.postingPeriod}</p>
+                  <p className="mt-1 hidden text-xs text-slate-600 lg:block">Tạo bởi {row.createdByName || "Dữ liệu cũ"}</p>
+                  <p className="mt-2 text-xs text-slate-700 lg:hidden">{eventLabels[row.eventType] ?? row.eventType}</p>
+                  {(row.employeeName || row.projectName) && <p className={`mt-1 break-words text-xs text-slate-600 ${preview ? "" : "xl:hidden"}`}>{[row.employeeName, row.projectName].filter(Boolean).join(" · ")}</p>}
+                  <button type="button" data-return-anchor={anchor} onClick={openJournal} className="mt-1 min-h-11 rounded-lg text-left text-xs font-bold text-blue-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 lg:hidden">Mở bút toán</button>
+                </td>
+                <td className="hidden border-t border-slate-100 px-4 py-3 lg:table-cell"><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${typeColor(row.eventType)}`}>{eventLabels[row.eventType] ?? row.eventType}</span><p className="mt-1 max-w-72 break-words text-xs text-slate-600">{row.description}</p></td>
+                <td className={`hidden border-t border-slate-100 px-4 py-3 text-xs text-slate-700 ${preview ? "" : "xl:table-cell"}`}>{row.employeeName || "—"}<p className="mt-1 text-slate-600">{row.projectName || "Không gắn dự án"}</p></td>
+                <td className="border-t border-slate-100 px-3 py-3 text-right align-top text-sm font-bold tabular-nums text-slate-900 lg:px-4">{formatCurrency(row.totalAmount)}<div className={`mt-2 lg:hidden ${preview ? "xl:block" : ""}`}><BalanceBadge balanced={row.balanced} /></div></td>
+                <td className={`hidden border-t border-slate-100 px-4 py-3 text-center lg:table-cell ${preview ? "xl:hidden" : ""}`}><BalanceBadge balanced={row.balanced} /></td>
+                <td className="hidden border-t border-slate-100 px-4 py-3 text-right lg:table-cell">
+                  <div className="ml-auto flex w-fit flex-wrap items-center justify-end gap-1.5">
+                    <button type="button" aria-label={`Xem nhanh bút toán ${row.journalCode}`} aria-controls={preview ? journalQuickViewId : undefined} aria-expanded={selected}
+                      onClick={(event) => {
+                        if (selected) {
+                          closePreview();
+                          return;
+                        }
+                        previewTrigger.current = event.currentTarget;
+                        setPreviewId(row.id);
+                      }}
+                      className={`hidden min-h-10 rounded-lg border border-blue-200 px-2.5 py-2 text-xs font-bold text-blue-800 motion-safe:transition-colors hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 xl:inline-block ${selected ? "bg-blue-100" : "bg-blue-50"}`}>Xem nhanh</button>
+                    <button type="button" data-return-anchor={anchor} onClick={openJournal} className="min-h-10 rounded-lg border border-blue-200 bg-white px-2.5 py-2 text-xs font-bold text-blue-800 motion-safe:transition-colors hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2">Mở bút toán <span aria-hidden="true">→</span></button>
+                  </div>
+                </td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
+      </div>
+      <Pagination page={page} totalPages={totalPages} total={total} onPage={onPage} />
+    </section>
+    {preview && <JournalQuickView journal={preview} listPath={listPath} onClose={closePreview} />}
+  </div>;
 }
 
 function TabButton({ active, onClick, children, tone }: { active: boolean; onClick: () => void; children: React.ReactNode; tone: "green" | "blue" | "amber" }) {

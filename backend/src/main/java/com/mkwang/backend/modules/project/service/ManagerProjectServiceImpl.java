@@ -132,18 +132,21 @@ public class ManagerProjectServiceImpl implements ManagerProjectService {
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('PROJECT_VIEW_ACTIVE')")
     public PageResponse<ProjectSummaryResponse> getDepartmentProjects(
-            Long managerId, ProjectStatus status, String search, int page, int limit) {
+            Long managerId, ProjectStatus status, String search, boolean atRisk, int page, int limit) {
 
         User manager = getManagerOrThrow(managerId);
         int safePage = Math.max(page, 1);
         int safeLimit = Math.max(limit, 1);
 
-        Pageable pageable = PageRequest.of(safePage - 1, safeLimit, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Pageable pageable = PageRequest.of(safePage - 1, safeLimit, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         Specification<Project> spec = ProjectSpecification.filter(
                 manager.getDepartment().getId(),
                 status,
                 normalizeSearch(search)
         );
+        if (atRisk) {
+            spec = spec.and(ProjectSpecification.hasSpentAtLeastBudgetShare(new BigDecimal("0.85")));
+        }
 
         Page<Project> projectPage = projectRepository.findAll(spec, pageable);
         List<Long> projectIds = projectPage.getContent().stream().map(Project::getId).toList();

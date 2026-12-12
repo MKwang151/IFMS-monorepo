@@ -38,6 +38,7 @@ import com.mkwang.backend.modules.request.dto.response.AccountantRejectResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoApprovalDetailResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoApprovalSummaryResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoApproveResponse;
+import com.mkwang.backend.modules.request.dto.response.CfoPendingDepartmentResponse;
 import com.mkwang.backend.modules.request.dto.response.CfoRejectResponse;
 import com.mkwang.backend.modules.request.dto.response.DisburseResponse;
 import com.mkwang.backend.modules.request.dto.response.AdvanceReturnResponse;
@@ -66,6 +67,7 @@ import com.mkwang.backend.modules.request.entity.RequestStatus;
 import com.mkwang.backend.modules.request.entity.RequestType;
 import com.mkwang.backend.modules.request.mapper.RequestMapper;
 import com.mkwang.backend.modules.request.repository.AdvanceBalanceRepository;
+import com.mkwang.backend.modules.request.repository.CfoApprovalGroupingRepository;
 import com.mkwang.backend.modules.request.repository.RequestRepository;
 import com.mkwang.backend.modules.request.repository.RequestSpecification;
 import com.mkwang.backend.modules.accounting.service.AccountingJournalService;
@@ -127,6 +129,7 @@ public class RequestServiceImpl implements RequestService {
     private static final RequestType FLOW2_TYPE = RequestType.PROJECT_TOPUP;
 
     private final RequestRepository requestRepository;
+    private final CfoApprovalGroupingRepository cfoApprovalGroupingRepository;
     private final com.mkwang.backend.modules.organization.service.DepartmentService departmentService;
     private final RequestExposureService requestExposure;
     private final AdvanceBalanceRepository advanceBalanceRepository;
@@ -407,7 +410,8 @@ public class RequestServiceImpl implements RequestService {
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('REQUEST_APPROVE_TEAM_LEADER')")
     public PageResponse<TlApprovalSummaryResponse> getTlApprovals(
-            Long leaderId, RequestType type, RequestStatus status, Long projectId, String search, int page, int size) {
+            Long leaderId, RequestType type, RequestStatus status, Long projectId, String search,
+            boolean oldestFirst, int page, int size) {
 
         if (type != null && !FLOW1_TYPES.contains(type)) {
             throw new BadRequestException("Team Leader approvals only support ADVANCE/EXPENSE/REIMBURSE");
@@ -427,7 +431,10 @@ public class RequestServiceImpl implements RequestService {
                     .build();
         }
 
-        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Sort sort = oldestFirst && (status == null || status == RequestStatus.PENDING)
+                ? Sort.by(Sort.Direction.ASC, "createdAt", "id")
+                : Sort.by(Sort.Direction.DESC, "createdAt");
+        Pageable pageable = PageRequest.of(safePage, safeSize, sort);
         Specification<Request> spec =
                 RequestSpecification.filterForTlApprovals(
                         leaderId, leaderProjectIds, type, status, projectId, search);
@@ -753,12 +760,17 @@ public class RequestServiceImpl implements RequestService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('REQUEST_APPROVE_DEPT_TOPUP')")
-    public PageResponse<CfoApprovalSummaryResponse> getCfoApprovals(RequestStatus status, String search, int page, int size) {
+    public PageResponse<CfoApprovalSummaryResponse> getCfoApprovals(
+            RequestStatus status, String search, Long departmentId, boolean unassignedDepartment, int page, int size) {
+        if (departmentId != null && (departmentId <= 0 || unassignedDepartment)) {
+            throw new BadRequestException("Bộ lọc phòng ban không hợp lệ");
+        }
         int safePage = Math.max(page, 0);
         int safeSize = Math.max(size, 1);
         RequestStatus safeStatus = status != null ? status : RequestStatus.PENDING;
-        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Specification<Request> spec = RequestSpecification.filterForCfoApprovals(safeStatus, search);
+        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        Specification<Request> spec = RequestSpecification.filterForCfoApprovals(
+                safeStatus, search, departmentId, unassignedDepartment);
 
         Page<CfoApprovalSummaryResponse> result = requestRepository
                 .findAll(spec, pageable)
@@ -774,6 +786,13 @@ public class RequestServiceImpl implements RequestService {
                 .size(safeSize)
                 .totalPages(result.getTotalPages())
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAuthority('REQUEST_APPROVE_DEPT_TOPUP')")
+    public List<CfoPendingDepartmentResponse> getCfoPendingDepartmentGroups(String search) {
+        return cfoApprovalGroupingRepository.groupPendingByDepartment(search);
     }
 
     @Override
@@ -806,6 +825,9 @@ public class RequestServiceImpl implements RequestService {
 
         if (request.getStatus() != RequestStatus.PENDING) {
             throw new BadRequestException("Only PENDING requests can be approved");
+        }
+        if (request.getRequester().getDepartment() == null) {
+            throw new BadRequestException("Không thể duyệt vì yêu cầu chưa xác định phòng ban");
         }
 
         BigDecimal effectiveAmount = req.getApprovedAmount() != null ? req.getApprovedAmount() : request.getAmount();

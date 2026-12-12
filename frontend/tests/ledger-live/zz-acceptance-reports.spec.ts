@@ -123,7 +123,7 @@ test("Browser reports Admin, Manager and Leader filter the same Employee within 
     const filter=async(page:Page,placeholder:string)=>{
       await page.getByPlaceholder(placeholder).fill(employee.email);
       await expect(page).toHaveURL(url=>url.searchParams.get("search")===employee.email);
-      await expect(page.getByText(employee.fullName,{exact:true}).first()).toBeVisible();
+      await expect(page.getByText(employee.fullName,{exact:true}).filter({visible:true}).first()).toBeVisible();
     };
 
     await admin.goto("/admin/users");
@@ -153,6 +153,14 @@ test("Browser reports Admin, Manager and Leader filter the same Employee within 
     for(const list of lists)expect(list.items.map(row=>row.id)).toEqual([employee.id]);
     expect(lists[0].items[0]).toMatchObject({role:"EMPLOYEE",status:"ACTIVE"});
     expect(lists[1].items[0]).toMatchObject({role:"EMPLOYEE"});
+    const adminStats=admin.getByRole("region",{name:"Thống kê người dùng"});
+    for(const [label,count] of [
+      ["Tổng theo bộ lọc",lists[0].items.length],
+      ["Đang hoạt động · trang này",lists[0].items.filter(item=>item.status==="ACTIVE").length],
+      ["Đã khóa · trang này",lists[0].items.filter(item=>item.status==="LOCKED").length],
+    ] as const){
+      await expect(adminStats.getByText(label,{exact:true}).locator("..").getByText(String(count),{exact:true})).toBeVisible();
+    }
     await attach(info,"report-people-filters",{employee:employee.id,project:project.id,urls:[admin.url(),manager.url(),leader.url()]});
   } finally {await Promise.all([admin.close(),manager.close(),leader.close()]);}
 });

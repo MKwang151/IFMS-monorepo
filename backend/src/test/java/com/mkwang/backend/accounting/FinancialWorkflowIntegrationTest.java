@@ -81,6 +81,80 @@ class FinancialWorkflowIntegrationTest {
     @Autowired com.mkwang.backend.modules.config.service.SystemConfigService settings;
     @Autowired com.mkwang.backend.modules.notification.service.NotificationService notificationService;
 
+    @Test void cfoGroupsPendingDepartmentTopupsBeforePagination() {
+        tx.executeWithoutResult(transaction -> {
+            var manager = em.find(User.class, actors.get("MANAGER").getId());
+            var financeId = manager.getDepartment().getId();
+            var other = em.find(Department.class, otherDepartmentId);
+            var secondManager = User.builder().email("department-manager." + suffix + "@integration.invalid")
+                    .fullName("Second manager " + suffix).password(manager.getPassword()).role(manager.getRole())
+                    .department(other).build();
+            var formerManager = User.builder().email("former-manager." + suffix + "@integration.invalid")
+                    .fullName("Former manager " + suffix).password(manager.getPassword()).role(manager.getRole()).build();
+            em.persist(secondManager);
+            em.persist(formerManager);
+
+            String keyword = "CFO grouping " + suffix;
+            var financeRequests = new ArrayList<Request>();
+            for (int index = 0; index < 12; index++) {
+                financeRequests.add(cfoGroupingFixture(manager, keyword, "F" + index,
+                        money("1000.25").add(BigDecimal.valueOf(index)), RequestStatus.PENDING));
+            }
+            var otherRequest = cfoGroupingFixture(secondManager, keyword, "S0", money("2000.50"), RequestStatus.PENDING);
+            cfoGroupingFixture(secondManager, keyword, "S1", money("2000.50"), RequestStatus.PENDING);
+            var unassigned = cfoGroupingFixture(formerManager, keyword, "U0", money("1500.75"), RequestStatus.PENDING);
+            cfoGroupingFixture(manager, keyword, "R0", money("5000"), RequestStatus.REJECTED);
+            em.flush();
+
+            login("CFO");
+            var groups = requests.getCfoPendingDepartmentGroups(keyword);
+            assertEquals(3, groups.size());
+            var finance = groups.stream().filter(group -> financeId.equals(group.departmentId())).findFirst().orElseThrow();
+            assertEquals(12, finance.requestCount().longValue());
+            assertEquals(0, money("12069.00").compareTo(finance.requestedAmount()));
+            var secondary = groups.stream().filter(group -> otherDepartmentId.equals(group.departmentId())).findFirst().orElseThrow();
+            assertEquals(2, secondary.requestCount().longValue());
+            assertEquals(0, money("4001.00").compareTo(secondary.requestedAmount()));
+            assertEquals(0, money("1500.75").compareTo(groups.stream().filter(group -> group.departmentId() == null)
+                    .findFirst().orElseThrow().requestedAmount()));
+
+            var first = requests.getCfoApprovals(RequestStatus.PENDING, keyword, financeId, false, 0, 10);
+            var second = requests.getCfoApprovals(RequestStatus.PENDING, keyword, financeId, false, 1, 10);
+            assertEquals(12, first.getTotal());
+            assertEquals(2, first.getTotalPages());
+            assertEquals(10, first.getItems().size());
+            assertEquals(2, second.getItems().size());
+            var financeIds = new HashSet<Long>();
+            first.getItems().forEach(item -> financeIds.add(item.getId()));
+            second.getItems().forEach(item -> financeIds.add(item.getId()));
+            assertEquals(financeRequests.stream().map(Request::getId).collect(java.util.stream.Collectors.toSet()), financeIds);
+            assertEquals(List.of(otherDepartmentId), requests.getCfoPendingDepartmentGroups(other.getCode()).stream()
+                    .map(group -> group.departmentId()).toList());
+            assertEquals(2, requests.getCfoApprovals(RequestStatus.PENDING, secondManager.getFullName(), null, false, 0, 10).getTotal());
+            assertEquals(unassigned.getId(), requests.getCfoApprovals(RequestStatus.PENDING, keyword, null, true, 0, 10)
+                    .getItems().getFirst().getId());
+
+            requests.approveCfoRequest(otherRequest.getId(), actorId(), new ApproveRequestRequest("CFO group fixture", money("1000")));
+            var afterApproval = requests.getCfoPendingDepartmentGroups(keyword).stream()
+                    .filter(group -> otherDepartmentId.equals(group.departmentId())).findFirst().orElseThrow();
+            assertEquals(1, afterApproval.requestCount().longValue());
+            assertEquals(0, money("2000.50").compareTo(afterApproval.requestedAmount()));
+            assertEquals(1, requests.getCfoApprovals(RequestStatus.PENDING, keyword, otherDepartmentId, false, 0, 10).getTotal());
+
+            login("EMPLOYEE");
+            assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                    () -> requests.getCfoPendingDepartmentGroups(keyword));
+            transaction.setRollbackOnly();
+        });
+    }
+
+    private Request cfoGroupingFixture(User sender, String keyword, String code, BigDecimal amount, RequestStatus status) {
+        var request = Request.builder().requestCode("CFO-" + suffix + "-" + code).requester(sender)
+                .description(keyword).type(RequestType.DEPARTMENT_TOPUP).status(status).amount(amount).build();
+        em.persist(request);
+        return request;
+    }
+
     @Test void reviewSettingsAttachmentLimitsApplyToCreationAndReplacementWithoutBreakingLegacyEdits() {
         String count = settings.getOrDefault("MAX_ATTACHMENT_COUNT","5");
         String size = settings.getOrDefault("MAX_ATTACHMENT_SIZE_MB","10");
@@ -401,7 +475,7 @@ class FinancialWorkflowIntegrationTest {
         assertEquals(1,corrections.reverse(journal("EXPENSE_PAID",id),new ReverseAccountingJournalRequest("Idempotent retry after timeout",PIN,LocalDate.now(),null)).size());
         login("TEAM_LEADER");
         var history = requests.getTlApprovals(actorId(), RequestType.EXPENSE, RequestStatus.APPROVED_BY_TEAM_LEADER,
-                projectId, null, 0, 20);
+                projectId, null, false, 0, 20);
         assertTrue(history.getItems().stream().anyMatch(row -> id.equals(row.getId()) && row.getStatus() == RequestStatus.REVERSED));
     }
     @Test void advanceSettlementReturnAndPayrollKeepCostAndCashSeparate() {
@@ -1671,6 +1745,94 @@ class FinancialWorkflowIntegrationTest {
         }
         System.out.printf("R8 department=%s project=IT%s rows=1/6/1/1/2/1 expense=%d journal=%s advance=%s excludedDepartment=%d%n",
                 dept.getCode(),suffix,expense,journalCode,advanceCode,otherDepartmentId);
+    }
+
+    @Test void leaderOldestPendingSortsBeforePagination() {
+        login("EMPLOYEE");
+        long older = create(RequestType.ADVANCE, "1000", null, false).getId();
+        long newest = create(RequestType.ADVANCE, "1000", null, false).getId();
+        long sameTime = create(RequestType.ADVANCE, "1000", null, false).getId();
+        long approved = create(RequestType.ADVANCE, "1000", null, false).getId();
+        LocalDateTime oldTime = LocalDateTime.now().minusDays(3).withNano(0);
+        tx.executeWithoutResult(status -> {
+            for (long id : List.of(older, newest, sameTime, approved)) {
+                LocalDateTime createdAt = id == newest ? oldTime.plusDays(1)
+                        : id == approved ? oldTime.minusDays(1) : oldTime;
+                em.createNativeQuery("UPDATE requests SET created_at = :createdAt WHERE id = :id")
+                        .setParameter("createdAt", createdAt).setParameter("id", id).executeUpdate();
+            }
+            em.find(Request.class, approved).setStatus(RequestStatus.APPROVED_BY_TEAM_LEADER);
+        });
+
+        login("TEAM_LEADER");
+        String search = "Integration evidence " + suffix;
+        List<Long> expected = List.of(older, sameTime, newest);
+        for (int page = 0; page < expected.size(); page++) {
+            var result = requests.getTlApprovals(
+                    actorId(), RequestType.ADVANCE, RequestStatus.PENDING, projectId, search, true, page, 1);
+            assertEquals(3, result.getTotal());
+            assertEquals(expected.get(page), result.getItems().getFirst().getId());
+        }
+        var defaultSort = requests.getTlApprovals(
+                actorId(), RequestType.ADVANCE, RequestStatus.PENDING, projectId, search, false, 0, 1);
+        assertEquals(newest, defaultSort.getItems().getFirst().getId());
+        var history = requests.getTlApprovals(
+                actorId(), RequestType.ADVANCE, RequestStatus.APPROVED_BY_TEAM_LEADER, projectId, search, true, 0, 1);
+        assertEquals(1, history.getTotal());
+        assertEquals(approved, history.getItems().getFirst().getId());
+    }
+
+    @Test void managerAttentionUsesExactScopedSpendBeforePagination() {
+        String search = "Attention " + suffix;
+        login("MANAGER");
+        long managerId = actorId();
+        tx.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            Project exact = em.find(Project.class, projectId);
+            exact.setName(search + " category-threshold");
+            exact.setTotalSpent(money("1000"));
+            em.find(PhaseCategoryBudget.class, new PhaseCategoryBudgetId(phaseId, categoryId))
+                    .setCurrentSpent(money("1750"));
+            var additionalPhase = ProjectPhase.builder().phaseCode("RISKPH" + suffix).name("Second phase")
+                    .project(exact).status(PhaseStatus.CLOSED).budgetLimit(money("3000")).build();
+            em.persist(additionalPhase);
+            em.persist(PhaseCategoryBudget.builder()
+                    .id(new PhaseCategoryBudgetId(additionalPhase.getId(), categoryId)).phase(additionalPhase)
+                    .category(em.find(ExpenseCategory.class, categoryId))
+                    .budgetLimit(money("3000")).currentSpent(money("2500")).build());
+
+            var user = em.find(User.class, managerId);
+            var foreign = em.find(Department.class, otherDepartmentId);
+            Long aboveThresholdId = null;
+            for (String kind : List.of("above", "below", "zero", "paused", "foreign")) {
+                BigDecimal budget = kind.equals("zero") ? BigDecimal.ZERO : money("1000");
+                BigDecimal spent = kind.equals("below") ? money("849.99") : money("950");
+                Project project = Project.builder().name(search + " " + kind).projectCode(kind + suffix)
+                        .department(kind.equals("foreign") ? foreign : exact.getDepartment()).manager(user)
+                        .totalBudget(budget).totalSpent(spent)
+                        .status(kind.equals("paused") ? ProjectStatus.PAUSED : ProjectStatus.ACTIVE).build();
+                em.persist(project);
+                wallets.createWallet(WalletOwnerType.PROJECT, project.getId());
+                if (kind.equals("above")) aboveThresholdId = project.getId();
+            }
+
+            var first = managerProjects.getDepartmentProjects(managerId, ProjectStatus.ACTIVE, search, true, 1, 1);
+            var second = managerProjects.getDepartmentProjects(managerId, ProjectStatus.ACTIVE, search, true, 2, 1);
+            assertEquals(2, first.getTotal());
+            assertEquals(2, first.getTotalPages());
+            assertEquals(aboveThresholdId, first.getItems().getFirst().id());
+            assertEquals(2, second.getTotal());
+            var exactThreshold = second.getItems().getFirst();
+            assertEquals(projectId, exactThreshold.id());
+            assertMoney("4250", exactThreshold.totalSpent());
+            assertMoney("5000", exactThreshold.totalBudget());
+            assertEquals(1, managerProjects.getDepartmentProjects(
+                    managerId, ProjectStatus.ACTIVE, search + " category-threshold", true, 1, 1).getTotal());
+            assertEquals(1, managerProjects.getDepartmentProjects(
+                    managerId, ProjectStatus.PAUSED, search, true, 1, 1).getTotal());
+            assertEquals(4, managerProjects.getDepartmentProjects(
+                    managerId, ProjectStatus.ACTIVE, search, false, 1, 1).getTotal());
+        });
     }
 
     private long workbookDataRows(org.apache.poi.ss.usermodel.Sheet sheet) {

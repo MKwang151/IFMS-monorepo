@@ -8,7 +8,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
 import { ApprovalListState } from "@/components/ui/approval-list-state";
 import {
-  AdminApprovalFilterParams,
   AdminApprovalListItem,
   CfoDashboardResponse,
   CompanyFundResponse,
@@ -20,8 +19,21 @@ import { formatExactCurrency, formatDateTime } from "@/lib/format";
 import { CardListSkeleton } from "@/components/ui/skeleton";
 
 const PAGE_LIMIT = 10;
+const UNASSIGNED_DEPARTMENT = "unassigned";
+const UNASSIGNED_LABEL = "Chưa xác định phòng ban";
 
 type ApprovalTab = "pending" | "approved";
+type CfoApprovalItem = Omit<AdminApprovalListItem, "department"> & {
+  department: AdminApprovalListItem["department"] | null;
+};
+type PendingDepartment = {
+  departmentId: number | null;
+  departmentName: string | null;
+  departmentCode: string | null;
+  requestCount: number;
+  requestedAmount: number;
+};
+type DepartmentGrouping = { key: string; groups: PendingDepartment[] } | { key: string; error: string };
 
 function parseApprovalTab(value: string | null): ApprovalTab {
   return value === "approved" ? "approved" : "pending";
@@ -30,6 +42,12 @@ function parseApprovalTab(value: string | null): ApprovalTab {
 function parsePage(value: string | null): number {
   const page = Number(value ?? "1");
   return Number.isSafeInteger(page) && page > 0 ? page : 1;
+}
+
+function parseDepartment(value: string | null): string | null {
+  if (value === UNASSIGNED_DEPARTMENT) return value;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? String(id) : null;
 }
 
 function pickItems<T>(payload: PaginatedResponse<T> | T[]): T[] {
@@ -47,19 +65,33 @@ export default function CfoApprovalsPage() {
   const approvalTab = useMemo(() => parseApprovalTab(searchParams.get("tab")), [searchParams]);
   const approvalStatus = approvalTab === "approved" ? RequestStatus.PAID : RequestStatus.PENDING;
   const isApprovedTab = approvalTab === "approved";
+  const department = isApprovedTab ? null : parseDepartment(searchParams.get("departmentId"));
 
-  const [items, setItems] = useState<AdminApprovalListItem[]>([]);
+  const [items, setItems] = useState<CfoApprovalItem[]>([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [systemFundBalance, setSystemFundBalance] = useState<number | null>(null);
   const [totals, setTotals] = useState<CfoDashboardResponse | null>(null);
 
-  const [loading, setLoading] = useState(true);
+  const [loadedScope, setLoadedScope] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [showDepartmentGroups, setShowDepartmentGroups] = useState(false);
+  const [departmentGrouping, setDepartmentGrouping] = useState<DepartmentGrouping | null>(null);
+  const [groupAttempt, setGroupAttempt] = useState(0);
+  const groupToggleRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const searchTimer = useRef<number | undefined>(undefined);
   const [searchInput, setSearchInput] = useState(search);
+  const listScope = JSON.stringify([approvalStatus, page, search, department, attempt]);
+  const groupingKey = JSON.stringify([search, groupAttempt]);
+  const loading = loadedScope !== listScope;
+  const currentGrouping = departmentGrouping?.key === groupingKey ? departmentGrouping : null;
+  const groups = currentGrouping && "groups" in currentGrouping ? currentGrouping.groups : [];
+  const selectedGroup = groups.find((group) => String(group.departmentId ?? UNASSIGNED_DEPARTMENT) === department);
+  const selectedDepartmentName = selectedGroup?.departmentName ?? (department === UNASSIGNED_DEPARTMENT
+    ? UNASSIGNED_LABEL
+    : (!loading && items[0]?.department?.name) || `Phòng ban #${department}`);
 
   const [previousSearch, setPreviousSearch] = useState(search);
   if (previousSearch !== search) {
@@ -104,10 +136,24 @@ export default function CfoApprovalsPage() {
       if (nextTab === "pending") params.delete("tab");
       else params.set("tab", nextTab);
       params.delete("page");
+      params.delete("departmentId");
       pushWithParams(params);
     },
     [pushWithParams, searchParamsString]
   );
+
+  const selectDepartment = (value: string | null) => {
+    window.clearTimeout(searchTimer.current);
+    setShowDepartmentGroups(false);
+    groupToggleRef.current?.focus();
+    const params = new URLSearchParams(searchParamsString);
+    if (value) params.set("departmentId", value);
+    else params.delete("departmentId");
+    if (searchInput.trim()) params.set("search", searchInput.trim());
+    else params.delete("search");
+    params.delete("page");
+    pushWithParams(params);
+  };
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -126,25 +172,18 @@ export default function CfoApprovalsPage() {
     let cancelled = false;
 
     const loadApprovals = async () => {
-      setLoading(true);
-      setError(null);
-
       try {
-        const filters: AdminApprovalFilterParams = {
+        const query = new URLSearchParams({
           status: approvalStatus,
-          search: search.trim() || undefined,
-          page,
-          limit: PAGE_LIMIT,
-        };
-
-        const query = new URLSearchParams();
-        query.set("status", filters.status ?? RequestStatus.PENDING);
-        if (filters.search) query.set("search", filters.search);
-        query.set("page", String(Math.max(0, (filters.page ?? 1) - 1)));
-        query.set("size", String(filters.limit ?? PAGE_LIMIT));
+          page: String(page - 1),
+          size: String(PAGE_LIMIT),
+        });
+        if (search.trim()) query.set("search", search.trim());
+        if (department === UNASSIGNED_DEPARTMENT) query.set("unassignedDepartment", "true");
+        else if (department) query.set("departmentId", department);
 
         const [approvalsRes, companyFundRes] = await Promise.all([
-          api.get<PaginatedResponse<AdminApprovalListItem> | AdminApprovalListItem[]>(
+          api.get<PaginatedResponse<CfoApprovalItem> | CfoApprovalItem[]>(
             `/api/v1/cfo/approvals?${query.toString()}`
           ),
           api.get<CompanyFundResponse>("/api/v1/company-fund").catch(() => null),
@@ -170,6 +209,7 @@ export default function CfoApprovalsPage() {
         setTotal(apiTotal);
         setTotalPages(Math.max(1, apiTotalPages));
         setSystemFundBalance(companyFundRes?.data?.currentWalletBalance ?? null);
+        setError(null);
       } catch (err) {
         if (cancelled) return;
         setItems([]);
@@ -178,7 +218,7 @@ export default function CfoApprovalsPage() {
         setSystemFundBalance(null);
         setError(err instanceof ApiError ? err.apiMessage : "Kiểm tra kết nối rồi thử tải lại.");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoadedScope(listScope);
       }
     };
 
@@ -187,7 +227,22 @@ export default function CfoApprovalsPage() {
     return () => {
       cancelled = true;
     };
-  }, [approvalStatus, page, search, attempt, goToPage]);
+  }, [approvalStatus, page, search, department, listScope, goToPage]);
+
+  useEffect(() => {
+    if (isApprovedTab) return;
+    const controller = new AbortController();
+    const query = search.trim() ? `?${new URLSearchParams({ search: search.trim() })}` : "";
+    void api.get<PendingDepartment[]>(`/api/v1/cfo/approvals/departments${query}`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!Array.isArray(data)) throw new Error("Invalid department grouping response");
+        if (!controller.signal.aborted) setDepartmentGrouping({ key: groupingKey, groups: data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDepartmentGrouping({ key: groupingKey, error: "Không thể tải tổng hợp theo phòng ban." });
+      });
+    return () => controller.abort();
+  }, [isApprovedTab, search, groupingKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -252,14 +307,24 @@ export default function CfoApprovalsPage() {
 
         <div className="mt-4 grid gap-4 xl:mt-2 xl:grid-cols-[auto_minmax(16rem,1fr)] xl:items-center xl:gap-3">
           <div className="flex flex-wrap gap-2">
-            <TabButton active={approvalTab === "pending"} aria-pressed={!isApprovedTab}
-              onClick={() => handleTabChange("pending")}>
+            <TabButton active={approvalTab === "pending"} onClick={() => handleTabChange("pending")}>
               Chưa duyệt
             </TabButton>
-            <TabButton active={approvalTab === "approved"} aria-pressed={isApprovedTab}
-              onClick={() => handleTabChange("approved")}>
+            <TabButton active={approvalTab === "approved"} onClick={() => handleTabChange("approved")}>
               Đã duyệt
             </TabButton>
+            {!isApprovedTab && (
+              <button
+                ref={groupToggleRef}
+                type="button"
+                aria-expanded={showDepartmentGroups}
+                aria-controls="cfo-department-groups"
+                onClick={() => setShowDepartmentGroups((shown) => !shown)}
+                className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+              >
+                Theo phòng ban
+              </button>
+            )}
           </div>
 
           <div className="relative">
@@ -276,10 +341,68 @@ export default function CfoApprovalsPage() {
             />
           </div>
         </div>
+        {!isApprovedTab && (
+          <section
+            id="cfo-department-groups"
+            aria-label="Tổng hợp hàng chờ theo phòng ban"
+            hidden={!showDepartmentGroups}
+            className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3"
+          >
+            {currentGrouping === null ? (
+              <p role="status" className="text-sm text-slate-600">Đang tải tổng hợp theo phòng ban…</p>
+            ) : "error" in currentGrouping ? (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <p role="alert" className="text-rose-700">{currentGrouping.error}</p>
+                <button type="button" onClick={() => setGroupAttempt((value) => value + 1)} className="rounded-lg border border-blue-200 bg-white px-3 py-2 font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-700">Tải lại tổng hợp</button>
+              </div>
+            ) : groups.length === 0 ? (
+              <p role="status" className="text-sm text-slate-600">
+                {filtered ? "Không có phòng ban khớp kết quả tìm kiếm trong hàng chờ." : "Chưa có yêu cầu chờ duyệt theo phòng ban."}
+              </p>
+            ) : (
+              <ul className="grid max-h-72 gap-2 overflow-y-auto p-1 sm:grid-cols-2 xl:grid-cols-3">
+                {groups.map((group) => {
+                  const value = String(group.departmentId ?? UNASSIGNED_DEPARTMENT);
+                  return (
+                    <li key={value} className="min-w-0">
+                      <button
+                        type="button"
+                        aria-pressed={value === department}
+                        onClick={() => selectDepartment(value)}
+                        className="flex h-full w-full flex-wrap items-start justify-between gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-700 aria-pressed:border-blue-400 aria-pressed:bg-blue-50"
+                      >
+                        <span className="min-w-0 break-words text-sm font-semibold text-slate-900">
+                          {group.departmentName ?? UNASSIGNED_LABEL}
+                          {group.departmentCode && <span className="ml-2 text-xs font-medium text-slate-500">{group.departmentCode}</span>}
+                        </span>
+                        <span className="flex flex-wrap gap-x-3 text-sm tabular-nums">
+                          <span className="text-slate-600">{group.requestCount.toLocaleString("vi-VN")} yêu cầu</span>
+                          <span className="font-semibold text-blue-700">{formatExactCurrency(group.requestedAmount)}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        )}
+        {department && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+            <p className="break-words text-slate-600">Đang xem <strong className="text-slate-900">{selectedDepartmentName}</strong></p>
+            <button type="button" onClick={() => selectDepartment(null)} className="rounded-lg border border-blue-200 px-3 py-2 font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-700">
+              Xem tất cả phòng ban
+            </button>
+          </div>
+        )}
       </section>
 
       {loading ? (
         <CardListSkeleton rows={5} height="h-44" />
+      ) : !error && items.length === 0 && department && !filtered ? (
+        <div role="status" className="rounded-2xl border border-slate-200 bg-white px-5 py-9 text-center text-sm text-slate-600">
+          Phòng ban đã chọn hiện không có yêu cầu chờ duyệt.
+        </div>
       ) : error || items.length === 0 ? (
         <ApprovalListState
           error={error}
@@ -291,8 +414,8 @@ export default function CfoApprovalsPage() {
       ) : (
         <div className="grid gap-4 xl:grid-cols-2 xl:gap-3">
           {items.map((item) => {
-            const deptCurrent = item.department.totalAvailableBalance;
-            const deptAfter = isApprovedTab ? deptCurrent : deptCurrent + item.amount;
+            const deptCurrent = item.department?.totalAvailableBalance ?? null;
+            const deptAfter = deptCurrent === null ? null : isApprovedTab ? deptCurrent : deptCurrent + item.amount;
             const enoughFund = systemFundBalance == null ? null : systemFundBalance >= item.amount;
 
             return (
@@ -323,7 +446,7 @@ export default function CfoApprovalsPage() {
                         <span className="font-mono text-slate-500">{item.requestCode}</span>
                         <span className="text-slate-500">{formatDateTime(item.createdAt)}</span>
                       </div>
-                      <h2 className="mt-3 break-words text-lg font-bold text-slate-900 xl:mt-1">{item.department.name}</h2>
+                      <h2 className="mt-3 break-words text-lg font-bold text-slate-900 xl:mt-1">{item.department?.name ?? UNASSIGNED_LABEL}</h2>
                       <p className="mt-1 text-sm text-slate-600">
                         Người gửi: {item.requester.fullName}
                         <span className="text-slate-500"> - {item.requester.jobTitle ?? "Manager"}</span>
@@ -342,12 +465,12 @@ export default function CfoApprovalsPage() {
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3 xl:gap-2">
                     <AmountBox
                       label={isApprovedTab ? "Số tiền đã duyệt" : "Quỹ phòng ban hiện tại"}
-                      value={isApprovedTab ? (item.approvedAmount == null ? "Chưa ghi nhận" : formatExactCurrency(item.approvedAmount)) : formatExactCurrency(deptCurrent)}
+                      value={isApprovedTab ? (item.approvedAmount == null ? "Chưa ghi nhận" : formatExactCurrency(item.approvedAmount)) : deptCurrent === null ? "—" : formatExactCurrency(deptCurrent)}
                     />
                     <AmountBox label="Số tiền đề xuất" value={formatExactCurrency(item.amount)} highlight="blue" />
                     <AmountBox
                       label={isApprovedTab ? "Quỹ phòng ban hiện tại" : "Nếu duyệt đủ đề xuất"}
-                      value={formatExactCurrency(deptAfter)}
+                      value={deptAfter === null ? "—" : formatExactCurrency(deptAfter)}
                       highlight="emerald"
                     />
                   </div>
@@ -416,6 +539,7 @@ function TabButton({
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
         active

@@ -23,6 +23,10 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
+type CfoApprovalDetail = Omit<AdminApprovalDetailResponse, "department"> & {
+  department: AdminApprovalDetailResponse["department"] | null;
+};
+
 const LIST_PATH = "/cfo/approvals";
 
 const REJECT_REASON_SUGGESTIONS = [
@@ -108,7 +112,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
   const returnTo = safeListReturnTo(useSearchParams().get("returnTo"), LIST_PATH);
   const { id } = use(params);
 
-  const [request, setRequest] = useState<AdminApprovalDetailResponse | null>(null);
+  const [request, setRequest] = useState<CfoApprovalDetail | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [showApproveModal, setShowApproveModal] = useState(false);
@@ -128,7 +132,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
       setLoading(true);
 
       try {
-        const res = await api.get<AdminApprovalDetailResponse>(
+        const res = await api.get<CfoApprovalDetail>(
           `/api/v1/cfo/approvals/${id}`,
         );
 
@@ -188,6 +192,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
   const deptAfter = deptCurrent + previewApprovedAmount;
   const overSystemFund = isPending && request ? request.amount > systemFundBalance : false;
   const canTakeAction = isPending;
+  const canApprove = isPending && Boolean(request?.department);
 
   const sortedTimeline = useMemo(() => {
     if (!request) return [];
@@ -372,7 +377,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
 
       <div className="rounded-3xl border border-slate-200 bg-white shadow-sm p-5 space-y-4">
         <h2 className="text-lg font-semibold text-slate-900">
-          {isPending ? "Tác động nếu phê duyệt" : "Số dư hiện tại"}
+          {canApprove ? "Tác động nếu phê duyệt" : "Số dư hiện tại"}
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -380,19 +385,19 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
             label="Quỹ hệ thống hiện tại"
             value={formatExactCurrency(systemFundBalance)}
           />
-          {isPending && <InfoCard
+          {canApprove && <InfoCard
             label="Quỹ hệ thống sau phê duyệt"
             value={formatExactCurrency(systemFundAfter)}
             tone="text-amber-700"
           />}
           <InfoCard
-            label={isPending ? "Quỹ phòng ban sau phê duyệt" : "Quỹ phòng ban hiện tại"}
-            value={formatExactCurrency(isPending ? deptAfter : deptCurrent)}
+            label={canApprove ? "Quỹ phòng ban sau phê duyệt" : "Quỹ phòng ban hiện tại"}
+            value={request.department ? formatExactCurrency(canApprove ? deptAfter : deptCurrent) : "—"}
             tone="text-emerald-700"
           />
         </div>
 
-        {overSystemFund && (
+        {canApprove && overSystemFund && (
           <div className="px-4 py-3 rounded-2xl border border-rose-200 bg-rose-50 text-rose-700 text-sm">
             Cảnh báo: số tiền yêu cầu đang vượt Quỹ hệ thống khả dụng.
           </div>
@@ -414,13 +419,13 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
           <div className="rounded-3xl border border-slate-200 bg-white shadow-sm p-5 space-y-4">
             <h2 className="text-lg font-semibold text-slate-900">Thông tin phòng ban</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <InfoCard label="Phòng ban" value={request.department.name} />
-              <InfoCard label="Mã phòng" value={request.department.code} />
+              <InfoCard label="Phòng ban" value={request.department?.name ?? "Chưa xác định phòng ban"} />
+              <InfoCard label="Mã phòng" value={request.department?.code ?? "—"} />
               <InfoCard
                 label="Số dư ví phòng ban hiện tại"
-                value={formatExactCurrency(deptCurrent)}
+                value={request.department ? formatExactCurrency(deptCurrent) : "—"}
               />
-              <InfoCard label="Nguồn số liệu" value="Ví phòng ban" />
+              {request.department && <InfoCard label="Nguồn số liệu" value="Ví phòng ban" />}
             </div>
           </div>
 
@@ -475,14 +480,15 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
           {canTakeAction && (
             <div className="rounded-3xl border border-slate-200 bg-white shadow-sm p-5">
               <h2 className="text-lg font-semibold text-slate-900">Thao tác phê duyệt</h2>
+              {!canApprove && <p className="mt-2 text-sm text-amber-800">Yêu cầu chưa xác định phòng ban để cấp ngân sách.</p>}
               <div className="mt-4 flex flex-wrap gap-3">
-                <button
+                {canApprove && <button
                   type="button"
                   onClick={openApproveModal}
                   className="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors"
                 >
                   Duyệt
-                </button>
+                </button>}
                 <button
                   type="button"
                   onClick={openRejectModal}
@@ -499,7 +505,7 @@ export default function CfoApprovalDetailPage({ params }: PageProps) {
           <h2 className="text-lg font-semibold text-slate-900">Tóm tắt quyết định</h2>
           <InfoCard label="Loại yêu cầu" value="Cấp ngân sách phòng ban" />
           <InfoCard label="Số tiền yêu cầu" value={formatExactCurrency(request.amount)} />
-          <InfoCard label={isPending ? "Số tiền dự kiến duyệt" : "Số tiền đã duyệt"} value={isPending ? formatExactCurrency(previewApprovedAmount) : approvedAmountLabel} tone="text-blue-700" />
+          <InfoCard label={isPending ? "Số tiền dự kiến duyệt" : "Số tiền đã duyệt"} value={isPending ? canApprove ? formatExactCurrency(previewApprovedAmount) : "—" : approvedAmountLabel} tone="text-blue-700" />
           <InfoCard label="Trạng thái hiện tại" value={statusLabel(request.status)} />
         </div>
       </div>

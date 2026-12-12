@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ApiError, api } from "@/lib/api-client";
+import { getRequestProcessingStep, normalizeRequestStatus } from "@/lib/adapters/request-status";
 import { formatDateTime } from "@/lib/format";
 import { formatRequestAmount } from "@/lib/request-amount";
 import { listDetailHref } from "@/lib/list-navigation";
@@ -27,7 +28,7 @@ const PAGE_LIMIT = 8;
 
 const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
   [RequestStatus.PENDING]: "Chờ duyệt",
-  [RequestStatus.APPROVED_BY_TEAM_LEADER]: "TL đã duyệt — chờ giải ngân",
+  [RequestStatus.APPROVED_BY_TEAM_LEADER]: "Trưởng nhóm đã duyệt",
   [RequestStatus.ACCOUNTANT_VERIFIED]: "Chứng từ đã xác nhận — chờ hoàn tiền",
   [RequestStatus.APPROVED_BY_MANAGER]: "Manager đã duyệt",
   [RequestStatus.APPROVED_BY_CFO]: "CFO đã duyệt",
@@ -359,7 +360,7 @@ export default function RequestsPage() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <RequestTypeBadge type={request.type} />
-                    <RequestStatusBadge status={request.status} type={request.type} />
+                    <RequestProcessingState request={request} />
                   </div>
                   <dl className="grid grid-cols-2 gap-3 text-sm">
                     <div className="min-w-0"><dt className="text-slate-600">Dự án</dt><dd className="mt-0.5 break-words font-medium text-slate-900">{request.projectName ?? "—"}</dd></div>
@@ -389,7 +390,7 @@ export default function RequestsPage() {
                     <td className="break-words px-4 py-3 font-semibold text-slate-900">{request.requestCode}{currentRole === RoleName.EMPLOYEE && <RequestReviewNote request={request} />}</td>
                     <td className="px-3 py-3"><RequestTypeBadge type={request.type} /></td>
                     <td className="break-words px-3 py-3 text-right font-semibold tabular-nums text-slate-900">{formatRequestAmount(request.amount)}</td>
-                    <td className="px-3 py-3"><RequestStatusBadge status={request.status} type={request.type} /></td>
+                    <td className="px-3 py-3"><RequestProcessingState request={request} /></td>
                     <td className="break-words px-3 py-3 text-slate-700">{request.projectName ?? "—"}</td>
                     <td className="px-3 py-3 text-slate-600">{formatDateTime(request.createdAt)}</td>
                     <td className="px-3 py-3"><Link data-return-anchor={`request-${request.id}`} href={detailHref(request.id)} onClick={() => rememberListAnchor(`request-${request.id}`)} className={action}>{currentRole === RoleName.EMPLOYEE && request.status === RequestStatus.REJECTED ? "Xem hồ sơ và lý do" : "Xem chi tiết"}</Link></td>
@@ -428,6 +429,21 @@ export default function RequestsPage() {
           </div>
         </div>
 
+    </div>
+  );
+}
+
+function RequestProcessingState({ request }: { request: RequestListItem }) {
+  const step = getRequestProcessingStep(request.type, request.status);
+  const reviewed = normalizeRequestStatus(request.status) === RequestStatus.APPROVED_BY_TEAM_LEADER;
+  return (
+    <div className="min-w-0">
+      {request.status && <RequestStatusBadge
+        status={request.status}
+        type={request.type}
+        labelOverride={reviewed ? "Trưởng nhóm đã duyệt" : undefined}
+      />}
+      {step && <p className="mt-1 break-words text-xs font-medium leading-4 text-slate-700">{step}</p>}
     </div>
   );
 }

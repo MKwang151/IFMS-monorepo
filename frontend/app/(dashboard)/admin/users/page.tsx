@@ -118,6 +118,8 @@ export default function AdminUsersPage() {
 
   const [items, setItems] = useState<AdminUserListItem[]>([]);
   const [reload, setReload] = useState(0);
+  const [loadedKey, setLoadedKey] = useState("");
+  const loadKey = JSON.stringify([page, roleFilter, statusFilter, search, reload]);
   const [departments, setDepartments] = useState<DepartmentListItem[]>([]);
   const [sortBy, setSortBy] = useState<"fullName" | "role" | "status" | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -259,6 +261,7 @@ export default function AdminUsersPage() {
         setItems(pickItems(res.data));
         setTotal(getTotal(res.data));
         setTotalPages(Math.max(1, Array.isArray(res.data) ? Math.ceil(getTotal(res.data) / PAGE_LIMIT) : res.data.totalPages));
+        setLoadedKey(loadKey);
       } catch (err) {
         if (cancelled) return;
         setItems([]);
@@ -275,7 +278,7 @@ export default function AdminUsersPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, roleFilter, search, statusFilter, reload]);
+  }, [page, roleFilter, search, statusFilter, loadKey]);
 
   const handleCreateUser = async () => {
     const selectedRole = ROLE_OPTIONS.find((option) => option.value === newRole);
@@ -379,6 +382,7 @@ export default function AdminUsersPage() {
 
   const activeOnPage = items.filter((user) => user.status === UserStatus.ACTIVE).length;
   const lockedOnPage = items.filter((user) => user.status === UserStatus.LOCKED).length;
+  const metricsReady = !loading && !loadError && loadedKey === loadKey;
   const filtered = Boolean(roleFilter || statusFilter || search);
 
   const sortedItems = useMemo(() => {
@@ -455,10 +459,10 @@ export default function AdminUsersPage() {
         <div className="mt-3"><ExcelImportPanel datasetCode="employees" title="Nhập nhân sự" /></div>
       </details>
 
-      <section className="grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-4">
-        <MetricCard label="Tổng người dùng" value={total.toLocaleString("vi-VN")} tone="blue" />
-        <MetricCard label="Đang hoạt động" value={String(activeOnPage)} tone="emerald" />
-        <MetricCard label="Đã khóa" value={String(lockedOnPage)} tone="rose" />
+      <section aria-label="Thống kê người dùng" aria-busy={loading} className="grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-4">
+        <MetricCard label="Tổng theo bộ lọc" value={metricsReady ? total.toLocaleString("vi-VN") : "—"} tone="blue" />
+        <MetricCard label="Đang hoạt động · trang này" value={metricsReady ? activeOnPage.toLocaleString("vi-VN") : "—"} tone="emerald" />
+        <MetricCard label="Đã khóa · trang này" value={metricsReady ? lockedOnPage.toLocaleString("vi-VN") : "—"} tone="rose" />
         <MetricCard label="Bộ lọc" value={filtered ? "Đang áp dụng" : "Tất cả"} tone="indigo" />
       </section>
 
@@ -820,7 +824,7 @@ function MetricCard({
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
       <div className={`mb-3 hidden h-1.5 w-10 rounded-full border sm:block ${toneClassName}`} />
       <p className="text-sm font-medium text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-bold text-slate-900">{value}</p>
+      <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900">{value}</p>
     </div>
   );
 }

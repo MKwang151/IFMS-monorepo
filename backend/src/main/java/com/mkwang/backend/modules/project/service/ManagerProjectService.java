@@ -22,7 +22,7 @@ public interface ManagerProjectService {
     DepartmentMemberDetailResponse getDepartmentMemberDetail(Long managerId, Long memberId);
 
     PageResponse<ProjectSummaryResponse> getDepartmentProjects(
-            Long managerId, ProjectStatus status, String search, int page, int limit);
+            Long managerId, ProjectStatus status, String search, boolean atRisk, int page, int limit);
 
     ProjectDetailResponse getDepartmentProjectDetail(Long managerId, Long projectId);
 

@@ -1,3 +1,5 @@
+import type { AccountingJournalDetail } from "@/types";
+
 const ledgerRoot = "/accountant/ledger";
 
 export function safeLedgerReturnTo(value: string | null, fallback = `${ledgerRoot}?tab=wallet&page=1`): string {
@@ -9,6 +11,23 @@ export function safeLedgerReturnTo(value: string | null, fallback = `${ledgerRoo
 export function withLedgerReturnTo(target: string, returnTo: string): string {
   const separator = target.includes("?") ? "&" : "?";
   return `${target}${separator}returnTo=${encodeURIComponent(returnTo)}`;
+}
+
+export function getLedgerJournalSource(journal: AccountingJournalDetail) {
+  const type = journal.sourceType?.trim();
+  const recordedId = journal.sourceId?.trim();
+  const relatedIds: Record<string, number | null | undefined> = {
+    REQUEST: journal.requestId,
+    TRANSACTION: journal.walletTransactionId,
+    JOURNAL_REVERSAL: journal.originalJournalId,
+  };
+  const relatedId = type ? relatedIds[type] : null;
+  const id = recordedId && !/^(undefined|null)$/i.test(recordedId)
+    ? recordedId : relatedId ? String(relatedId) : "";
+  return {
+    label: [type, id || "Chưa có mã nguồn"].filter(Boolean).join(" · "),
+    payslipId: type === "PAYSLIP" && /^\d+$/.test(id) ? id : null,
+  };
 }
 
 export function ledgerReturnLabel(returnTo: string): string {

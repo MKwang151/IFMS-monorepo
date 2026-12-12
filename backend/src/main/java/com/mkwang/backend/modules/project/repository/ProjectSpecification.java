@@ -1,8 +1,14 @@
 package com.mkwang.backend.modules.project.repository;
 
+import com.mkwang.backend.modules.project.entity.PhaseCategoryBudget;
 import com.mkwang.backend.modules.project.entity.Project;
 import com.mkwang.backend.modules.project.entity.ProjectStatus;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
+
+import java.math.BigDecimal;
 
 public class ProjectSpecification {
 
@@ -34,6 +40,24 @@ public class ProjectSpecification {
                 query.distinct(true);
             }
             return null;
+        };
+    }
+
+    public static Specification<Project> hasSpentAtLeastBudgetShare(BigDecimal share) {
+        return (root, query, cb) -> {
+            Expression<BigDecimal> totalBudget = root.get("totalBudget");
+            Expression<BigDecimal> spendingThreshold = cb.prod(totalBudget, share);
+            Subquery<BigDecimal> categorySpent = query.subquery(BigDecimal.class);
+            Root<PhaseCategoryBudget> categoryBudget = categorySpent.from(PhaseCategoryBudget.class);
+            categorySpent.select(cb.sum(categoryBudget.<BigDecimal>get("currentSpent")))
+                    .where(cb.equal(categoryBudget.get("phase").get("project"), root));
+
+            // Match the summary's maximum of project and category spend against the same threshold.
+            return cb.and(
+                    cb.greaterThan(totalBudget, BigDecimal.ZERO),
+                    cb.or(
+                            cb.greaterThanOrEqualTo(root.<BigDecimal>get("totalSpent"), spendingThreshold),
+                            cb.greaterThanOrEqualTo(categorySpent, spendingThreshold)));
         };
     }
 

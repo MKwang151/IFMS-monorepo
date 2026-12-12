@@ -146,10 +146,12 @@ export function RequestStatusBadge({
   status,
   type,
   size,
+  labelOverride,
 }: {
   status: RequestStatus | string;
   type?: RequestType;
   size?: "xs" | "sm";
+  labelOverride?: string;
 }) {
   const normalizedStatus =
     status === "PENDING_ACCOUNTANT_EXECUTION"
@@ -160,5 +162,5 @@ export function RequestStatusBadge({
     normalizedStatus === RequestStatus.PAID && type === RequestType.REIMBURSE
       ? "Đã quyết toán"
       : REQUEST_STATUS_LABEL[normalizedStatus as RequestStatus] ?? status;
-  return <StatusBadge variant={variant} label={label} size={size} />;
+  return <StatusBadge variant={variant} label={labelOverride ?? label} size={size} />;
 }

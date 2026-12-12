@@ -71,11 +71,12 @@ public class ManagerProjectController {
             @AuthenticationPrincipal UserDetailsAdapter principal,
             @RequestParam(required = false) ProjectStatus status,
             @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "false") boolean atRisk,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int limit) {
 
         return ResponseEntity.ok(ApiResponse.success(managerProjectService.getDepartmentProjects(
-                principal.getUser().getId(), status, search, page, limit
+                principal.getUser().getId(), status, search, atRisk, page, limit
         )));
     }
 

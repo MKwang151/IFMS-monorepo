@@ -6,7 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { JournalActions } from "@/components/accounting/journal-actions";
 import { ApiError, api } from "@/lib/api-client";
 import { formatExactCurrency as formatExactCurrency, formatDate, formatDateTime } from "@/lib/format";
-import { ledgerReturnLabel, safeLedgerReturnTo, withLedgerReturnTo } from "@/lib/ledger-navigation";
+import { getLedgerJournalSource, ledgerReturnLabel, safeLedgerReturnTo, withLedgerReturnTo } from "@/lib/ledger-navigation";
 import { AccountingJournalDetail, AccountingJournalEvent } from "@/types";
 
 const labels: Record<AccountingJournalEvent, string> = {
@@ -82,18 +82,7 @@ function JournalDetail({ journalId, returnTo, onRetry }: { journalId: string; re
 
   const allocations = journal.eventType === "PAYROLL_SETTLEMENT" ? payrollEvidence(journal.sourceSnapshot) : [];
   const currentDetail = withLedgerReturnTo(`/accountant/ledger/journals/${journal.id}`, returnTo);
-  const sourceType = journal.sourceType?.trim();
-  const recordedSourceId = journal.sourceId?.trim();
-  const relatedSourceIds: Record<string, number | null | undefined> = {
-    REQUEST: journal.requestId,
-    TRANSACTION: journal.walletTransactionId,
-    JOURNAL_REVERSAL: journal.originalJournalId,
-  };
-  const relatedSourceId = sourceType ? relatedSourceIds[sourceType] : null;
-  const sourceId = recordedSourceId && !/^(undefined|null)$/i.test(recordedSourceId)
-    ? recordedSourceId : relatedSourceId ? String(relatedSourceId) : "";
-  const sourceLabel = [sourceType, sourceId || "Chưa có mã nguồn"].filter(Boolean).join(" · ");
-  const payslipId = sourceType === "PAYSLIP" && /^\d+$/.test(sourceId) ? sourceId : null;
+  const { label: sourceLabel, payslipId } = getLedgerJournalSource(journal);
   const hasRelatedLinks = Boolean(journal.requestId || payslipId || journal.walletTransactionId || journal.advanceBalanceId || journal.originalJournalId || journal.reversalJournalId);
 
   return <div className="mx-auto w-full max-w-6xl space-y-5 pb-8">

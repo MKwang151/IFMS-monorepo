@@ -28,6 +28,79 @@ async function noHorizontalScroll(page: Page) {
   expect(sizes.main).toBeGreaterThanOrEqual(sizes.viewport - 1);
 }
 
+test("Admin phân biệt tổng người dùng theo bộ lọc với số hoạt động và đã khóa trên từng trang", async ({ page, baseURL }) => {
+  await enter(page, baseURL!, "ADMIN");
+  const user = (id: number, status: string) => ({
+    id, status, role: "EMPLOYEE", fullName: `Nhân viên ${id}`, email: `emp${id}@integration.invalid`,
+  });
+  const rows = Array.from({ length: 16 }, (_, i) => user(i + 1, i < 11 ? "ACTIVE" : "LOCKED"));
+  let resolveFiltered!: () => void;
+  const filteredPause = new Promise<void>((resolve) => { resolveFiltered = resolve; });
+  const queries: URL[] = [];
+  await page.route("**/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== "/api/v1/admin/users") return route.fulfill({ json: { success: true, data: [] } });
+    queries.push(url);
+    const pageNumber = Number(url.searchParams.get("page"));
+    const limit = Number(url.searchParams.get("limit"));
+    const status = url.searchParams.get("status");
+    if (status) await filteredPause;
+    const matching = status ? rows.filter((item) => item.status === status) : rows;
+    const items = matching.slice((pageNumber - 1) * limit, pageNumber * limit);
+    return route.fulfill({ json: { success: true, data: pageOf(items, matching.length, Math.ceil(matching.length / limit)) } });
+  });
+  await page.goto("/admin/users");
+  const statistics = page.getByRole("region", { name: "Thống kê người dùng" });
+  const metric = (label: string) => statistics.getByText(label, { exact: true }).locator("..").locator("p").last();
+  const active = metric("Đang hoạt động · trang này");
+  const locked = metric("Đã khóa · trang này");
+  const total = metric("Tổng theo bộ lọc");
+  await expect(total).toHaveText("16");
+  const limit = Number(queries[0].searchParams.get("limit"));
+  await expect(active).toHaveText(String(Math.min(limit, 11)));
+  await expect(locked).toHaveText(String(Math.max(0, limit - 11)));
+  await page.getByRole("button", { name: "Sau", exact: true }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(total).toHaveText("16");
+  await expect(active).toHaveText(String(Math.max(0, Math.min(11 - limit, limit))));
+  await expect(locked).toHaveText(String(rows.slice(limit, limit * 2).filter((item) => item.status === "LOCKED").length));
+  await page.getByRole("combobox", { name: "Trạng thái nhân sự" }).selectOption("LOCKED");
+  await expect(page).toHaveURL((url) => url.searchParams.get("status") === "LOCKED" && !url.searchParams.has("page"));
+  await expect(active).toHaveText("—");
+  await expect(locked).toHaveText("—");
+  resolveFiltered();
+  await expect(total).toHaveText("5");
+  await expect(active).toHaveText("0");
+  await expect(locked).toHaveText(String(Math.min(5, limit)));
+});
+
+test("Yêu cầu cá nhân ghi đúng vai trò giữ bước xử lý theo trạng thái và loại phiếu", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await enter(page, baseURL!, "EMPLOYEE");
+  const outcomes = [
+    ["ADVANCE", "PENDING", "Chờ Trưởng nhóm duyệt"],
+    ["ADVANCE", "APPROVED_BY_TEAM_LEADER", "Chờ Kế toán giải ngân tạm ứng"],
+    ["EXPENSE", "APPROVED_BY_TEAM_LEADER", "Chờ Kế toán xác nhận chứng từ"],
+    ["EXPENSE", "ACCOUNTANT_VERIFIED", "Chờ Kế toán thanh toán hoàn chi"],
+    ["REIMBURSE", "PENDING_ACCOUNTANT_EXECUTION", "Chờ Kế toán ghi nhận quyết toán"],
+    ["ADVANCE", "ACCOUNTANT_VERIFIED", "Chưa xác định bước xử lý"],
+    ["EXPENSE", "PAID", null],
+  ] as const;
+  const fixtures = outcomes.map(([type, status], index) => ({
+    ...request, type, status, id: index + 41, requestCode: `REQ-STEP-${index + 1}`,
+  }));
+  await page.route("**/api/v1/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: { success: true, data: path === "/api/v1/requests" ? pageOf(fixtures) : {} } });
+  });
+  await page.goto("/requests");
+  for (const [index, [, , step]] of outcomes.entries()) {
+    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: fixtures[index].requestCode, exact: true }) });
+    if (step) await expect(row.getByText(step, { exact: true })).toBeVisible();
+    else await expect(row).not.toContainText(/Chờ (Kế toán|Trưởng nhóm|CFO)/);
+  }
+});
+
 test("Yêu cầu tìm qua API và giữ mã, ngày, loại, trạng thái và trang khi quay lại", async ({ page, baseURL }) => {
   await enter(page, baseURL!, "EMPLOYEE");
   const queryLog: string[] = [];

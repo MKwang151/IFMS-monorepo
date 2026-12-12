@@ -156,6 +156,7 @@ export interface ManagerApprovalFilterParams {
 
 /** GET /manager/projects — query params */
 export interface ManagerProjectFilterParams {
+  atRisk?: boolean;
   status?: string;
   search?: string;
   page?: number;

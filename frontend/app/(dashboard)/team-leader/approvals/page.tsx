@@ -128,6 +128,7 @@ export default function TLApprovalsPage() {
       ? RequestStatus.APPROVED_BY_TEAM_LEADER
       : RequestStatus.PENDING;
   const isApprovedTab = approvalTab === "approved";
+  const oldestFirst = !isApprovedTab && searchParams.get("sort") === "oldest";
 
   const [items, setItems] = useState<TLApprovalListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -216,6 +217,7 @@ export default function TLApprovalsPage() {
         if (typeFilter) query.set("type", typeFilter);
         query.set("status", approvalStatus);
         if (search.trim()) query.set("search", search.trim());
+        if (oldestFirst) query.set("sort", "oldest");
         query.set("page", String(Math.max(0, page - 1)));
         query.set("size", String(PAGE_LIMIT));
 
@@ -260,7 +262,7 @@ export default function TLApprovalsPage() {
     return () => {
       cancelled = true;
     };
-  }, [approvalStatus, goToPage, page, search, typeFilter, attempt, user?.id]);
+  }, [approvalStatus, goToPage, oldestFirst, page, search, typeFilter, attempt, user?.id]);
 
   const typeTabs: { label: string; value?: RequestType }[] = [
     { label: "Tất cả" },
@@ -385,6 +387,17 @@ export default function TLApprovalsPage() {
                   </button>
                 );
               })}
+              {!isApprovedTab && (
+                <select
+                  aria-label="Sắp xếp hàng chờ"
+                  value={oldestFirst ? "oldest" : ""}
+                  onChange={(event) => updateParam("sort", event.target.value || undefined)}
+                  className="max-w-full rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:border-blue-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                >
+                  <option value="">Mới nhất</option>
+                  <option value="oldest">Chờ lâu nhất</option>
+                </select>
+              )}
             </div>
           </div>
 
