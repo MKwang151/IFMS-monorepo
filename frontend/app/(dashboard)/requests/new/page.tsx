@@ -526,9 +526,6 @@ export default function NewRequestPage() {
         suggestedKeysRef.current.add(`${result.extractionId}:${phaseId}`);
         if (result.suggestion.category) setAiCategory({ ...result.suggestion.category, phaseId });
       }
-      if (!result.cached) {
-        setAiStatus((s) => (s ? { ...s, remainingToday: Math.max(0, s.remainingToday - 1) } : s));
-      }
     } catch (err) {
       const message =
         err instanceof ApiError ? err.apiMessage : "Không đọc được chứng từ, vui lòng nhập tay.";
@@ -1199,9 +1196,6 @@ export default function NewRequestPage() {
               ✨ AI sẽ đọc chứng từ và tự điền <b>số tiền, ngày chi tiêu, tiêu đề, mô tả</b>
               {form.type === RequestType.EXPENSE && <> và <b>hạng mục chi phí</b></>}. Bạn chỉ cần kiểm tra lại
               và bổ sung mục đích chi.
-              <span className="block text-xs text-violet-600 mt-1">
-                Còn {aiStatus?.remainingToday ?? 0}/{aiStatus?.maxCallsPerDay ?? 0} lượt đọc hôm nay. Tải lại cùng một file không tốn lượt.
-              </span>
             </div>
           )}
 

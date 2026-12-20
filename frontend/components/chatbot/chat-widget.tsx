@@ -38,6 +38,7 @@ export function ChatWidget() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -68,6 +69,16 @@ export function ChatWidget() {
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages, open, sending]);
+
+  // Ô nhập tự cao theo nội dung; chỉ hiện thanh cuộn khi vượt chiều cao tối đa
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const max = 96;
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
+  }, [input, open]);
 
   const send = async (text?: string) => {
     const message = (text ?? input).trim();
@@ -131,7 +142,7 @@ export function ChatWidget() {
             <div>
               <p className="text-sm font-bold">Trợ lý IFMS</p>
               <p className="text-xs text-indigo-100">
-                {suggestions ? `Còn ${suggestions.remainingToday}/${suggestions.maxCallsPerDay} lượt hỏi hôm nay` : "Hỏi đáp quy trình & dữ liệu của bạn"}
+                Hỏi đáp quy trình &amp; dữ liệu của bạn
               </p>
             </div>
             <div className="flex items-center gap-1">
@@ -231,6 +242,7 @@ export function ChatWidget() {
 
           <div className="flex items-end gap-2 border-t border-slate-200 bg-white p-3">
             <textarea
+              ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -238,7 +250,7 @@ export function ChatWidget() {
               rows={1}
               maxLength={2000}
               disabled={sending}
-              className="max-h-24 flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none disabled:bg-slate-50"
+              className="max-h-24 flex-1 resize-none overflow-y-hidden rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none disabled:bg-slate-50"
               data-testid="chat-input"
             />
             <button
