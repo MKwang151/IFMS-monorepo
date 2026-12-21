@@ -160,7 +160,9 @@ public class SpreadsheetService {
                 .map(row -> row.values().get("documentIds"))
                 .filter(value -> value != null && !value.isBlank())
                 .flatMap(value -> Arrays.stream(value.split(";")))
-                .map(value -> Long.valueOf(value.trim()))
+                .map(String::trim)
+                .filter(value -> value.matches("\\d{1,18}"))
+                .map(Long::valueOf)
                 .collect(java.util.stream.Collectors.toSet());
         if (ids.isEmpty()) {
             return List.of();

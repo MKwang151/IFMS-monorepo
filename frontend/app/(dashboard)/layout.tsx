@@ -24,7 +24,9 @@ import { ChatWidget } from "@/components/chatbot/chat-widget";
 //   MANAGER      → Dashboard, Wallet, Mgr-Approvals, Mgr-Projects, Mgr-Department, Notifications
 //   ACCOUNTANT   → Dashboard, Wallet, Disbursements, Acc-Payroll, Ledger, System Fund, Notifications
 //   ADMIN        → Dashboard, Wallet, Users, Departments, System Fund,
-//                  Settings, Audit Logs, Notifications
+//                  Settings, Audit Logs, Notifications, Payroll(payslips)
+//   CFO          → Dashboard, Wallet, CFO-Approvals, System Fund,
+//                  Reconciliation, Notifications, Payroll(payslips)
 // =============================================================
 
 interface NavItem {
@@ -474,6 +476,12 @@ function getNavGroups(role: RoleName | undefined): NavGroup[] {
             },
           ],
         },
+        {
+          label: "Cá nhân",
+          items: [
+            { label: "Phiếu lương", href: "/payroll", icon: icons.payroll },
+          ],
+        },
       ];
 
     case RoleName.CFO:
@@ -500,6 +508,12 @@ function getNavGroups(role: RoleName | undefined): NavGroup[] {
               href: "/cfo/reconciliation",
               icon: icons.ledger,
             },
+          ],
+        },
+        {
+          label: "Cá nhân",
+          items: [
+            { label: "Phiếu lương", href: "/payroll", icon: icons.payroll },
           ],
         },
       ];
